@@ -70,7 +70,7 @@ const SPRITES = [
   ['stamp_claimed', `${B}/checkin/stamp_claimed.png`, 72, 24, null],
   ['icon_chest', `${B}/checkin/icon_chest.png`, 90, 70, null],
   ['fx_chest_glow', `${B}/checkin/fx_chest_glow.png`, 126, 88, null],
-  ['icon_video', `${B}/checkin/icon_video.png`, 38, 30, null],
+  ['icon_video', 'video-r2/icon_video.png', 38, 30, null],
   ['icon_hint', `${S}/icon_hint.png`, 62, 58, null],
   ['icon_rotate', `${S}/icon_rotate.png`, 58, 56, null],
   ['icon_refresh', `${S}/icon_refresh.png`, 56, 56, null],

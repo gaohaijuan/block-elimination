@@ -57,7 +57,7 @@ export const PAGE_SPRITES = {
   stamp_claimed: { file: 'stamp_claimed.png', w: 236, h: 72 },
   icon_chest: { file: 'icon_chest.png', w: 271, h: 210 },
   fx_chest_glow: { file: 'fx_chest_glow.png', w: 378, h: 300 },
-  icon_video: { file: 'icon_video.png', w: 114, h: 93 },
+  icon_video: { file: 'icon_video.png', w: 117, h: 90 },
   icon_hint: { file: 'icon_hint.png', w: 186, h: 195 },
   icon_rotate: { file: 'icon_rotate.png', w: 174, h: 180 },
   icon_refresh: { file: 'icon_refresh.png', w: 168, h: 174 },

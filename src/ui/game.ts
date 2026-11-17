@@ -2034,26 +2034,30 @@ export class GameApp {
     // Resource chips share the capsule row and stop well short of the WeChat capsule (x < 288).
     this.chip('stamina', { x: 12, y: rowY - 17, w: 116, h: 34 }, 'icon_heart', `${this.meta.stamina}/${STAMINA_MAX}`);
     this.chip('shop', { x: 136, y: rowY - 17, w: 140, h: 34 }, 'icon_coin', String(this.economy.coins));
-    const logoY = top + 92;
+    const logoY = top + 102;
     if (!this.pageArt.has('title_logo')) this.outlined('方块消除', 195, logoY, 44, '#ffe58a');
     this.pageArt.fit(c, 'title_logo', 195, logoY, 330, 108);
-    const blueY = bottom - 112, greenY = blueY - 94;
+    // Bottom up: round shortcuts row, 无尽挑战 (best score inside), 闯关; the hero art fills what is left.
+    const dockY = bottom - 56, blueY = dockY - 30 - 20 - 74, greenY = blueY - 94;
     const next = getNextLevelIndex(this.campaignProgress);
     const resume = this.state.mode === 'level' && this.state.status === 'playing' ? this.levelDefinition!.number : 0;
-    this.pageButton('play', 'btn_green', { x: 45, y: greenY, w: 300, h: 82 }, '');
-    c.save(); this.pressScale('play', { x: 45, y: greenY, w: 300, h: 82 });
+    const green = { x: 45, y: greenY, w: 300, h: 82 }, blue = { x: 45, y: blueY, w: 300, h: 74 };
+    this.pageButton('play', 'btn_green', green, '');
+    c.save(); this.pressScale('play', green);
     this.outlined('闯关', 195, greenY + 32, 30); this.outlined(resume ? `继续第${resume}关` : `第${next + 1}关`, 195, greenY + 58, 16);
     c.restore();
-    this.pageButton('endless', 'btn_blue', { x: 45, y: blueY, w: 300, h: 74 }, '无尽挑战', 28);
-    this.outlined(`最高分 ${this.bestScore}`, 195, blueY + 92, 17, '#e8f2ff');
-    const boardTop = logoY + 64, boardBottom = greenY - 12, mid = (boardTop + boardBottom) / 2;
-    const size = Math.max(120, Math.min(222, boardBottom - boardTop));
-    this.pageArt.fit(c, 'deco_board', 195, mid, size, size);
+    this.pageButton('endless', 'btn_blue', blue, '');
+    c.save(); this.pressScale('endless', blue);
+    this.outlined('无尽挑战', 195, blueY + 28, 28); this.outlined(`最高分 ${this.bestScore}`, 195, blueY + 53, 15, '#e8f2ff');
+    c.restore();
+    const heroTop = logoY + 58, heroBottom = greenY - 10;
+    const heroH = Math.max(120, heroBottom - heroTop);
+    this.pageArt.fit(c, 'deco_board', 195, (heroTop + heroBottom) / 2, 372, heroH);
     const status = checkinStatus(this.meta, now);
-    this.roundIcon('checkin', 44, mid - 58, 'icon_checkin', '签到', !status.claimedToday);
-    this.roundIcon('shop', 44, mid + 52, 'icon_shop', '商城');
-    this.roundIcon('rank', 346, mid - 58, 'icon_rank', '排行榜');
-    this.roundIcon('homeSettings', 346, mid + 52, 'icon_settings', '设置');
+    this.roundIcon('checkin', 60, dockY, 'icon_checkin', '签到', !status.claimedToday);
+    this.roundIcon('shop', 150, dockY, 'icon_shop', '商城');
+    this.roundIcon('rank', 240, dockY, 'icon_rank', '排行榜');
+    this.roundIcon('homeSettings', 330, dockY, 'icon_settings', '设置');
     if (this.meta.stamina < STAMINA_MAX && this.homeTimer === null) {
       this.homeTimer = setTimeout(() => { this.homeTimer = null; this.invalidate(); }, 1000);
     }

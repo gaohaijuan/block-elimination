@@ -24,7 +24,7 @@
 已知:`test:economy` 第 146 行(二星补差额)在旧版原样代码上就失败,与本阶段改动无关,待查。
 
 ## 3b. 页面美术导入
-- Codex 交付的原图放在仓库外 /home/dev/block-art/(pages-a、pages-b、pages-b-fix1、btn-r2(金/灰药丸按钮,与无尽挑战同造型)、praise)。
+- Codex 交付的原图放在仓库外 /home/dev/block-art/(pages-a、pages-b、pages-b-fix1、btn-r2(金/灰药丸按钮,与无尽挑战同造型)、video-r2(红底白三角视频图标)、praise)。
 - `node scripts/import-page-art.mjs` 按游戏内最大显示尺寸 ×3 缩小、调色板压缩,输出 assets/pages/ 和 src/ui/pages-data.ts(尺寸、九宫格 insets)。换图或调尺寸只改脚本里的 SPRITES 表再跑一遍。
 - 导入时会把图标(icon_/medal_/btn_plus/badge_)边缘 2 像素内的暗圈换成内侧颜色:原图抠图边缘带深色,屏幕上看像一圈黑线。
 - 九宫格按钮比原图矮时,两端整体等比缩小(`PageArt.nine` 按原图高度算比例),药丸按钮在任何高度都保持圆头。
