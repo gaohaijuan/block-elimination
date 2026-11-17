@@ -1,155 +1,84 @@
-import { GameApp } from '../ui/game';
-import { createWechatRewarded } from '../services/rewarded';
-import { REWARDED_AD_UNITS } from '../config/ads';
-import { CAMPAIGN_STORAGE_KEY, sanitizeCampaign, type CampaignProgress } from '../services/campaign';
-import { ECONOMY_STORAGE_KEY, sanitizeEconomy, type EconomyState } from '../services/economy';
-import { createWechatLeaderboard } from '../services/leaderboard';
-import { LEADERBOARD_CONFIG } from '../config/leaderboard';
-import { isWechatTestUnlock } from '../services/testing';
+import { App } from '../ui/app.ts';
+import type { Canvas2D, Metrics, Platform } from './types.ts';
 
 declare const wx: any;
-declare function requestAnimationFrame(callback: (time: number) => void): number;
-declare function cancelAnimationFrame(id: number): void;
+declare function requestAnimationFrame(cb: (t: number) => void): number;
 
-const BEST_SCORE_KEY = 'wood-blocks.best.v1';
-const TUTORIAL_SEEN_KEY = 'wood-blocks.tutorial-seen.v1';
-function readBest() {
-  try {
-    const raw = wx.getStorageSync?.(BEST_SCORE_KEY);
-    const score = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() ? Number(raw) : NaN;
-    return Number.isSafeInteger(score) && score >= 0 ? score : 0;
-  } catch { return 0; }
-}
-function writeBest(score: number) {
-  try {
-    if (Number.isSafeInteger(score) && score >= 0) wx.setStorageSync?.(BEST_SCORE_KEY, score);
-  } catch { /* Storage restrictions must not interrupt play. */ }
-}
-function readTutorialSeen() {
-  try { return wx.getStorageSync?.(TUTORIAL_SEEN_KEY) === true; }
-  catch { return false; }
-}
-function writeTutorialSeen() {
-  try { wx.setStorageSync?.(TUTORIAL_SEEN_KEY, true); }
-  catch { /* Storage restrictions must not interrupt play. */ }
-}
-function readCampaign() {
-  try { return sanitizeCampaign(wx.getStorageSync?.(CAMPAIGN_STORAGE_KEY)); }
-  catch { return sanitizeCampaign(null); }
-}
-function writeCampaign(progress: CampaignProgress) {
-  try { wx.setStorageSync?.(CAMPAIGN_STORAGE_KEY, sanitizeCampaign(progress)); }
-  catch { /* Storage restrictions must not interrupt play. */ }
-}
-function readEconomy() {
-  try { return sanitizeEconomy(wx.getStorageSync?.(ECONOMY_STORAGE_KEY)); }
-  catch { return sanitizeEconomy(null); }
-}
-function writeEconomy(economy: EconomyState) {
-  try { wx.setStorageSync?.(ECONOMY_STORAGE_KEY, sanitizeEconomy(economy)); }
-  catch { /* Storage restrictions must not interrupt play. */ }
-}
+/** Ad unit ids are filled in after the AppID is registered (docs/DEVELOPMENT.md §5). */
+const AD_UNITS = { revive: '' };
 
-function metrics() {
+function metrics(): Metrics {
   const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
-  const safeTop = Math.max(0, info.safeArea?.top || 0, info.statusBarHeight || 0);
-  let headerCenterY: number | undefined;
+  const safeTop = Math.max(info.safeArea?.top || 0, info.statusBarHeight || 0);
+  let capsule: Metrics['capsule'] = null;
   try {
-    const menu = wx.getMenuButtonBoundingClientRect();
-    const height = Number.isFinite(menu?.height) && menu.height > 0 ? menu.height : menu?.bottom - menu?.top;
-    if (Number.isFinite(menu?.top) && menu.top >= safeTop && Number.isFinite(height) && height > 0 &&
-      (!info.screenHeight || menu.top + height <= info.screenHeight)) headerCenterY = menu.top + height / 2;
-  } catch { /* Menu geometry is unavailable on some simulator versions. */ }
+    const m = wx.getMenuButtonBoundingClientRect();
+    if (m && m.width > 0 && m.height > 0) capsule = { x: m.left, y: m.top, w: m.width, h: m.height };
+  } catch { /* Some simulator versions lack it; fall back below. */ }
+  // Never trust a missing capsule: reserve the standard spot (iPhone-like) instead.
+  if (!capsule) capsule = { x: info.windowWidth - 7 - 87, y: safeTop + 4, w: 87, h: 32 };
   return {
     width: info.windowWidth,
     height: info.windowHeight,
-    pixelRatio: info.pixelRatio || 1,
+    dpr: info.pixelRatio || 2,
     safeTop,
-    headerCenterY,
     safeBottom: info.safeArea ? Math.max(0, info.screenHeight - info.safeArea.bottom) : 0,
+    capsule,
   };
 }
 
-export function mountWechatGame() {
-  const canvas = wx.createCanvas();
-  const game = new GameApp({
-    canvas,
-    imageFactory: typeof wx.createImage === 'function' ? () => wx.createImage() : undefined,
-    assetBasePath: 'assets/ui/',
-    ...metrics(),
-    initialBest: readBest(),
-    onBest: writeBest,
-    tutorialSeen: readTutorialSeen(),
-    onTutorialSeen: writeTutorialSeen,
-    initialCampaign: readCampaign(),
-    onCampaignChange: writeCampaign,
-    initialEconomy: readEconomy(),
-    onEconomyChange: writeEconomy,
-    leaderboard: createWechatLeaderboard(wx, LEADERBOARD_CONFIG, 'minigame'),
-    testUnlockAll: isWechatTestUnlock(wx),
-    testConvenience: isWechatTestUnlock(wx),
-    rewarded: createWechatRewarded(wx, REWARDED_AD_UNITS),
-    rewardedEnabled: {
-      revive: Boolean(REWARDED_AD_UNITS.revive),
-      refresh: Boolean(REWARDED_AD_UNITS.refresh),
-      rotate: Boolean(REWARDED_AD_UNITS.rotate),
-      bomb: Boolean(REWARDED_AD_UNITS.bomb),
-      bulldozer: Boolean(REWARDED_AD_UNITS.bulldozer),
-      hint: Boolean(REWARDED_AD_UNITS.hint),
-      doubleCoins: Boolean(REWARDED_AD_UNITS.doubleCoins),
-    },
-    requestFrame: (cb) => requestAnimationFrame(cb),
-    cancelFrame: (id) => cancelAnimationFrame(id),
-    onFeedback(kind) {
-      try {
-        if (wx.vibrateShort) wx.vibrateShort({ type: kind === 'place' ? 'light' : 'medium', fail() {} });
-      } catch { /* Haptics are optional. */ }
-    },
+function isTrial() {
+  try { return wx.getAccountInfoSync().miniProgram.envVersion !== 'release'; } catch { return false; }
+}
+
+let rewarded: any = null;
+function showRewarded(slot: 'revive'): Promise<boolean> {
+  const id = AD_UNITS[slot];
+  if (!id || !wx.createRewardedVideoAd) return Promise.resolve(false);
+  return new Promise(resolve => {
+    rewarded = rewarded || wx.createRewardedVideoAd({ adUnitId: id });
+    const onClose = (res: { isEnded?: boolean }) => { rewarded.offClose(onClose); resolve(!!res?.isEnded); };
+    rewarded.onClose(onClose);
+    rewarded.show().catch(() => rewarded.load().then(() => rewarded.show()).catch(() => { rewarded.offClose(onClose); resolve(false); }));
   });
-  let touchId: number | null = null;
-  const find = (touches: any[]) => touches?.find((touch: any) => touch.identifier === touchId);
-  const start = (event: any) => {
-    if (touchId !== null) return;
-    const touch = event.changedTouches?.[0] || event.touches?.[0];
-    if (!touch) return;
-    touchId = touch.identifier;
-    game.pointerDown(touch.clientX, touch.clientY, true);
-  };
-  const move = (event: any) => {
-    const touch = find(event.touches);
-    if (touch) game.pointerMove(touch.clientX, touch.clientY);
-  };
-  const end = (event: any) => {
-    const touch = find(event.changedTouches);
-    if (!touch) return;
-    touchId = null;
-    game.pointerUp(touch.clientX, touch.clientY);
-  };
-  const cancel = () => { touchId = null; game.pointerCancel(); };
-  const hide = () => { cancel(); game.pause(); };
-  const show = () => game.resume();
-  const resize = () => {
-    cancel();
-    const size = metrics();
-    game.resize(size.width, size.height, size.pixelRatio, size.safeTop, size.safeBottom, size.headerCenterY);
-  };
-  wx.onTouchStart(start);
-  wx.onTouchMove(move);
-  wx.onTouchEnd(end);
-  wx.onTouchCancel(cancel);
-  wx.onHide(hide);
-  wx.onShow(show);
-  wx.onWindowResize(resize);
-  return () => {
-    wx.offTouchStart?.(start);
-    wx.offTouchMove?.(move);
-    wx.offTouchEnd?.(end);
-    wx.offTouchCancel?.(cancel);
-    wx.offHide?.(hide);
-    wx.offShow?.(show);
-    wx.offWindowResize?.(resize);
-    game.destroy();
-  };
 }
 
-mountWechatGame();
+const canvas = wx.createCanvas();
+const platform: Platform = {
+  kind: 'wechat',
+  canvas: canvas as Canvas2D,
+  metrics,
+  createCanvas(w, h) { const c = wx.createCanvas(); c.width = w; c.height = h; return c; },
+  storageGet(key) { try { const v = wx.getStorageSync(key); return v === '' ? null : v; } catch { return null; } },
+  storageSet(key, value) { try { wx.setStorageSync(key, value); } catch { /* quota */ } },
+  vibrate(kind) { try { wx.vibrateShort({ type: kind, fail() {} }); } catch { /* optional */ } },
+  audioContext() { try { return wx.createWebAudioContext ? wx.createWebAudioContext() : null; } catch { return null; } },
+  showRewarded,
+  testMode: isTrial(),
+  drawsFakeCapsule: false,
+  raf: cb => { requestAnimationFrame(cb); },
+};
+
+const app = new App(platform);
+let touchId: number | null = null;
+wx.onTouchStart((e: any) => {
+  if (touchId !== null) return;
+  const t = e.changedTouches[0];
+  touchId = t.identifier;
+  app.pointerDown(t.clientX, t.clientY, true);
+});
+wx.onTouchMove((e: any) => {
+  const t = [...e.touches].find((v: any) => v.identifier === touchId);
+  if (t) app.pointerMove(t.clientX, t.clientY);
+});
+wx.onTouchEnd((e: any) => {
+  const t = [...e.changedTouches].find((v: any) => v.identifier === touchId);
+  if (!t) return;
+  touchId = null;
+  app.pointerUp(t.clientX, t.clientY);
+});
+wx.onTouchCancel(() => { touchId = null; app.pointerCancel(); });
+wx.onHide(() => app.hide());
+wx.onShow(() => app.show());
+wx.onWindowResize?.(() => app.resize());
+wx.showShareMenu?.({ menus: ['shareAppMessage', 'shareTimeline'] });

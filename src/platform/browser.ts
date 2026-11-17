@@ -1,67 +1,67 @@
-import { GameApp } from '../ui/game';
-import { createUnavailableRewarded } from '../services/rewarded';
-import { CAMPAIGN_STORAGE_KEY, sanitizeCampaign, type CampaignProgress } from '../services/campaign';
-import { ECONOMY_STORAGE_KEY, sanitizeEconomy, type EconomyState } from '../services/economy';
-import { createUnavailableLeaderboard } from '../services/leaderboard';
-import { isBrowserTestConvenience, isBrowserTestUnlock } from '../services/testing';
+import { App, VERSION } from '../ui/app.ts';
+import { placements } from '../core/board.ts';
+import { shapeOf } from '../core/game.ts';
+import { SHAPE_BY_ID } from '../core/shapes.ts';
+import type { Canvas2D, Metrics, Platform } from './types.ts';
 
-const BEST_SCORE_KEY = 'wood-blocks.best.v1';
-const TUTORIAL_SEEN_KEY = 'wood-blocks.tutorial-seen.v1';
-function readBest() {
-  try {
-    const raw = localStorage.getItem(BEST_SCORE_KEY);
-    const score = typeof raw === 'string' && raw.trim() ? Number(raw) : NaN;
-    return Number.isSafeInteger(score) && score >= 0 ? score : 0;
-  } catch { return 0; }
-}
-function writeBest(score: number) {
-  try {
-    if (Number.isSafeInteger(score) && score >= 0) localStorage.setItem(BEST_SCORE_KEY, String(score));
-  } catch { /* Storage restrictions must not interrupt play. */ }
-}
-function readTutorialSeen() {
-  try { return localStorage.getItem(TUTORIAL_SEEN_KEY) === 'true'; }
-  catch { return false; }
-}
-function writeTutorialSeen() {
-  try { localStorage.setItem(TUTORIAL_SEEN_KEY, 'true'); }
-  catch { /* Storage restrictions must not interrupt play. */ }
-}
-function readCampaign() {
-  try { return sanitizeCampaign(localStorage.getItem(CAMPAIGN_STORAGE_KEY)); }
-  catch { return sanitizeCampaign(null); }
-}
-function writeCampaign(progress: CampaignProgress) {
-  try { localStorage.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify(sanitizeCampaign(progress))); }
-  catch { /* Storage restrictions must not interrupt play. */ }
-}
-function readEconomy() {
-  try { return sanitizeEconomy(localStorage.getItem(ECONOMY_STORAGE_KEY)); }
-  catch { return sanitizeEconomy(null); }
-}
-function writeEconomy(economy: EconomyState) {
-  try { localStorage.setItem(ECONOMY_STORAGE_KEY, JSON.stringify(sanitizeEconomy(economy))); }
-  catch { /* Storage restrictions must not interrupt play. */ }
-}
-
+/**
+ * Desktop / browser preview. By default it imitates a phone: a 44px status bar, a home-indicator
+ * inset and a stand-in WeChat capsule, so layout problems near the capsule show up before WeChat.
+ * `?device=plain` turns the imitation off.
+ */
+const params = new URLSearchParams(location.search);
+const phone = params.get('device') !== 'plain';
+/** `?reset=1` wipes saved progress first (used by testers and automated runs). */
+if (params.has('reset')) { try { localStorage.clear(); } catch { /* ignore */ } }
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const holder = canvas.parentElement!;
-const previewParams = new URLSearchParams(location.search);
-const app = new GameApp({ canvas, imageFactory: typeof Image === 'function' ? () => new Image() : undefined, assetBasePath: './assets/ui/', width: holder.clientWidth, height: holder.clientHeight, pixelRatio: window.devicePixelRatio || 1, safeTop: 12, safeBottom: 12, initialBest: readBest(), onBest: writeBest, tutorialSeen: readTutorialSeen(), onTutorialSeen: writeTutorialSeen, initialCampaign: readCampaign(), onCampaignChange: writeCampaign, initialEconomy: readEconomy(), onEconomyChange: writeEconomy, leaderboard: createUnavailableLeaderboard(), testUnlockAll: isBrowserTestUnlock(location.hostname, location.search), testConvenience: isBrowserTestConvenience(location.hostname, location.search), rewarded: createUnavailableRewarded(), requestFrame: cb => requestAnimationFrame(cb), cancelFrame: id => cancelAnimationFrame(id), onStatus: text => { document.querySelector('#status')!.textContent = text; } });
+
+function metrics(): Metrics {
+  const width = holder.clientWidth, height = holder.clientHeight;
+  return {
+    width, height, dpr: window.devicePixelRatio || 1,
+    safeTop: phone ? 44 : 8,
+    safeBottom: phone ? 20 : 8,
+    capsule: phone ? { x: width - 7 - 87, y: 48, w: 87, h: 32 } : null,
+  };
+}
+
+const platform: Platform = {
+  kind: 'browser',
+  canvas: canvas as unknown as Canvas2D,
+  metrics,
+  createCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c as unknown as Canvas2D; },
+  storageGet(key) { try { const v = localStorage.getItem(key); return v === null ? null : JSON.parse(v); } catch { return null; } },
+  storageSet(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } },
+  vibrate(kind) { try { navigator.vibrate?.(kind === 'light' ? 10 : kind === 'medium' ? 20 : 35); } catch { /* optional */ } },
+  audioContext() {
+    const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    try { return Ctor ? new Ctor() : null; } catch { return null; }
+  },
+  showRewarded: async () => true,
+  testMode: true,
+  drawsFakeCapsule: phone,
+  raf: cb => { requestAnimationFrame(cb); },
+};
+
+const app = new App(platform);
 const point = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-let activePointer: number | null = null;
-canvas.addEventListener('pointerdown', e => { if (e.button !== 0 || activePointer !== null) return; e.preventDefault(); activePointer = e.pointerId; canvas.focus(); canvas.setPointerCapture(e.pointerId); const p = point(e); app.pointerDown(p.x, p.y, e.pointerType === 'touch'); });
-canvas.addEventListener('pointermove', e => { if (activePointer !== null && e.pointerId !== activePointer) return; const p = point(e); app.pointerMove(p.x, p.y); });
-canvas.addEventListener('pointerup', e => { if (e.pointerId !== activePointer) return; activePointer = null; const p = point(e); app.pointerUp(p.x, p.y); if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId); });
-const cancelPointer = (e: PointerEvent) => { if (e.pointerId !== activePointer) return; activePointer = null; app.pointerCancel(); };
-canvas.addEventListener('pointercancel', cancelPointer);
-canvas.addEventListener('lostpointercapture', cancelPointer);
-canvas.addEventListener('keydown', e => { if (app.keyDown(e.key)) e.preventDefault(); });
-const observer = new ResizeObserver(() => app.resize(holder.clientWidth, holder.clientHeight, window.devicePixelRatio || 1, 12, 12));
-observer.observe(holder);
-document.addEventListener('visibilitychange', () => { if (document.hidden) { activePointer = null; app.pause(); } else app.resume(); });
-window.addEventListener('pagehide', e => { activePointer = null; if (e.persisted) app.pause(); else { observer.disconnect(); app.destroy(); } });
-window.addEventListener('pageshow', e => { if (e.persisted) app.resume(); });
-// Preview diagnostics are opt-in and excluded from the WeChat entry points.
-if (previewParams.has('debug')) (window as any).__game = app;
-if (previewParams.get('play') === 'levels') app.keyDown('l');
+let active: number | null = null;
+canvas.addEventListener('pointerdown', e => {
+  if (active !== null || e.button > 0) return;
+  e.preventDefault();
+  active = e.pointerId;
+  canvas.setPointerCapture(e.pointerId);
+  const p = point(e);
+  app.pointerDown(p.x, p.y, e.pointerType !== 'mouse');
+});
+canvas.addEventListener('pointermove', e => { if (e.pointerId === active) { const p = point(e); app.pointerMove(p.x, p.y); } });
+canvas.addEventListener('pointerup', e => { if (e.pointerId !== active) return; active = null; const p = point(e); app.pointerUp(p.x, p.y); });
+canvas.addEventListener('pointercancel', e => { if (e.pointerId === active) { active = null; app.pointerCancel(); } });
+new ResizeObserver(() => app.resize()).observe(holder);
+document.addEventListener('visibilitychange', () => { if (document.hidden) app.hide(); else app.show(); });
+window.addEventListener('pagehide', () => app.hide());
+/** Test hook for automated play (Playwright); browser build only. */
+(window as unknown as { __game: App }).__game = app;
+document.title = `方块消除 ${VERSION}`;
+(window as unknown as { __core: unknown }).__core = { placements, shapeOf, SHAPE_BY_ID };
