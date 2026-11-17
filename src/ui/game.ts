@@ -2162,7 +2162,7 @@ export class GameApp {
     c.restore();
     const heroTop = logoY + 58, heroBottom = greenY - 10;
     const heroH = Math.max(120, heroBottom - heroTop);
-    this.pageArt.fit(c, 'deco_board', 195, (heroTop + heroBottom) / 2, 372, heroH);
+    this.pageArt.fit(c, 'hero_home', 195, (heroTop + heroBottom) / 2, 380, heroH);
     const status = checkinStatus(this.meta, now);
     this.roundIcon('checkin', 60, dockY, 'icon_checkin', '签到', !status.claimedToday);
     this.roundIcon('shop', 150, dockY, 'icon_shop', '商城');

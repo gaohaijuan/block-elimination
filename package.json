@@ -1,6 +1,6 @@
 {
   "name": "block-elimination",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "type": "module",
   "description": "8×8 纯 Canvas 2D 方块消除游戏，含无尽挑战与30关闯关模式",

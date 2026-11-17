@@ -29,7 +29,7 @@ const SPRITES = [
   ['icon_heart_big', `${B}/stamina/icon_heart_big.png`, 122, 104, null],
   ['icon_coin', `${A}/home/icon_coin.png`, 34, 30, null],
   ['icon_coin_pile', `${S}/icon_coin_pile.png`, 70, 60, null],
-  ['deco_board', `${A}/home/deco_board.png`, 220, 220, null],
+  ['hero_home', 'hero/hero_home_C.png', 372, 330, null],
   ['btn_round', `${A}/home/btn_round.png`, 66, 66, null],
   ['icon_checkin', `${A}/home/icon_checkin.png`, 42, 42, null],
   ['icon_shop', `${A}/home/icon_shop.png`, 42, 42, null],

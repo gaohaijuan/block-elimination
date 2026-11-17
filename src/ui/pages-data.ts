@@ -16,7 +16,7 @@ export const PAGE_SPRITES = {
   icon_heart_big: { file: 'icon_heart_big.png', w: 366, h: 326 },
   icon_coin: { file: 'icon_coin.png', w: 102, h: 97 },
   icon_coin_pile: { file: 'icon_coin_pile.png', w: 210, h: 182 },
-  deco_board: { file: 'deco_board.png', w: 660, h: 678 },
+  hero_home: { file: 'hero_home.png', w: 1116, h: 990 },
   btn_round: { file: 'btn_round.png', w: 198, h: 200 },
   icon_checkin: { file: 'icon_checkin.png', w: 126, h: 132 },
   icon_shop: { file: 'icon_shop.png', w: 126, h: 140 },
