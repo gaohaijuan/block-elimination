@@ -12,6 +12,7 @@ function boot(kind: 'miniprogram' | 'minigame') {
   let nextFrame = 0;
   let nextTimer = 0;
   const texts: string[] = [];
+  const praiseDraws: string[] = [];
   const textPositions: { text: string; x: number; y: number }[] = [];
   const tileRects: { x: number; y: number; w: number; h: number }[] = [];
   const emptyRects: { x: number; y: number; w: number; h: number }[] = [];
@@ -49,6 +50,8 @@ function boot(kind: 'miniprogram' | 'minigame') {
   };
   ctx.drawImage = (image: { src: string }, ...args: number[]) => {
     finite(args); paints++;
+    // Praise word art is one PNG per word, drawn whole; everything else comes from atlas crops.
+    if (image.src.includes('/praise/')) { assert.equal(args.length, 4, 'praise art draws whole images'); praiseDraws.push(image.src.split('/').pop()!); return; }
     assert.equal(args.length, 8, 'runtime sprites use real atlas source crops');
     const [sx, sy, sw, sh, x, y, w, h] = args;
     if (image.src.endsWith('/tiles.png') && w < 35) tileRects.push({ x, y, w, h });
@@ -116,7 +119,7 @@ function boot(kind: 'miniprogram' | 'minigame') {
     page.onLoad(); page.onShow(); page.onReady();
   }
   return {
-    canvas, page, pending, timers, texts, textPositions, feedback, info, storage,
+    canvas, page, pending, timers, texts, textPositions, feedback, info, storage, praiseDraws,
     tutorialGesture() {
       assert.ok(boardRect, 'the board must have been drawn');
       assert.equal(tileRects.length, 16, 'the opening tray displays two six-cell choices and one four-cell answer');
@@ -140,7 +143,7 @@ function boot(kind: 'miniprogram' | 'minigame') {
       assert.equal(saves, 0, 'the canvas state stack must be balanced after drawing');
       assert.ok(paints > 0);
     },
-    clearText() { texts.length = 0; },
+    clearText() { texts.length = 0; praiseDraws.length = 0; },
   };
 }
 
@@ -180,7 +183,7 @@ test('小程序发布bundle启动、真实绘制、落子、后台恢复和卸�
   h.clearText(); h.tick();
   assert.equal(h.storage.get('wood-blocks.best.v1'), 50, 'real scoring still persists the endless best');
   assert.ok(h.texts.includes('得分') && h.texts.includes('最高分'), 'after the lesson the endless header shows score and best');
-  assert.ok(h.texts.some(text => text.includes('两行消除')));
+  assert.ok(h.praiseDraws.includes('praise_tutorial.png'), 'the lesson clear shows the "两行消除!" word art');
   h.page.onHide();
   assert.equal(h.pending.size, 0);
   assert.equal(h.timers.size, 0, 'hiding the page cancels the tutorial idle wait');
@@ -215,7 +218,7 @@ test('小游戏发布bundle无需DOM即可启动绘制，触摸落子及后台�
   h.clearText(); h.tick();
   assert.equal(h.storage.get('wood-blocks.best.v1'), 50, 'Mini Game scoring still persists the endless best');
   assert.ok(h.texts.includes('得分') && h.texts.includes('最高分'), 'after the lesson the endless header shows score and best');
-  assert.ok(h.texts.some(text => text.includes('两行消除')));
+  assert.ok(h.praiseDraws.includes('praise_tutorial.png'), 'the lesson clear shows the "两行消除!" word art');
   assert.equal(h.feedback.at(-1), 'medium', 'the clear ends with a medium buzz');
   assert.ok(h.feedback.length <= 2, 'at most one light snap tick before the clear');
   h.emit('TouchCancel');

@@ -1,5 +1,5 @@
 import { build, context } from 'esbuild';
-import { mkdir, copyFile, stat, readFile } from 'node:fs/promises';
+import { mkdir, copyFile, stat, readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -16,6 +16,10 @@ export async function copyRuntimeAssets() {
   for (const output of ['dist/web/assets/ui', 'platforms/miniprogram/assets/ui', 'platforms/minigame/assets/ui']) {
     await mkdir(path.join(root, output), { recursive: true });
     await Promise.all(runtimeAssets.map(name => copyFile(path.join(root, 'assets/ui', name), path.join(root, output, name))));
+    // Praise word art lives beside the UI atlas: <platform>/assets/praise/*.png.
+    const praiseOut = path.join(root, output, '..', 'praise');
+    await mkdir(praiseOut, { recursive: true });
+    for (const name of await readdir(path.join(root, 'assets/praise'))) if (name.endsWith('.png')) await copyFile(path.join(root, 'assets/praise', name), path.join(praiseOut, name));
   }
 }
 

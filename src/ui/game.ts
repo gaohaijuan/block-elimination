@@ -9,11 +9,13 @@ import { COLOR_NAMES, TILE_IDS, STAR_TILE_IDS } from '../core/colors';
 import { UiAssets } from './assets';
 import { isLevelUntimed } from '../core/game';
 import { Sound } from './sound';
+import { PraiseArt, digitSprites, wordSprite } from './praise';
+import type { PraiseSprite } from './praise-data';
 
 type Rect = { x: number; y: number; w: number; h: number };
 type Drag = { index: number; startX: number; startY: number; x: number; y: number; touch: boolean; moved: boolean; liftAt: number; lineKey: string };
 type Particle = { x: number; y: number; vx: number; vy: number; size: number; color: string; born: number; life: number; star?: boolean; dust?: boolean };
-type FloatText = { text: string; x: number; y: number; at: number; color: string; size: number; dur: number };
+type FloatText = { text: string; x: number; y: number; at: number; color: string; size: number; dur: number; sprites?: PraiseSprite[] };
 type ColorCell = Cell & { tone: number };
 type ClearFx = { at: number; cells: ColorCell[]; rows: number[]; columns: number[]; combo: number; tone: number; cx: number; cy: number };
 type ReturnFx = { at: number; index: number; piece: Piece; x: number; y: number };
@@ -122,7 +124,7 @@ export class GameApp {
   private rejected = { index: -1, at: 0 };
   private scoreAt = 0;
   private bestScore = 0;
-  private pop: { text: string; at: number; detail?: string } = { text: '', at: 0 };
+  private pop: { text: string; at: number; detail?: string; combo?: number } = { text: '', at: 0 };
   private toast = { text: '', at: 0 };
   private overlay: 'levels' | 'lesson' | 'leaderboard' | 'settings' | 'acquire' | null = null;
   private campaignProgress: CampaignProgress;
@@ -145,6 +147,7 @@ export class GameApp {
   private guideAt: number | null = null;
   private guideTimer: ReturnType<typeof setTimeout> | null = null;
   private sound: Sound;
+  private praiseArt: PraiseArt;
   private floats: FloatText[] = [];
   private shake = { at: 0, power: 0 };
   private displayScore = 0;
@@ -165,6 +168,7 @@ export class GameApp {
     this.bestScore = Number.isFinite(options.initialBest) ? Math.max(0, Math.floor(options.initialBest!)) : 0;
     this.bestAtRun = this.bestScore;
     this.sound = new Sound(options.audioFactory ?? (() => null));
+    this.praiseArt = new PraiseArt(options.imageFactory, (options.assetBasePath ?? 'assets/ui/').replace(/ui\/?$/, 'praise/'), () => this.invalidate());
     this.sound.enabled = options.initialSound !== false;
     this.ctx = options.canvas.getContext('2d');
     this.assets = new UiAssets(options.imageFactory, options.assetBasePath, () => this.invalidate());
@@ -672,18 +676,22 @@ export class GameApp {
       const praiseY = this.board.y + this.board.h * .45;
       let gainY = this.board.y + (my + .5) * this.cell;
       if (gainY > praiseY - 40 && gainY < praiseY + 75) gainY = praiseY + 78;
-      if (SHOW_SCORE && this.state.mode === 'endless') this.floats.push({ text: `+${result.gained}`, x: this.board.x + (mx + .5) * this.cell, y: gainY, at: now + 140, color: '#fff3b0', size: 22 + Math.min(10, lines * 2), dur: 820 });
+      if (SHOW_SCORE && this.state.mode === 'endless') this.floats.push({ text: `+${result.gained}`, x: this.board.x + (mx + .5) * this.cell, y: gainY, at: now + 140, color: '#fff3b0', size: 22 + Math.min(10, lines * 2), dur: 820, sprites: ['glyph_plus', ...digitSprites(result.gained)] });
     }
     this.gainFx = lines ? { at: Date.now(), x: this.board.x + (hint.x + 1) * this.cell, y: this.board.y + (hint.y + 1) * this.cell, tone } : null;
     const perfect = lines > 0 && this.state.board.every(row => row.every(v => !v));
     this.pop = { text: lines ? wasTutorial ? '两行消除！' : perfect ? '清屏!' : PRAISE[Math.min(4, lines)] : '', at: now };
     const collected = getLevelGoals(this.state).map((goal, i) => ({ ...goal, delta: goal.current - previousGoals[i].current })).filter(goal => goal.kind !== 'lines' && goal.delta > 0);
-    const details = [...(lines && this.state.combo > 1 ? [`连消 ×${this.state.combo}`] : []),
+    // "连消 ×N" is drawn as word art when it has loaded; text stays as the fallback.
+    const comboArt = lines > 0 && this.state.combo > 1 && this.praiseArt.has('combo_label', 'glyph_x', ...digitSprites(this.state.combo));
+    if (comboArt) this.pop.combo = this.state.combo;
+    const details = [...(lines && this.state.combo > 1 && !comboArt ? [`连消 ×${this.state.combo}`] : []),
       ...collected.map(goal => `${goal.kind === 'gems' ? '星星' : goal.kind === 'color' ? COLOR_NAMES[goal.color ?? 0] : '薄冰'} +${goal.delta}`)];
     if (details.length) this.pop.detail = details.join(' · ');
     if (SHOW_SCORE && this.state.mode === 'endless' && !this.newBestShown && this.bestAtRun > 0 && this.state.score > this.bestAtRun) {
       this.newBestShown = true;
       this.goalPulseAt = now;
+      this.floats.push({ text: '新纪录!', x: 195, y: this.board.y + this.cell * 1.1, at: now + 350, color: '#ffd477', size: 26, dur: 1500, sprites: ['new_record'] });
     }
     const starGoal = getLevelGoals(this.state).findIndex((goal, i) => goal.kind === 'gems' && goal.current > previousGoals[i].current);
     if (starGoal >= 0 && this.gainFx) this.gainFx = { ...this.gainFx, star: true, goalIndex: starGoal };
@@ -1367,6 +1375,14 @@ export class GameApp {
     const enter = Math.min(1, t / .18), scale = enter < 1 ? .65 + Math.sin(enter * Math.PI * .7) * .55 : 1;
     c.save(); c.globalAlpha = Math.min(1, (1 - t) * 3.5);
     c.translate(195, this.board.y + this.board.h * .45 - t * 24); c.scale(scale, scale); c.rotate(-.035);
+    const word = wordSprite(this.pop.text);
+    if (word && this.praiseArt.drawRun(c, [word], 0, 0, word === 'praise_tutorial' ? 50 : 58)) {
+      let below = 40;
+      if (this.pop.combo) { this.praiseArt.drawRun(c, ['combo_label', 'glyph_x', ...digitSprites(this.pop.combo)], 0, below, 30, 2); below += 34; }
+      if (this.pop.detail) { c.shadowColor = '#142052'; c.shadowBlur = 6; this.text(this.pop.detail, 0, below, Math.min(20, 330 / this.pop.detail.length), '#edfcff', 'center', 800); }
+      c.restore();
+      return;
+    }
     const size = scoring ? 22 : this.pop.text.length > 7 ? 25 : 32;
     c.font = `850 ${size}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
     c.lineWidth = 6; c.strokeStyle = '#142052'; c.strokeText(this.pop.text, 0, 0);
@@ -1796,6 +1812,7 @@ export class GameApp {
       const pop = t < .16 ? .6 + .55 * Math.sin(t / .16 * Math.PI * .7) : 1;
       c.save(); c.globalAlpha = t > .7 ? (1 - t) / .3 : 1;
       c.translate(f.x, f.y - t * 30); c.scale(pop, pop);
+      if (f.sprites && this.praiseArt.drawRun(c, f.sprites, 0, 0, f.size * (f.sprites.length === 1 ? 1.5 : 1.15), -2)) { c.restore(); continue; }
       c.font = `850 ${f.size}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
       c.lineWidth = Math.max(3, f.size * .22); c.strokeStyle = '#142052'; c.strokeText(f.text, 0, 0);
       c.fillStyle = f.color; c.fillText(f.text, 0, 0); c.restore();
