@@ -138,7 +138,7 @@ try {
       await fixture();
       const before = await read();
       await click('settingsButton'); assert.equal((await read()).overlay, 'settings');
-      await click('settingsButtons', 4); const after = await read();
+      await click('settingsButtons', 1); const after = await read();
       assert.equal(after.overlay, null); assert.deepEqual(after.state, before.state, `${label}: closing settings preserves the board`);
       await page.screenshot({ path: `.local/qa/layout-${mode}-${viewport.width}.png` });
     }

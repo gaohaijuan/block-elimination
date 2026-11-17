@@ -63,7 +63,6 @@ export const PAGE_SPRITES = {
   icon_refresh: { file: 'icon_refresh.png', w: 168, h: 174 },
   icon_bomb: { file: 'icon_bomb.png', w: 168, h: 193 },
   icon_bulldozer: { file: 'icon_bulldozer.png', w: 210, h: 155 },
-  section_header: { file: 'section_header.png', w: 191, h: 24 },
   card_item: { file: 'card_item.png', w: 587, h: 390, insets: [59, 59, 59, 59] },
   card_wide: { file: 'card_wide.png', w: 955, h: 210, insets: [48, 48, 48, 48] },
   card_pack: { file: 'card_pack.png', w: 1015, h: 294, insets: [59, 59, 59, 59] },

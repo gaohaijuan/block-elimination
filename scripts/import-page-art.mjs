@@ -76,7 +76,6 @@ const SPRITES = [
   ['icon_refresh', `${S}/icon_refresh.png`, 56, 56, null],
   ['icon_bomb', `${S}/icon_bomb.png`, 56, 58, null],
   ['icon_bulldozer', `${S}/icon_bulldozer.png`, 70, 50, null],
-  ['section_header', `${S}/section_header.png`, 58, 8, null],
   ['card_item', `${S}/card_item.png`, 180, 130, [136, 136, 136, 136]],
   ['card_wide', `${S}/card_item_wide.png`, 366, 70, [102, 102, 102, 102]],
   ['card_pack', `${S}/card_pack.png`, 366, 98, [123, 123, 123, 123]],
@@ -85,6 +84,31 @@ const SPRITES = [
   ['btn_price', `${S}/btn_price.png`, 120, 36, [266, 140, 266, 140]],
   ['divider', `${S}/divider_vertical.png`, 2, 46, null],
 ];
+
+// The Codex cut-outs carry a thin dark rim (keyed off dark backgrounds, plus the sticker-style edge)
+// that reads as a black outline on screen. Recolour dark pixels within `rim` px of the transparent
+// area from the nearest pixel just inside the rim (alpha kept). Light glows are left alone.
+function defringe(px, w, h, rim) {
+  const lum = i => .3 * px[i] + .59 * px[i + 1] + .11 * px[i + 2];
+  const n4 = p => { const x = p % w; return [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p >= w ? p - w : -1, p < w * (h - 1) ? p + w : -1]; };
+  const dist = new Uint8Array(w * h).fill(255), queue = [];
+  for (let p = 0; p < w * h; p++) if (px[p * 4 + 3] < 128) { dist[p] = 0; queue.push(p); }
+  for (let q = 0; q < queue.length; q++) {
+    const p = queue[q]; if (dist[p] > rim) continue;
+    for (const n of n4(p)) if (n >= 0 && dist[n] === 255) { dist[n] = dist[p] + 1; queue.push(n); }
+  }
+  const src = new Int32Array(w * h).fill(-1), seeds = [];
+  for (let p = 0; p < w * h; p++) if (dist[p] === rim + 1) { src[p] = p; seeds.push(p); }
+  for (let q = 0; q < seeds.length; q++) {
+    const p = seeds[q];
+    for (const n of n4(p)) if (n >= 0 && src[n] < 0 && dist[n] <= rim && px[n * 4 + 3] > 0) { src[n] = src[p]; seeds.push(n); }
+  }
+  for (let p = 0; p < w * h; p++) {
+    if (src[p] < 0 || dist[p] > rim) continue;
+    const i = p * 4, s = src[p] * 4;
+    if (lum(i) < lum(s) * .8) { px[i] = px[s]; px[i + 1] = px[s + 1]; px[i + 2] = px[s + 2]; }
+  }
+}
 
 await mkdir(out, { recursive: true });
 const keep = new Set();
@@ -99,7 +123,12 @@ for (const [name, rel, dw, dh, insets] of SPRITES) {
   const opaque = name === 'bg';
   const file = `${name}.${opaque ? 'jpg' : 'png'}`;
   let img = sharp(src).resize(w, h, { kernel: 'lanczos3' });
-  img = opaque ? img.flatten({ background: '#0b1f5c' }).jpeg({ quality: 82, mozjpeg: true }) : img.png({ palette: true, quality: 92, effort: 10 });
+  if (opaque) img = img.flatten({ background: '#0b1f5c' }).jpeg({ quality: 82, mozjpeg: true });
+  else {
+    const raw = await img.ensureAlpha().raw().toBuffer();
+    defringe(raw, w, h, /^(icon_|medal_|btn_plus|badge_)/.test(name) ? 2 : 0);
+    img = sharp(raw, { raw: { width: w, height: h, channels: 4 } }).png({ palette: true, quality: 92, effort: 10 });
+  }
   await img.toFile(path.join(out, file));
   keep.add(file);
   total += (await stat(path.join(out, file))).size;

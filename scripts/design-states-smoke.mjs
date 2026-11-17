@@ -89,7 +89,7 @@ try {
   let before = await read();
   await click('settingsButton'); await capture('settings-vibration-on');
   await click('settingsButtons', 0); assert.equal((await read()).vibration, !before.vibration);
-  await capture('settings-vibration-off'); await click('settingsButtons', 4);
+  await capture('settings-vibration-off'); await click('settingsButtons', 1);
   assert.deepEqual((await read()).state, before.state, 'settings preserve the real board');
   for (const [index, kind] of kinds.entries()) {
     await page.evaluate(() => {
@@ -107,7 +107,7 @@ try {
   await page.evaluate(() => {
     window.__game.leaderboard = { load: () => new Promise(resolve => { window.__designRankFinish = resolve; }), submit: async () => ({ status: 'ready', entries: [] }) };
   });
-  await click('settingsButton'); await click('settingsButtons', 3);
+  await page.evaluate(() => window.__game.openRanking());
   assert.equal((await read()).loading, true); await capture('ranking-loading');
   await page.evaluate(() => window.__designRankFinish({ status: 'ready', entries: [] }));
   await page.waitForFunction(() => !window.__game.rankingLoading); await capture('ranking-empty');
@@ -123,7 +123,7 @@ try {
   }
   await click('rankingTabs', 1); await page.waitForFunction(() => !window.__game.rankingLoading);
   assert.ok((await text()).includes('好友榜')); await capture('ranking-friends'); await click('rankingButtons', 0);
-  await click('settingsButton'); await click('settingsButtons', 2);
+  await page.evaluate(() => window.__game.openLevels());
   for (let index = 0; index < 3; index++) {
     await capture(`map-page-${index + 1}`);
     if (index < 2) await click('levelPageButtons', 1);

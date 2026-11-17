@@ -133,7 +133,7 @@ try {
   await page.clock.runFor(2600); assert.equal((await read()).frame, null, 'exit stops guide RAF after unrelated toast/placement feedback settles');
   await fixture(); await click('dockButtons', 1); await click('settingsButton');
   assert.equal((await read()).rotationMode, false); assert.equal((await read()).guideAt, 0); assert.equal((await read()).overlay, 'settings');
-  await click('settingsButtons', 4); await page.evaluate(() => { window.__game.toast.at = 0; }); await page.clock.runFor(300);
+  await click('settingsButtons', 1); await page.evaluate(() => { window.__game.toast.at = 0; }); await page.clock.runFor(300);
   assert.equal((await read()).frame, null, 'opening settings stops the guide');
   await fixture(); await click('dockButtons', 1); await page.keyboard.press('l');
   assert.equal((await read()).overlay, 'levels'); assert.equal((await read()).rotationMode, false); assert.equal((await read()).guideAt, 0);

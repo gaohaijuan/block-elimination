@@ -48,7 +48,7 @@ function driver(page) {
   const map = async () => {
     const snapshot = await read();
     if (snapshot.overlay !== 'levels') {
-      if (snapshot.state.status === 'playing') { await click('settingsButton'); await click('settingsButtons', 2); }
+      if (snapshot.state.status === 'playing') { await page.evaluate(() => window.__game.openLevels()); }
       else await click('modalButtons', 2);
     }
   };

@@ -143,7 +143,7 @@ try {
   assert.equal(await page.evaluate(() => window.__game.dockButtons().length), 5, 'endless exposes all five tool slots');
   const endlessLabels = await texts();
   assert.ok(endlessLabels.includes('炸弹') && endlessLabels.includes('推土机'));
-  await click('settingsButton'); await click('settingsButtons', 2);
+  await page.evaluate(() => window.__game.openLevels());
   for (let i = 0; i < Math.floor((definition.number - 1) / 15); i++) await click('levelPageButtons', 1);
   await click('levelButtons', (definition.number - 1) % 15);
   if ((await read()).overlay === 'lesson') await click('lessonButton');

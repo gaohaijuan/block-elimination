@@ -41,14 +41,17 @@ export class PageArt {
     return { w, h };
   }
 
-  /** Nine-slice: corners keep their logical size (shrunk only when the box is smaller than both corners). */
+  /**
+   * Nine-slice: corners keep their logical size. A box shorter than the art scales the whole
+   * end caps down with it (never squashing only the middle row), so pills stay round at any height.
+   */
   nine(ctx: CanvasRenderingContext2D, name: PageSprite, x: number, y: number, w: number, h: number) {
     const s = PAGE_SPRITES[name] as Sprite;
     if (!this.loaded.has(name)) return false;
     if (!s.insets) return this.draw(ctx, name, x, y, w, h);
     const image = this.images.get(name) as unknown as CanvasImageSource;
     const [l, t, r, b] = s.insets;
-    const k = Math.min(1 / DENSITY, w / (l + r), h / (t + b));
+    const k = Math.min(1 / DENSITY, w / (l + r), h / s.h);
     const sx = [0, l, s.w - r, s.w], sy = [0, t, s.h - b, s.h];
     const dx = [x, x + l * k, x + w - r * k, x + w], dy = [y, y + t * k, y + h - b * k, y + h];
     for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) {

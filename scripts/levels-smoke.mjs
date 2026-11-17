@@ -50,7 +50,7 @@ function driver(page) {
     const snapshot = await read();
     if (snapshot.overlay !== 'levels') {
       if (snapshot.state.status !== 'playing') await click('modalButtons', 2);
-      else { await click('settingsButton'); await click('settingsButtons', 2); }
+      else { await page.evaluate(() => window.__game.openLevels()); }
     }
     assert.equal((await read()).overlay, 'levels');
   };
@@ -175,7 +175,7 @@ try {
       assert.equal(beyondEstimate.state.status, 'playing', `${definition.id}: the server estimate is not a hidden move limit`);
       assert.equal(beyondEstimate.state.moves, definition.maxMoves + 1);
       assert.equal(beyondEstimate.clockTimer, null);
-      await d.click('settingsButton'); await d.click('settingsButtons', 1);
+      await d.click('settingsButton'); await d.click('settingsButtons', 2);
       snapshot = await d.read();
       assert.deepEqual(snapshot.state, initial, `${definition.id}: restart restores an untimed challenge normally`);
     }
