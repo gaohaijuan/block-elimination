@@ -11,4 +11,7 @@ export const REWARDED_AD_UNITS = {
   bulldozer: '',
   hint: '',
   doubleCoins: '',
+  stamina: '',
+  checkinDouble: '',
+  freeCoins: '',
 };

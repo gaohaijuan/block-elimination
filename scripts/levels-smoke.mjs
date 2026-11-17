@@ -12,7 +12,7 @@ await buildAll();
 await mkdir('.local/qa', { recursive: true });
 const server = serve(0);
 await once(server, 'listening');
-const url = `http://127.0.0.1:${server.address().port}/?debug=1`;
+const url = `http://127.0.0.1:${server.address().port}/?debug=1&home=0&stamina=free`;
 const localChrome = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || (existsSync(localChrome) ? localChrome : undefined);
 const lessonIds = [...LEVELS.filter(level => level.learning).map(level => level.id), 'level-07:colors-v1', 'level-10:colors-stars-v1'];
@@ -63,7 +63,7 @@ function driver(page) {
     }
     assert.equal(current, desired);
   };
-  const choose = async index => { await goToPage(Math.floor(index / 10)); await click('levelButtons', index % 10); };
+  const choose = async index => { await goToPage(Math.floor(index / 15)); await click('levelButtons', index % 15); };
   const dismissLesson = async definition => {
     const before = await read();
     if (before.overlay !== 'lesson') return false;
@@ -132,10 +132,11 @@ try {
       return { cards: g.levelButtons(), actions: g.levelMenuButtons(), pager: g.levelPageButtons(),
         top: g.safeTop, bottom: g.logicalH - g.safeBottom, actualBottom: canvas.bottom, viewportHeight: innerHeight };
     });
-    assert.equal(layout.cards.length, 10);
+    assert.equal(layout.cards.length, 15);
     assert.ok(layout.actualBottom <= layout.viewportHeight + .01);
     for (const r of [...layout.cards, ...layout.actions, ...layout.pager]) {
-      assert.ok(r.x >= 0 && r.x + r.w <= 390 && r.y >= layout.top && r.y + r.h <= layout.bottom,
+      // The back arrow shares the capsule row, a few pixels above safeTop.
+      assert.ok(r.x >= 0 && r.x + r.w <= 390 && r.y >= layout.top - 8 && r.y + r.h <= layout.bottom,
         `${viewport.width}: map controls fit safe canvas`);
     }
     await page.screenshot({ path: `.local/qa/campaign-map-${viewport.width}-page1.png` });
@@ -144,7 +145,7 @@ try {
     assert.deepEqual((await d.read()).state, preservedEndless.state);
     await page.keyboard.press('2');
     assert.equal((await d.read()).overlay, 'levels', 'number keys cannot bypass locks');
-    await d.goToPage(2); await d.click('levelButtons', 9);
+    await d.goToPage(1); await d.click('levelButtons', 14);
     assert.equal((await d.read()).overlay, 'levels');
     assert.deepEqual((await d.read()).state, preservedEndless.state);
     await page.screenshot({ path: `.local/qa/campaign-map-${viewport.width}-page3.png` });

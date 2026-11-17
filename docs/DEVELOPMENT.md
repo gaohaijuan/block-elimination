@@ -23,6 +23,11 @@
 
 已知:`test:economy` 第 146 行(二星补差额)在旧版原样代码上就失败,与本阶段改动无关,待查。
 
+## 3b. 页面美术导入
+- Codex 交付的原图放在仓库外 /home/dev/block-art/(pages-a、pages-b、pages-b-fix1、praise)。
+- `node scripts/import-page-art.mjs` 按游戏内最大显示尺寸 ×3 缩小、调色板压缩,输出 assets/pages/ 和 src/ui/pages-data.ts(尺寸、九宫格 insets)。换图或调尺寸只改脚本里的 SPRITES 表再跑一遍。
+- 浏览器参数:`?home=0` 直接进游戏页;`?stamina=free` 闯关不扣体力(测试脚本都带这两个)。
+
 ## 4. 微信适配要点
 - 发布形态:微信小游戏(platforms/minigame);普通小程序工程保留但不上架游戏类目。
 - 右上角胶囊:启动读 `wx.getMenuButtonBoundingClientRect()`,标题与胶囊中线对齐,标题居中且右侧不放任何东西;读不到时使用默认安全区。浏览器预览默认模拟 44px 状态栏 + 胶囊(右 7px、上 48px、87×32),桌面试玩就能看出是否遮挡。

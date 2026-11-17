@@ -10,7 +10,7 @@ import { LEVELS } from '../src/core/levels.ts';
 await buildAll();
 await mkdir('.local/qa', { recursive: true });
 const server = serve(0); await once(server, 'listening');
-const url = `http://127.0.0.1:${server.address().port}/?debug=1&test=off`;
+const url = `http://127.0.0.1:${server.address().port}/?debug=1&home=0&stamina=free&test=off`;
 const localChrome = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || (existsSync(localChrome) ? localChrome : undefined);
 const errors = [];
@@ -54,11 +54,11 @@ function driver(page) {
   };
   const choose = async index => {
     await map();
-    while (await page.evaluate(() => window.__game.levelPage) !== Math.floor(index / 10)) {
+    while (await page.evaluate(() => window.__game.levelPage) !== Math.floor(index / 15)) {
       const current = await page.evaluate(() => window.__game.levelPage);
-      await click('levelPageButtons', current < Math.floor(index / 10) ? 1 : 0);
+      await click('levelPageButtons', current < Math.floor(index / 15) ? 1 : 0);
     }
-    await click('levelButtons', index % 10);
+    await click('levelButtons', index % 15);
     if ((await read()).overlay === 'lesson') await click('lessonButton');
   };
   const play = async definition => {

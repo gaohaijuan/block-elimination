@@ -238,13 +238,13 @@ test('最高分只在创建时读取，破纪录回调写本地，存储异常�
     if (h.page) { h.page.onReady(); h.measure(); }
     const game = h.instances[0];
     assert.equal(game.options.initialBest, 1516);
-    assert.deepEqual(h.storageReads, ['wood-blocks.best.v1', 'wood-blocks.tutorial-seen.v1', CAMPAIGN_STORAGE_KEY, ECONOMY_STORAGE_KEY, 'wood-blocks.sound.v1']);
+    assert.deepEqual(h.storageReads, ['wood-blocks.best.v1', 'wood-blocks.tutorial-seen.v1', CAMPAIGN_STORAGE_KEY, ECONOMY_STORAGE_KEY, 'wood-blocks.sound.v1', 'wood-blocks.meta.v1']);
     assert.deepEqual(h.storageWrites, []);
     game.options.onBest(1600);
     assert.deepEqual(h.storageWrites, [{ key: 'wood-blocks.best.v1', value: 1600 }]);
     if (h.page) { h.page.onResize(); h.measure(1, 320, 640); }
     else h.emit('WindowResize');
-    assert.equal(h.storageReads.length, 5, 'resizing does not reload the score, tutorial, campaign, economy or sound storage');
+    assert.equal(h.storageReads.length, 6, 'resizing does not reload the score, tutorial, campaign, economy, sound or meta storage');
     for (const value of [-1, 1.5, Infinity, NaN]) game.options.onBest(value);
     assert.equal(h.storageWrites.length, 1, 'invalid records are never persisted');
 
@@ -277,7 +277,7 @@ test('两个微信入口分别保存教学已出现标记，已看过时跳过�
     assert.deepEqual(h.storageWrites[1], { key: 'wood-blocks.best.v1', value: 150 });
     if (h.page) { h.page.onResize(); h.measure(1, 320, 640); }
     else h.emit('WindowResize');
-    assert.deepEqual(h.storageReads, ['wood-blocks.best.v1', 'wood-blocks.tutorial-seen.v1', CAMPAIGN_STORAGE_KEY, ECONOMY_STORAGE_KEY, 'wood-blocks.sound.v1'], 'resizing reuses the tutorial decision');
+    assert.deepEqual(h.storageReads, ['wood-blocks.best.v1', 'wood-blocks.tutorial-seen.v1', CAMPAIGN_STORAGE_KEY, ECONOMY_STORAGE_KEY, 'wood-blocks.sound.v1', 'wood-blocks.meta.v1'], 'resizing reuses the tutorial decision');
   }
 });
 

@@ -10,6 +10,13 @@ import { UiAssets } from './assets';
 import { isLevelUntimed } from '../core/game';
 import { Sound } from './sound';
 import { PraiseArt, digitSprites, wordSprite } from './praise';
+import { PageArt } from './page-art';
+import type { PageSprite } from './pages-data';
+import {
+  CHECKIN_REWARDS, FREE_COINS, PACK_CONTENTS, PACK_PRICE, STAMINA_MAX, STAMINA_REFILL_PRICE, addStamina, buyPack, checkinStatus,
+  claimCheckin, claimFreeCoins, dayKey, freeCoinsLeft, refillStamina, regenStamina, sanitizeMeta, staminaWaitMs, useStamina,
+  type MetaState, type Reward,
+} from '../services/meta';
 import type { PraiseSprite } from './praise-data';
 
 type Rect = { x: number; y: number; w: number; h: number };
@@ -20,11 +27,20 @@ type ColorCell = Cell & { tone: number };
 type ClearFx = { at: number; cells: ColorCell[]; rows: number[]; columns: number[]; combo: number; tone: number; cx: number; cy: number };
 type ReturnFx = { at: number; index: number; piece: Piece; x: number; y: number };
 type DestructivePower = 'bomb' | 'bulldozer';
+/** Reward placements that belong to in-game tools (the rest are home-screen rewards). */
+type PowerPlacement = Exclude<RewardPlacement, 'stamina' | 'checkinDouble' | 'freeCoins'>;
 type Options = {
   canvas: any; width: number; height: number; pixelRatio: number; safeTop?: number; safeBottom?: number; headerCenterY?: number;
   requestFrame: (callback: (time: number) => void) => number; cancelFrame: (id: number) => void;
   onFeedback?: (kind: 'place' | 'clear' | 'win' | 'tick') => void; onStatus?: (text: string) => void;
   audioFactory?: () => AudioContext | null; initialSound?: boolean; onSoundChange?: (on: boolean) => void; version?: string;
+  /** Stamina / check-in / shop limits (docs/SYSTEMS.md). */
+  initialMeta?: unknown; onMetaChange?: (meta: MetaState) => void;
+  /** 'home' (default) or 'game'; first-time players always start in the endless tutorial. */
+  startScreen?: 'home' | 'game';
+  /** Test entry only: levels do not consume stamina. */
+  staminaFree?: boolean;
+  onShare?: () => void;
   rewarded?: RewardedGateway;
   rewardedEnabled?: Partial<Record<RewardPlacement, boolean>>;
   initialBest?: number; onBest?: (score: number) => void;
@@ -59,6 +75,8 @@ const PRAISE = ['', '漂亮!', '太棒了!', '完美!', '无敌了!'];
  */
 const SHOW_SCORE = true;
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
+const LEVELS_PER_PAGE = 15;
+const LEVEL_PAGES = Math.ceil(LEVELS.length / LEVELS_PER_PAGE);
 const GUIDE_IDLE_MS = 4000;
 const GUIDE_ANIMATION_MS = 6500;
 const within = (p: { x: number; y: number }, r: Rect) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
@@ -126,7 +144,15 @@ export class GameApp {
   private bestScore = 0;
   private pop: { text: string; at: number; detail?: string; combo?: number } = { text: '', at: 0 };
   private toast = { text: '', at: 0 };
-  private overlay: 'levels' | 'lesson' | 'leaderboard' | 'settings' | 'acquire' | null = null;
+  private overlay: 'levels' | 'lesson' | 'leaderboard' | 'settings' | 'acquire' | 'checkin' | 'stamina' | 'shop' | 'homeSettings' | null = null;
+  private screen: 'home' | 'game' = 'game';
+  private pageArt: PageArt;
+  private meta: MetaState;
+  /** Tap targets registered while drawing the home screen and the new overlays; `hitsFloor` hides those under a dialog. */
+  private hits: { id: string; rect: Rect }[] = [];
+  private hitsFloor = 0;
+  private pressedHit: string | null = null;
+  private homeTimer: ReturnType<typeof setTimeout> | null = null;
   private campaignProgress: CampaignProgress;
   private testUnlockAll = false;
   private economy: EconomyState;
@@ -161,7 +187,7 @@ export class GameApp {
     this.campaignProgress = sanitizeCampaign(options.initialCampaign);
     this.economy = sanitizeEconomy(options.initialEconomy);
     this.leaderboard = options.leaderboard ?? createUnavailableLeaderboard();
-    this.levelPage = Math.floor(getNextLevelIndex(this.campaignProgress) / 10);
+    this.levelPage = Math.floor(getNextLevelIndex(this.campaignProgress) / LEVELS_PER_PAGE);
     this.state = createGame('endless', !options.tutorialSeen);
     this.runPrefix = `${Date.now().toString(36)}-${this.state.seed.toString(36)}-${++appSequence}`;
     if (this.state.tutorial) { try { options.onTutorialSeen?.(); } catch { /* Local storage must not block play. */ } }
@@ -169,11 +195,14 @@ export class GameApp {
     this.bestAtRun = this.bestScore;
     this.sound = new Sound(options.audioFactory ?? (() => null));
     this.praiseArt = new PraiseArt(options.imageFactory, (options.assetBasePath ?? 'assets/ui/').replace(/ui\/?$/, 'praise/'), () => this.invalidate());
+    this.pageArt = new PageArt(options.imageFactory, (options.assetBasePath ?? 'assets/ui/').replace(/ui\/?$/, 'pages/'), () => this.invalidate());
+    this.meta = regenStamina(sanitizeMeta(options.initialMeta, Date.now()), Date.now());
     this.sound.enabled = options.initialSound !== false;
     this.ctx = options.canvas.getContext('2d');
     this.assets = new UiAssets(options.imageFactory, options.assetBasePath, () => this.invalidate());
     this.resize(options.width, options.height, options.pixelRatio, options.safeTop, options.safeBottom, options.headerCenterY);
     this.announce(this.state.tutorial ? '无限挑战。从三块中选出能填满空位的一块，学会消除后继续挑战最高分。' : '无限挑战。从空棋盘开始，填满整行或整列消除。');
+    if (!this.state.tutorial && options.startScreen !== 'game') this.goHome();
   }
 
   resize(width: number, height: number, pixelRatio: number, safeTop = 20, safeBottom = 12, headerCenterY?: number) {
@@ -217,12 +246,12 @@ export class GameApp {
       if (this.paused || this.disposed) return;
       this.draw();
       const now = Date.now();
-      if ((this.rotationMode && !this.overlay && this.state.status === 'playing') || (this.overlay === 'leaderboard' && this.rankingResult?.presentation === 'open-data') || (this.guideVisible() && now - this.guideAt! < GUIDE_ANIMATION_MS) || this.particles.length || now - this.flashAt < 320 || now - this.pop.at < 1000 || now - this.toast.at < 2300 || now - this.scoreAt < 420 || now - this.goalPulseAt < 700 || now - this.earnedStarAt < 850 || now - this.acquiredAt < 700 || now - this.rejected.at < 280 || (this.clearFx && now - this.clearFx.at < 1400) || (this.destructionFx && now - this.destructionFx.at < 1200) || (this.placeFx && now - this.placeFx.at < FEEL.landMs) || (this.gainFx && now - this.gainFx.at < 780) || (this.returnFx && now - this.returnFx.at < 230) || (this.state.status !== 'playing' && now - this.resultAt < 1100) || this.floats.length || now - this.shake.at < FEEL.shakeMs || Math.round(this.displayScore) !== this.state.score || (this.drag?.moved && now - this.drag.liftAt < FEEL.liftMs + 30)) this.invalidate();
+      if ((this.rotationMode && !this.overlay && this.state.status === 'playing') || (this.overlay === 'leaderboard' && this.rankingResult?.presentation === 'open-data') || (this.guideVisible() && now - this.guideAt! < GUIDE_ANIMATION_MS) || this.particles.length || now - this.flashAt < 320 || now - this.pop.at < 1000 || now - this.toast.at < 2300 || now - this.scoreAt < 420 || now - this.goalPulseAt < 700 || now - this.earnedStarAt < 850 || now - this.acquiredAt < 700 || now - this.rejected.at < 280 || (this.clearFx && now - this.clearFx.at < 1400) || (this.destructionFx && now - this.destructionFx.at < 1200) || (this.placeFx && now - this.placeFx.at < FEEL.landMs) || (this.gainFx && now - this.gainFx.at < 780) || (this.returnFx && now - this.returnFx.at < 230) || (this.state.status !== 'playing' && now - this.resultAt < 1100) || this.floats.length || now - this.shake.at < FEEL.shakeMs || Math.round(this.displayScore) !== this.state.score || (this.drag?.moved && now - this.drag.liftAt < FEEL.liftMs + 30) || (this.overlay === 'stamina' && this.meta.stamina < STAMINA_MAX)) this.invalidate();
     });
   }
   pause() { this.sound.suspend(); this.updateLevelClock(); this.paused = true; this.stopLevelClock(); this.pointerCancel(); if (this.frame !== null) this.options.cancelFrame(this.frame); this.frame = null; }
   resume() { if (this.disposed) return; this.sound.resume(); this.paused = false; this.levelClockAt = null; this.postponeGuide(); this.invalidate(); }
-  destroy() { this.pause(); this.disposed = true; this.pendingDestruction = null; this.assets.dispose(); this.sessionVersion++; this.rankingVersion++; this.options.rewarded?.dispose(); this.leaderboard.dispose?.(); this.particles = []; this.clearFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; }
+  destroy() { if (this.homeTimer !== null) clearTimeout(this.homeTimer); this.homeTimer = null; this.pause(); this.disposed = true; this.pendingDestruction = null; this.assets.dispose(); this.sessionVersion++; this.rankingVersion++; this.options.rewarded?.dispose(); this.leaderboard.dispose?.(); this.particles = []; this.clearFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; }
   private stopLevelClock() {
     if (this.levelClockTimer !== null) clearTimeout(this.levelClockTimer);
     this.levelClockTimer = null; this.levelClockAt = null;
@@ -291,8 +320,8 @@ export class GameApp {
     return { x: 28, y: this.safeTop + (this.logicalH - this.safeTop - this.safeBottom - h) / 2 + shift, w: 334, h };
   }
   private settingsButtons(): Rect[] {
-    const b = this.sheetRect(374);
-    return [...[0, 1, 2, 3, 4].map(i => ({ x: b.x + 16, y: b.y + 94 + i * 52, w: b.w - 32, h: 44 })),
+    const b = this.sheetRect(426);
+    return [...[0, 1, 2, 3, 4, 5].map(i => ({ x: b.x + 16, y: b.y + 94 + i * 52, w: b.w - 32, h: 44 })),
       { x: b.x + b.w - 50, y: b.y + 5, w: 44, h: 44 }];
   }
   private acquireButtons(): Rect[] {
@@ -312,6 +341,7 @@ export class GameApp {
     else if (index === 1) this.reset();
     else if (index === 2) this.openLevels();
     else if (index === 3) this.openRanking();
+    else if (index === 5) { this.goHome(); return; }
     else { this.overlay = null; this.postponeGuide(); }
     this.invalidate();
   }
@@ -351,7 +381,7 @@ export class GameApp {
     if (this.state.mode !== 'level' || this.state.status !== 'lost') return [];
     return this.modalButtons().slice(3, 5);
   }
-  private rankButton(): Rect { return this.overlay === 'levels' ? { x: 274, y: this.levelMenuRect().y + 24, w: 78, h: 30 } : { x: -1000, y: -1000, w: 0, h: 0 }; }
+  private rankButton(): Rect { return { x: -1000, y: -1000, w: 0, h: 0 }; }
   private openRanking() {
     this.rankingReturn = this.overlay === 'levels' ? 'levels' : null;
     this.stopRotation(); this.pointerCancel(); this.overlay = 'leaderboard';
@@ -371,12 +401,14 @@ export class GameApp {
   private openLevels() {
     this.stopRotation(); this.pointerCancel(); this.overlay = 'levels'; this.toast.at = 0; this.postponeGuide(); this.invalidate();
     const current = this.state.status === 'playing' ? LEVELS.findIndex(level => level.id === this.state.level?.id) : -1;
-    this.levelPage = Math.floor((current >= 0 ? current : getNextLevelIndex(this.campaignProgress)) / 10);
+    this.levelPage = Math.floor((current >= 0 ? current : getNextLevelIndex(this.campaignProgress)) / LEVELS_PER_PAGE);
     this.announce(`闯关模式，共30关，已完成${this.campaignProgress.completed.length}关。消线、星星、颜色与组合目标交替，完成前关解锁下一关。`);
   }
   private startLevel(id: string) {
     const index = LEVELS.findIndex(level => level.id === id);
     if (index < 0 || !this.levelUnlocked(index)) { this.notify('先完成前面的关卡，就能解锁这里'); return; }
+    if (!this.spendStamina()) return;
+    this.screen = 'game';
     if (this.state.mode !== 'level') this.suspendedEndless = { state: this.originalState(), uses: { ...this.powerUses }, grants: { ...this.powerGrants } };
     this.reset(createLevel(id));
     this.announce(`${this.levelDefinition!.title}。${this.levelDefinition!.description}。`);
@@ -422,6 +454,7 @@ export class GameApp {
   private pointerDownInner(x: number, y: number, isTouch: boolean) {
     this.updateLevelClock();
     if (this.disposed || this.paused || this.drag || this.rewardBusy) return;
+    if (this.pageMode) { this.pageDown(this.point(x, y)); return; }
     this.postponeGuide();
     this.returnFx = null;
     const p = this.point(x, y);
@@ -480,6 +513,7 @@ export class GameApp {
   }
   pointerUp(x: number, y: number) {
     if (this.disposed || this.paused || this.rewardBusy) return;
+    if (this.pageMode) { this.pageUp(this.point(x, y)); return; }
     this.postponeGuide();
     const p = this.point(x, y);
     if (this.overlay === 'settings' || this.overlay === 'acquire') {
@@ -498,6 +532,7 @@ export class GameApp {
         else if (index === 2 || index === 4) this.closeRanking();
         else if (index === 5) { this.rankingLevelId = undefined; void this.loadRanking(); }
         else if (index === 6) { this.rankingLevelId = this.levelDefinition?.id ?? LEVELS[getNextLevelIndex(this.campaignProgress)].id; void this.loadRanking(); }
+        else if (index === 7) { try { this.options.onShare?.(); } catch { /* Sharing is optional. */ } }
         else { this.rankingLevelId = this.rankingLevelId ? undefined : this.levelDefinition?.id ?? LEVELS[getNextLevelIndex(this.campaignProgress)].id; void this.loadRanking(); }
       }
       this.pendingButton = -1; return;
@@ -511,9 +546,10 @@ export class GameApp {
       const cards = this.levelButtons().length;
       const index = [...this.levelButtons(), ...this.levelPageButtons(), ...this.levelMenuButtons()].findIndex(r => within(p, r));
       if (index >= 0 && index === this.pendingButton) {
-        if (index < cards) this.startLevel(LEVELS[this.levelPage * 10 + index].id);
-        else if (index < cards + 2) { this.levelPage = Math.max(0, Math.min(2, this.levelPage + (index === cards ? -1 : 1))); this.invalidate(); }
+        if (index < cards) this.startLevel(LEVELS[this.levelPage * LEVELS_PER_PAGE + index].id);
+        else if (index < cards + 2) { this.levelPage = Math.max(0, Math.min(LEVEL_PAGES - 1, this.levelPage + (index === cards ? -1 : 1))); this.invalidate(); }
         else if (index === cards + 2) this.continueCampaign();
+        else if (this.screen === 'home') { this.overlay = null; this.invalidate(); }
         else this.returnToEndless();
       }
       this.pendingButton = -1; return;
@@ -723,6 +759,7 @@ export class GameApp {
     if (this.disposed || this.paused) return false;
     if (this.rewardBusy) return true;
     this.postponeGuide();
+    if (this.pageMode) { if (key === 'Escape' && this.overlay) { this.overlay = null; this.invalidate(); } return true; }
     if (this.overlay === 'settings' || this.overlay === 'acquire') {
       if (key === 'Escape') { this.overlay = null; this.acquireKind = null; this.postponeGuide(); this.invalidate(); }
       return true;
@@ -734,8 +771,8 @@ export class GameApp {
     }
     if (key === 'Escape') { this.overlay = null; this.stopRotation(); this.pointerCancel(); this.invalidate(); return true; }
     if (this.overlay === 'levels') {
-      if (/^[0-9]$/.test(key)) this.startLevel(LEVELS[this.levelPage * 10 + (key === '0' ? 9 : Number(key) - 1)].id);
-      else if (key === 'ArrowLeft' || key === 'ArrowRight') { this.levelPage = Math.max(0, Math.min(2, this.levelPage + (key === 'ArrowLeft' ? -1 : 1))); this.invalidate(); }
+      if (/^[0-9]$/.test(key)) this.startLevel(LEVELS[this.levelPage * LEVELS_PER_PAGE + (key === '0' ? 9 : Number(key) - 1)].id);
+      else if (key === 'ArrowLeft' || key === 'ArrowRight') { this.levelPage = Math.max(0, Math.min(LEVEL_PAGES - 1, this.levelPage + (key === 'ArrowLeft' ? -1 : 1))); this.invalidate(); }
       else if (key === 'Enter') this.continueCampaign();
       return true;
     }
@@ -767,7 +804,7 @@ export class GameApp {
     if (this.testConvenience) return Promise.resolve('completed');
     return this.options.rewarded ? this.options.rewarded.request(kind) : Promise.resolve('unavailable');
   }
-  private needsVideo(kind: RewardPlacement) {
+  private needsVideo(kind: PowerPlacement) {
     return kind === 'revive' || kind === 'doubleCoins' || this.economy.inventory[kind] <= 0;
   }
   private powerEffect(kind: 'refresh' | 'revive' | DestructivePower): { state: GameState; cleared: Cell[]; area?: Cell[] } | null {
@@ -777,7 +814,7 @@ export class GameApp {
     const state = refreshPieces(this.state);
     return state ? { state, cleared: [] } : null;
   }
-  private openPower(kind: RewardPlacement) {
+  private openPower(kind: PowerPlacement) {
     if (this.disposed || this.rewardBusy || this.overlay) return;
     if (kind === 'doubleCoins') { void this.doubleCoins(); return; }
     if (this.state.tutorial) return this.notify('先完成这一步，就能使用道具啦');
@@ -809,7 +846,7 @@ export class GameApp {
     }
     this.pointerCancel(); this.powerMessage = ''; void this.confirmPower(kind);
   }
-  private async confirmPower(kind: RewardPlacement) {
+  private async confirmPower(kind: PowerPlacement) {
     if (kind === 'doubleCoins') { await this.doubleCoins(); return; }
     const destructivePower = kind === 'bomb' || kind === 'bulldozer';
     if (this.rewardBusy || this.disposed || this.overlay || this.state.tutorial || (kind === 'revive' ? this.state.status !== 'lost' : destructivePower ? this.state.status !== 'lost' && this.state.status !== 'playing' : this.state.status !== 'playing')) return;
@@ -1023,6 +1060,24 @@ export class GameApp {
     }
     this.displayScore += (this.state.score - this.displayScore) * .22;
     if (Math.abs(this.state.score - this.displayScore) < .6) this.displayScore = this.state.score;
+    this.hits = []; this.hitsFloor = 0;
+    if (this.screen === 'home') {
+      this.drawHome(now);
+      if (!this.overlay) this.drawPageToast(now);
+    } else this.drawGame(c, now);
+    if (this.overlay === 'settings') this.drawSettings();
+    else if (this.overlay === 'acquire') this.drawAcquire();
+    else if (this.overlay === 'levels') this.drawLevelMenu();
+    else if (this.overlay === 'lesson') this.drawLesson();
+    else if (this.overlay === 'leaderboard') this.drawRanking();
+    else if (this.overlay === 'checkin') this.drawCheckin(now);
+    else if (this.overlay === 'stamina') this.drawStamina(now);
+    else if (this.overlay === 'shop') this.drawShop(now);
+    else if (this.overlay === 'homeSettings') this.drawHomeSettings();
+    else if (this.screen === 'game' && this.state.status !== 'playing' && now - this.resultAt > 520) this.drawModal();
+    if (this.overlay === 'checkin' || this.overlay === 'stamina' || this.overlay === 'shop' || this.overlay === 'homeSettings') this.drawPageToast(now);
+  }
+  private drawGame(c: CanvasRenderingContext2D, now: number) {
     this.drawHeader(now); this.drawBoard(now); this.drawTray(now); this.drawPowers();
     if (this.guideVisible()) this.drawTutorialGuide(now);
     if (this.drag?.moved) {
@@ -1043,12 +1098,6 @@ export class GameApp {
       const tw = Math.min(350, this.toast.text.length * 13 + 34); const ty = this.board.y + this.board.h - 42;
       this.panel({ x: (390 - tw) / 2, y: ty, w: tw, h: 32 }, '#0b163bf0', 16); this.text(this.toast.text, 195, ty + 16, 12, '#edf7ff', 'center'); c.restore();
     }
-    if (this.overlay === 'settings') this.drawSettings();
-    else if (this.overlay === 'acquire') this.drawAcquire();
-    else if (this.overlay === 'levels') this.drawLevelMenu();
-    else if (this.overlay === 'lesson') this.drawLesson();
-    else if (this.overlay === 'leaderboard') this.drawRanking();
-    else if (this.state.status !== 'playing' && now - this.resultAt > 520) this.drawModal();
   }
   private starScores(): [number, number, number] {
     return this.levelDefinition?.starScores ?? [300, 800, 1500];
@@ -1441,13 +1490,13 @@ export class GameApp {
     this.skin({ x: rect.x - padX, y: rect.y - padY, w: rect.w + padX * 2, h: rect.h + padY * 2 });
   }
   private drawSettings() {
-    const b = this.sheetRect(374); this.drawSheet(b);
+    const b = this.sheetRect(426); this.drawSheet(b);
     this.text('稍作休息', 195, b.y + 36, 25, '#fff8e7', 'center', 750);
     this.text('下一步，依旧由你决定', 195, b.y + 66, 13, '#e1edff', 'center', 600);
-    const labels = ['震动反馈', '重新开始', '关卡地图', '排行榜', '继续游戏'];
+    const labels = ['震动反馈', '重新开始', '关卡地图', '排行榜', '继续游戏', '返回主页'];
     if (this.options.version) this.text(`版本 ${this.options.version}`, 195, b.y + b.h - 11, 11, '#b9cdee', 'center', 600);
     this.settingsButtons().forEach((r, i) => {
-      if (i === 5) { this.skin({ x: r.x + 5, y: r.y + 5, w: 34, h: 34 }, 'ui_icon_button'); this.icon('icon_close', r.x + r.w / 2, r.y + r.h / 2, 18); return; }
+      if (i === 6) { this.skin({ x: r.x + 5, y: r.y + 5, w: 34, h: 34 }, 'ui_icon_button'); this.icon('icon_close', r.x + r.w / 2, r.y + r.h / 2, 18); return; }
       const painted = { x: r.x - 4, y: r.y - 5, w: r.w + 8, h: r.h + 10 };
       if (i === 0) {
         // One row, two switches: sound on the left half, vibration on the right half.
@@ -1493,74 +1542,67 @@ export class GameApp {
     const y = this.safeTop + 46;
     return { x: 14, y, w: 362, h: this.logicalH - this.safeBottom - y - 8 };
   }
+  /** 3 × 5 level tiles for the current page (block-pages-a levels art). */
   private levelButtons(): Rect[] {
-    const b = this.levelMenuRect(), h = (b.h - 320) / 5, w = (b.w - 10) / 2;
-    return LEVELS.slice(this.levelPage * 10, this.levelPage * 10 + 10).map((_, i) => ({ x: b.x + i % 2 * (w + 10), y: b.y + 88 + Math.floor(i / 2) * (h + 9), w, h }));
+    const b = this.levelMenuRect(), top = b.y + 66, avail = b.y + b.h - 132 - top;
+    const w = (b.w - 20) / 3, h = Math.min(100, avail / 5 - 10);
+    return LEVELS.slice(this.levelPage * LEVELS_PER_PAGE, (this.levelPage + 1) * LEVELS_PER_PAGE)
+      .map((_, i) => ({ x: b.x + (i % 3) * (w + 10), y: top + Math.floor(i / 3) * (h + 10), w, h }));
   }
   private levelPageButtons(): Rect[] {
     const b = this.levelMenuRect();
-    return [b.x + 8, b.x + b.w - 116].map(x => ({ x, y: b.y + b.h - 178, w: 108, h: 36 }));
+    return [b.x + 4, b.x + b.w - 124].map(x => ({ x, y: b.y + b.h - 124, w: 120, h: 44 }));
   }
   private levelMenuButtons(): Rect[] {
-    const b = this.levelMenuRect();
-    return [{ x: b.x + 6, y: b.y + b.h - 116, w: b.w - 12, h: 48 },
-      { x: b.x + 6, y: b.y + b.h - 58, w: b.w - 12, h: 48 },
-      { x: b.x + 2, y: this.safeTop, w: 36, h: 36 }];
+    const b = this.levelMenuRect(), back = { x: 12, y: this.safeTop - 4, w: 44, h: 44 };
+    return [{ x: b.x + 16, y: b.y + b.h - 68, w: b.w - 32, h: 64 }, back, back];
   }
   private drawLevelMenu() {
     const c = this.ctx;
-    c.fillStyle = '#0a286f'; c.fillRect(-this.offsetX / this.scale, 0, this.width / this.scale, this.logicalH);
-    this.assets.background(c, -this.offsetX / this.scale, 0, this.width / this.scale, this.logicalH);
-    const b = this.levelMenuRect();
-    const next = getNextLevelIndex(this.campaignProgress), completed = this.campaignProgress.completed.length;
-    this.text(completed === LEVELS.length ? '闯关全部完成' : '闯关旅程', 195, this.safeTop + 18, 23, '#fff8e7', 'center', 750);
-    const progress = { x: b.x, y: b.y + 16, w: 246, h: 56 };
-    this.skin(progress, 'ui_task_strip');
-    this.text(`已完成 ${completed} / ${LEVELS.length} 关`, progress.x + 20, progress.y + 20, 15, '#f4f8ff', 'left', 650);
-    this.panel({ x: progress.x + 18, y: progress.y + 38, w: progress.w - 36, h: 8 }, '#06265b', 4, '#4a9ee7');
-    if (completed) this.panel({ x: progress.x + 18, y: progress.y + 38, w: (progress.w - 36) * completed / LEVELS.length, h: 8 }, '#64f5c4', 4);
-    const rank = this.rankButton(); this.button(rank, '排行榜', 'secondary', true, 13);
-    this.icon('trophy', rank.x + 18, rank.y + rank.h / 2, 24);
-    const message = Date.now() - this.toast.at < 2300 ? this.toast.text : '';
-    if (message) this.text(message, 195, b.y + 80, 9, '#ffdf9d', 'center');
-    const names = { lines: '消线', gems: '星星', colors: '颜色', ice: '破冰', dual: '组合' };
+    this.pageBg();
+    const b = this.levelMenuRect(), next = getNextLevelIndex(this.campaignProgress), completed = this.campaignProgress.completed.length;
+    const back = this.levelMenuButtons()[1];
+    this.pageArt.fit(c, 'btn_back', back.x + back.w / 2, back.y + back.h / 2, 42, 42);
+    if (!this.pageArt.has('title_levels')) this.outlined('选择关卡', 195, this.safeTop + 18, 28);
+    this.pageArt.fit(c, 'title_levels', 195, this.safeTop + 18, 180, 54);
+    const stars = Object.values(this.economy.levels).reduce((sum, level) => sum + (level.stars ?? 0), 0);
+    const bar = { x: b.x, y: b.y + 4, w: b.w, h: 48 };
+    if (!this.pageArt.nine(c, 'panel_progress', bar.x, bar.y, bar.w, bar.h)) this.panel(bar, '#0b2a78', 24, '#4fb4ff');
+    this.outlined(`已通关 ${completed}/${LEVELS.length}`, bar.x + 22, bar.y + bar.h / 2, 18, '#ffffff', 'left');
+    this.pageArt.fit(c, 'icon_star_on', bar.x + bar.w - 104, bar.y + bar.h / 2, 28, 28);
+    this.outlined(`${stars}/${LEVELS.length * 3}`, bar.x + bar.w - 84, bar.y + bar.h / 2, 18, '#ffffff', 'left');
     this.levelButtons().forEach((r, i) => {
-      const index = this.levelPage * 10 + i, level = LEVELS[index], active = this.state.level?.id === level.id;
+      const index = this.levelPage * LEVELS_PER_PAGE + i, level = LEVELS[index];
       const unlocked = this.levelUnlocked(index), done = this.campaignProgress.completed.includes(level.id);
-      c.save(); c.globalAlpha = unlocked ? 1 : .75;
-      this.skin(r, 'ui_task_strip');
-      if (active || index === next) { c.strokeStyle = '#78ffcf'; c.lineWidth = 2; this.rounded(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 15); c.stroke(); }
-      const compact = r.h < 70, sample = level.batches[0]?.[0], sampleH = Math.min(40, r.h - 24);
-      if (level.goals.some(goal => goal.kind === 'gems')) {
-        const tone = level.goals.find(goal => goal.kind === 'color')?.color ?? (level.number % 5);
-        this.icon(STAR_TILE_IDS[tone], r.x + 33, r.y + r.h / 2 - 7, sampleH);
-      } else if (level.mechanic === 'dual') {
-        this.icon(TILE_IDS[level.goals.find(goal => goal.kind === 'color')?.color ?? 0], r.x + 33, r.y + r.h / 2 - 7, sampleH);
-      } else if (sample) {
-        const bounds = getPieceBounds(sample), unit = Math.min(17, 51 / bounds.width, sampleH / bounds.height);
-        this.piece(sample, r.x + 33 - bounds.width * unit / 2, r.y + r.h / 2 - 7 - bounds.height * unit / 2, unit);
+      const current = index === next || this.state.level?.id === level.id && this.state.status === 'playing';
+      if (!unlocked) {
+        this.pageArt.nine(c, 'tile_locked', r.x, r.y, r.w, r.h);
+        this.pageArt.fit(c, 'icon_lock', r.x + r.w / 2, r.y + r.h / 2, r.h * .44, r.h * .48);
+        return;
       }
-      this.line(r.x + 67, r.y + 13, r.x + 67, r.y + r.h - 13, '#68a6e877');
-      this.text(`第 ${level.number} 关`, r.x + 77, r.y + (compact ? 13 : 19), compact ? 13 : 15, '#fff8e7', 'left', 700);
-      this.text(`${names[level.mechanic]}${level.goals.length > 1 ? ` · ${level.goals.length} 项` : ` · ${level.goals[0].target}`}`, r.x + 77, r.y + (compact ? 28 : 40), compact ? 10 : 12, '#e2edff', 'left', 550);
-      const difficulty = level.learning ? '学习' : level.difficulty >= 8 ? '超难' : level.difficulty >= 7 ? '困难' : '普通';
-      this.text(difficulty, r.x + 79, r.y + r.h - 13, 10, level.difficulty >= 7 ? '#ffe089' : '#89f3d3', 'left', 650);
-      if (done || !unlocked) this.icon(done ? 'icon_check' : 'icon_lock', r.x + r.w - 18, r.y + r.h - 16, done ? 19 : 17);
-      else this.text('挑战', r.x + r.w - 10, r.y + r.h - 13, 9, '#8bf2d1', 'right', 650);
-      const earnedStars = this.economy.levels[level.id]?.stars ?? 0;
-      if (earnedStars) for (let s = 0; s < 3; s++) this.icon(s < earnedStars ? 'rating_star_gold' : 'rating_star_dim', r.x + 20 + s * 14, r.y + r.h - 12, 12);
-      c.restore();
+      this.pageArt.nine(c, current ? 'tile_current' : 'tile_done', r.x, r.y, r.w, r.h);
+      const earned = this.economy.levels[level.id]?.stars ?? 0;
+      this.outlined(String(level.number), r.x + r.w / 2, r.y + r.h * (done ? .4 : .5), Math.min(34, r.h * .4));
+      if (done) for (let s = 0; s < 3; s++) {
+        const size = Math.min(22, r.h * .23);
+        this.pageArt.fit(c, s < earned ? 'icon_star_on' : 'icon_star_off', r.x + r.w / 2 + (s - 1) * size * 1.05, r.y + r.h * .76, size, size);
+      }
+      if (current) {
+        this.pageArt.nine(c, 'tag_current', r.x + r.w - 50, r.y - 6, 52, 24);
+        this.text('当前', r.x + r.w - 24, r.y + 5, 12, '#5c3809', 'center', 800);
+      }
     });
-    this.levelPageButtons().forEach((r, i) => {
-      const enabled = i === 0 ? this.levelPage > 0 : this.levelPage < 2;
-      this.button(r, i === 0 ? '上一页' : '下一页', 'secondary', enabled, 15);
+    const pager = this.levelPageButtons();
+    pager.forEach((r, i) => {
+      const enabled = i === 0 ? this.levelPage > 0 : this.levelPage < LEVEL_PAGES - 1;
+      this.pageButton(null, enabled ? 'btn_blue' : 'btn_gray', r, i === 0 ? '上一页' : '下一页', 18);
     });
-    this.text(`${this.levelPage + 1} / 3`, 195, b.y + b.h - 160, 19, '#d9e8ff', 'center', 650);
-    this.levelMenuButtons().forEach((r, i) => {
-      if (i === 2) { this.skin(r, 'ui_icon_button'); this.icon('icon_back', r.x + 18, r.y + 18, 24); return; }
-      const resume = this.state.mode === 'level' && this.state.status === 'playing';
-      this.button(r, i === 1 ? '返回无尽模式' : resume ? `继续第 ${this.levelDefinition!.number} 关` : completed === LEVELS.length ? '重玩第 30 关' : `挑战第 ${next + 1} 关`, i ? 'secondary' : 'primary', true, 19);
-    });
+    this.outlined(`${this.levelPage + 1}/${LEVEL_PAGES}`, 195, pager[0].y + pager[0].h / 2, 20);
+    const resume = this.state.mode === 'level' && this.state.status === 'playing';
+    this.pageButton(null, 'btn_green', this.levelMenuButtons()[0],
+      resume ? `继续 第${this.levelDefinition!.number}关` : completed === LEVELS.length ? '重玩 第30关' : `继续 第${next + 1}关`, 24);
+    const message = Date.now() - this.toast.at < 2300 ? this.toast.text : '';
+    if (message) this.drawPageToast(Date.now());
   }
   private lessonRect(): Rect { return this.sheetRect(330); }
   private lessonButton(): Rect { const b = this.lessonRect(); return { x: b.x + 32, y: b.y + b.h - 58, w: b.w - 64, h: 42 }; }
@@ -1596,69 +1638,70 @@ export class GameApp {
     this.text('完成全部目标 · 可以免费重试', 195, b.y + 248, 11, '#a9c8eb', 'center');
     this.button(this.lessonButton(), '开始挑战', 'primary', true, 18);
   }
+  /** [0] = 全国榜 (users), [1] = 好友榜 (friends); friends sits on the left as in the approved art. */
   private rankingTabs(): Rect[] {
-    const b = this.levelMenuRect();
-    return [{ x: b.x + 4, y: b.y + 16, w: 177, h: 48 }, { x: b.x + 181, y: b.y + 16, w: 177, h: 48 }];
+    const y = this.safeTop + 48;
+    return [{ x: 195, y, w: 181, h: 44 }, { x: 14, y, w: 181, h: 44 }];
   }
+  /** [0] back, [1] unused, [2] back, [3] 闯关总分, [4] 当前关, [5] 邀请好友. */
   private rankingButtons(): Rect[] {
-    const b = this.levelMenuRect();
-    return [{ x: b.x + 2, y: b.y + b.h - 58, w: 173, h: 48 }, { x: b.x + 187, y: b.y + b.h - 58, w: 173, h: 48 },
-      { x: b.x + 2, y: this.safeTop, w: 36, h: 36 },
-      { x: 64, y: b.y + 82, w: 131, h: 36 }, { x: 195, y: b.y + 82, w: 131, h: 36 }];
+    const back = { x: 12, y: this.safeTop - 4, w: 44, h: 44 }, y = this.safeTop + 102, bottom = this.logicalH - this.safeBottom;
+    return [back, { x: -1000, y: -1000, w: 0, h: 0 }, back,
+      { x: 42, y, w: 153, h: 38 }, { x: 195, y, w: 153, h: 38 }, { x: 266, y: bottom - 62, w: 104, h: 40 }];
   }
   private drawRanking() {
-    const c = this.ctx, b = this.levelMenuRect(), result = this.rankingResult;
-    c.fillStyle = '#0a286f'; c.fillRect(-this.offsetX / this.scale, 0, this.width / this.scale, this.logicalH);
-    this.assets.background(c, -this.offsetX / this.scale, 0, this.width / this.scale, this.logicalH);
+    const c = this.ctx, result = this.rankingResult, top = this.safeTop, bottom = this.logicalH - this.safeBottom;
+    this.pageBg();
     const selected = LEVELS.find(level => level.id === this.rankingLevelId);
-    this.text('排行榜', 195, this.safeTop + 18, 24, '#fff8e7', 'center', 750);
+    const buttons = this.rankingButtons();
+    this.pageArt.fit(c, 'btn_back', buttons[0].x + 22, buttons[0].y + 22, 42, 42);
+    if (!this.pageArt.has('title_rank')) this.outlined('排行榜', 195, top + 18, 28);
+    this.pageArt.fit(c, 'title_rank', 195, top + 16, 190, 62);
     this.rankingTabs().forEach((r, i) => {
       const active = this.rankingScope === (i === 0 ? 'users' : 'friends');
-      this.button(r, i === 0 ? '全服榜' : '好友榜', active ? 'primary' : 'secondary', true, 19);
+      if (!this.pageArt.nine(c, active ? 'tab_on' : 'tab_off', r.x, r.y, r.w, r.h)) this.panel(r, active ? '#2d86ef' : '#0b2a78', 20);
+      this.outlined(i === 0 ? '全国榜' : '好友榜', r.x + r.w / 2, r.y + r.h / 2 - 1, 21, active ? '#ffffff' : '#cfe0ff');
     });
-    const buttons = this.rankingButtons();
-    this.button(buttons[3], '总积分', selected ? 'secondary' : 'primary', true, 16);
-    this.button(buttons[4], selected ? `第 ${selected.number} 关` : '当前关', selected ? 'primary' : 'secondary', true, 16);
-    this.text(selected ? '保留本关最高分 · 同分先达到者优先' : '各关最佳分数累计 · 同分先达到者优先', 195, b.y + 136, 12, '#b6cff2', 'center');
-    const body = { x: b.x - 4, y: b.y + 154, w: b.w + 8, h: Math.max(170, b.h - 370) };
+    const seg = { x: 40, y: buttons[3].y - 2, w: 310, h: 42 };
+    this.pageArt.nine(c, 'seg_off', seg.x, seg.y, seg.w, seg.h);
+    const on = selected ? buttons[4] : buttons[3];
+    this.pageArt.nine(c, 'seg_on', on.x + 2, on.y + 2, on.w - 4, on.h - 4);
+    this.outlined('闯关总分', buttons[3].x + buttons[3].w / 2, buttons[3].y + buttons[3].h / 2, 17, selected ? '#cfe0ff' : '#ffffff');
+    this.outlined(selected ? `第${selected.number}关` : '单关最高', buttons[4].x + buttons[4].w / 2, buttons[4].y + buttons[4].h / 2, 17, selected ? '#ffffff' : '#cfe0ff');
+    const body = { x: 10, y: top + 154, w: 370, h: bottom - 96 - (top + 154) };
     if (this.rankingLoading) {
-      this.icon('icon_refresh', 195, body.y + body.h / 2 - 30, 46);
-      this.text('正在读取排行榜…', 195, body.y + body.h / 2 + 23, 15, '#dceaff', 'center');
-    }
-    else if (result?.presentation === 'open-data') this.leaderboard.drawFriends?.(c, body);
+      this.outlined('正在读取排行榜…', 195, body.y + body.h / 2, 18);
+    } else if (result?.presentation === 'open-data') this.leaderboard.drawFriends?.(c, body);
     else if (result?.status === 'ready' && result.entries.length) {
-      const rows = result.entries.slice(0, 5), h = (body.h - 32) / 5, compact = h < 50;
+      const rowH = 52, rows = result.entries.slice(0, Math.max(1, Math.floor((body.h + 8) / (rowH + 8))));
       rows.forEach((row, i) => {
-        const r = { x: body.x, y: body.y + i * (h + 8), w: body.w, h }, cy = r.y + r.h / 2;
-        this.skin(r, 'ui_task_strip');
-        if (row.isSelf) { c.strokeStyle = '#77f5d4'; c.lineWidth = 1.8; this.rounded(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 13); c.stroke(); }
-        if (row.rank <= 3 && !compact) this.icon('trophy', r.x + 30, cy, 37);
-        this.text(String(row.rank), r.x + 30, cy + (row.rank <= 3 && !compact ? 2 : 0), compact ? 16 : 18, row.rank <= 3 && !compact ? '#704c0d' : '#fff5d6', 'center', 700);
-        const tile = compact ? 11 : 17, ax = r.x + 83, ay = cy;
-        for (let n = 0; n < 4; n++) this.tile(ax + (n % 2 - 1) * tile, ay + (Math.floor(n / 2) - 1) * tile, tile, (row.rank + n) % 5);
-        this.text(row.nickname.slice(0, 8), r.x + 111, cy, compact ? 11 : 16, '#fff8e7', 'left', row.isSelf ? 700 : 600);
-        this.text(String(row.score), r.x + r.w - 14, cy, compact ? 16 : 22, '#ffe084', 'right', 700);
+        const r = { x: body.x, y: body.y + i * (rowH + 8), w: body.w, h: rowH }, cy = r.y + r.h / 2;
+        this.pageArt.nine(c, row.rank <= 3 ? 'row_top3' : 'row_normal', r.x, r.y, r.w, r.h);
+        if (row.rank <= 3) this.pageArt.fit(c, `medal_${row.rank}` as PageSprite, r.x + 40, cy, 42, 42);
+        else this.outlined(String(row.rank), r.x + 40, cy, 22);
+        this.pageArt.fit(c, 'avatar_frame', r.x + 98, cy, 46, 46);
+        this.pageArt.fit(c, 'avatar_default', r.x + 98, cy, 38, 38);
+        this.outlined(row.nickname.slice(0, 8), r.x + 132, cy, 19, row.isSelf ? '#ffe58a' : '#ffffff', 'left', 150);
+        this.outlined(String(row.score), r.x + r.w - 22, cy, 22, '#ffffff', 'right');
       });
     } else {
-      const message = result?.message ?? (result?.status === 'ready' ? '暂时还没有排名，通关后刷新最佳分数吧' : '排行榜尚未连接');
-      this.icon('trophy', 195, body.y + body.h / 2 - 53, 62);
       const title = result?.status === 'ready' ? '暂无成绩' : result?.status === 'error' ? '读取失败' : result?.status === 'unsupported' ? '暂不支持' : '暂未连接';
-      this.text(title, 195, body.y + body.h / 2, 22, '#fff8e7', 'center', 650);
-      const parts = message.match(/.{1,25}/g) ?? [];
-      parts.slice(0, 3).forEach((part, i) => this.text(part, 195, body.y + body.h / 2 + 32 + i * 21, 11, '#b9d0eb', 'center'));
+      const message = result?.message ?? (result?.status === 'ready' ? '暂时还没有排名，通关后刷新最佳分数吧' : '排行榜尚未连接');
+      this.pageArt.fit(c, 'medal_1', 195, body.y + body.h / 2 - 60, 70, 70);
+      this.outlined(title, 195, body.y + body.h / 2, 24);
+      (message.match(/.{1,22}/g) ?? []).slice(0, 3).forEach((part, i) => this.text(part, 195, body.y + body.h / 2 + 32 + i * 22, 13, '#cfe0ff', 'center', 600));
     }
     const localScore = selected ? this.economy.levels[selected.id]?.bestScore ?? 0 : Object.values(this.economy.levels).reduce((sum, level) => sum + level.bestScore, 0);
-    this.text('努力刷新每一关的最佳成绩', 195, b.y + b.h - 196, 12, '#b8cef1', 'center');
-    const local = { x: b.x - 4, y: b.y + b.h - 166, w: b.w + 8, h: 68 };
-    this.skin(local, 'ui_task_strip');
-    c.strokeStyle = '#77f5d4'; c.lineWidth = 1.5; this.rounded(local.x + 1, local.y + 1, local.w - 2, local.h - 2, 15); c.stroke();
     const self = result?.status === 'ready' ? result.entries.find(row => row.isSelf) : undefined;
-    this.text(self ? '我的排名' : '本机最佳', local.x + 20, local.y + 19, 13, '#e5f1ff', 'left', 600);
-    this.text(self ? `第 ${self.rank} 名` : '我的成绩', local.x + 20, local.y + 45, 14, '#88f1d0', 'left', 650);
-    this.text(String(self?.score ?? localScore), local.x + local.w - 18, local.y + local.h / 2, 26, '#ffe084', 'right', 700);
-    this.button(buttons[0], '返回游戏', 'secondary', true, 17);
-    this.button(buttons[1], selected ? '查看总积分' : '查看当前关', 'secondary', true, 17);
-    this.skin(buttons[2], 'ui_icon_button'); this.icon('icon_back', buttons[2].x + 18, buttons[2].y + 18, 24);
+    const me = { x: 8, y: bottom - 86, w: 374, h: 80 };
+    if (!this.pageArt.nine(c, 'row_me', me.x, me.y, me.w, me.h)) this.panel(me, '#0b2a78', 20, '#4fb4ff');
+    this.text(self ? '我的名次' : '本机最佳', me.x + 22, me.y + 18, 13, '#cfe0ff', 'left', 700);
+    this.outlined(self ? String(self.rank) : '--', me.x + 40, me.y + 50, 24);
+    this.pageArt.fit(c, 'avatar_frame', me.x + 92, me.y + 48, 40, 40);
+    this.pageArt.fit(c, 'avatar_default', me.x + 92, me.y + 48, 33, 33);
+    this.outlined('我', me.x + 120, me.y + 50, 20, '#ffffff', 'left');
+    this.outlined(String(self?.score ?? localScore), me.x + 200, me.y + 50, 22, '#ffe58a', 'center');
+    this.pageButton(null, 'btn_green', buttons[5], '邀请好友', 17);
   }
   private modalRect(): Rect {
     const desired = this.levelDefinition ? this.state.status === 'won' ? 484 + (this.levelDefinition.goals.length - 1) * 24
@@ -1782,6 +1825,412 @@ export class GameApp {
     this.button(buttons[1], '免费重新挑战', 'secondary', !this.rewardBusy, 18);
     this.text('关卡地图', 195, buttons[2].y + 13, 14, '#bbdcff', 'center', 650);
     this.line(164, buttons[2].y + 23, 226, buttons[2].y + 23, '#8abde8');
+  }
+  // ---------- Home, check-in, stamina, shop (docs/SYSTEMS.md) ----------
+  private get pageMode() {
+    return this.overlay === 'checkin' || this.overlay === 'stamina' || this.overlay === 'shop' || this.overlay === 'homeSettings' ||
+      (this.screen === 'home' && !this.overlay);
+  }
+  private saveMeta(meta: MetaState) {
+    this.meta = meta;
+    try { this.options.onMetaChange?.(meta); } catch { /* Storage must not interrupt play. */ }
+  }
+  private refreshMeta() {
+    const next = regenStamina(this.meta, Date.now());
+    if (next !== this.meta) this.saveMeta(next);
+  }
+  /** Levels cost one stamina; at zero the stamina dialog opens instead. */
+  private spendStamina() {
+    if (this.options.staminaFree) return true;
+    const next = useStamina(this.meta, Date.now());
+    if (!next) { this.openPage('stamina'); this.notify('体力不足,休息一下或看视频补充'); return false; }
+    this.saveMeta(next);
+    return true;
+  }
+  private goHome() {
+    this.stopRotation(); this.pointerCancel(); this.postponeGuide();
+    this.screen = 'home'; this.overlay = null; this.toast.at = 0;
+    const today = dayKey(Date.now());
+    if (this.meta.lastHomeDate !== today) {
+      this.saveMeta({ ...this.meta, lastHomeDate: today });
+      if (!checkinStatus(this.meta, Date.now()).claimedToday) this.overlay = 'checkin';
+    }
+    this.announce('主页。可以闯关、无尽挑战、签到、进入商城和排行榜。');
+    this.invalidate();
+  }
+  private openPage(overlay: 'checkin' | 'stamina' | 'shop' | 'homeSettings') {
+    this.stopRotation(); this.pointerCancel(); this.overlay = overlay; this.toast.at = 0; this.invalidate();
+  }
+  private hit(id: string, rect: Rect) { this.hits.push({ id, rect }); }
+  private hitAt(p: { x: number; y: number }) {
+    for (let i = this.hits.length - 1; i >= this.hitsFloor; i--) if (within(p, this.hits[i].rect)) return this.hits[i].id;
+    return null;
+  }
+  private pageDown(p: { x: number; y: number }) {
+    this.pressedHit = this.hitAt(p);
+    this.pendingButton = this.pressedHit ? 99 : -1;
+    this.invalidate();
+  }
+  private pageUp(p: { x: number; y: number }) {
+    const id = this.pressedHit;
+    this.pressedHit = null; this.pendingButton = -1;
+    if (id && this.hitAt(p) === id) void this.pageAction(id);
+    this.invalidate();
+  }
+  private async pageAction(id: string) {
+    const now = Date.now();
+    if (id === 'close') { this.overlay = null; this.invalidate(); return; }
+    if (id === 'play') {
+      if (this.state.mode === 'level' && this.state.status === 'playing') { this.screen = 'game'; this.overlay = null; this.invalidate(); return; }
+      this.startLevel(LEVELS[getNextLevelIndex(this.campaignProgress)].id); return;
+    }
+    if (id === 'endless') {
+      this.screen = 'game'; this.overlay = null;
+      if (this.state.mode === 'level') this.returnToEndless();
+      this.postponeGuide(); this.invalidate(); return;
+    }
+    if (id === 'levels') { this.openLevels(); return; }
+    if (id === 'rank') { this.openRanking(); return; }
+    if (id === 'checkin' || id === 'stamina' || id === 'shop' || id === 'homeSettings') { this.openPage(id); return; }
+    if (id === 'sound') { this.toggleSound(); return; }
+    if (id === 'vibe') { this.feedbackEnabled = !this.feedbackEnabled; this.feedback('place'); return; }
+    if (id === 'claim' || id === 'claimDouble') {
+      if (this.rewardBusy) return;
+      if (id === 'claimDouble') {
+        this.rewardBusy = true;
+        const result = await this.requestReward('checkinDouble');
+        this.rewardBusy = false;
+        if (result !== 'completed') { this.notify(result === 'unavailable' ? '视频暂不可用,可以先普通签到' : '视频未看完,没有发放奖励'); return; }
+      }
+      const claimed = claimCheckin(this.meta, this.economy, Date.now(), id === 'claimDouble');
+      if (!claimed) return;
+      this.saveMeta(claimed.meta); this.saveEconomy(claimed.economy);
+      this.sound.win(); this.feedback('win');
+      this.notify(`签到成功:${this.rewardText(CHECKIN_REWARDS[claimed.index], id === 'claimDouble' ? 2 : 1)}`);
+      return;
+    }
+    if (id === 'staminaAd') {
+      if (this.rewardBusy) return;
+      this.rewardBusy = true;
+      const result = await this.requestReward('stamina');
+      this.rewardBusy = false;
+      if (result !== 'completed') { this.notify(result === 'unavailable' ? '视频暂不可用' : '视频未看完,没有发放体力'); return; }
+      this.saveMeta(addStamina(this.meta, 1, Date.now())); this.sound.button(); this.notify('体力 +1');
+      return;
+    }
+    if (id === 'staminaBuy') {
+      const done = refillStamina(this.meta, this.economy, now);
+      if (!done) { this.notify(this.meta.stamina >= STAMINA_MAX ? '体力已经是满的' : '金币不足'); this.feedback('tick'); return; }
+      this.saveMeta(done.meta); this.saveEconomy(done.economy); this.sound.win(); this.notify('体力已补满');
+      return;
+    }
+    if (id.startsWith('buy:')) {
+      const kind = id.slice(4) as InventoryKind, next = purchaseInventory(this.economy, kind);
+      if (!next) { this.notify('金币不足'); this.feedback('tick'); return; }
+      this.saveEconomy(next); this.sound.button(); this.notify(`已购买 ${TOOL_NAMES[kind]}×1,现有 ${next.inventory[kind]} 个`);
+      return;
+    }
+    if (id === 'pack') {
+      const done = buyPack(this.meta, this.economy, now);
+      if (!done) { this.notify(this.meta.packBought ? '新手礼包已经买过了' : '金币不足'); this.feedback('tick'); return; }
+      this.saveMeta(done.meta); this.saveEconomy(done.economy); this.sound.win(); this.notify(`已购买新手礼包:${this.rewardText(PACK_CONTENTS)}`);
+      return;
+    }
+    if (id === 'free') {
+      if (this.rewardBusy || freeCoinsLeft(this.meta, now) <= 0) { this.notify('今天的免费金币已领完,明天再来'); return; }
+      this.rewardBusy = true;
+      const result = await this.requestReward('freeCoins');
+      this.rewardBusy = false;
+      if (result !== 'completed') { this.notify(result === 'unavailable' ? '视频暂不可用' : '视频未看完,没有发放金币'); return; }
+      const done = claimFreeCoins(this.meta, this.economy, Date.now());
+      if (done) { this.saveMeta(done.meta); this.saveEconomy(done.economy); this.sound.win(); this.notify(`金币 +${FREE_COINS}`); }
+    }
+  }
+  private rewardText(reward: Reward, times = 1) {
+    const names: Record<string, string> = { coins: '金币', stamina: '体力', ...TOOL_NAMES };
+    return Object.entries(reward).map(([k, v]) => `${names[k]}×${(v ?? 0) * times}`).join(' ');
+  }
+
+  // ---------- page drawing helpers ----------
+  private pageBg() {
+    const c = this.ctx, left = -this.offsetX / this.scale, w = this.width / this.scale, h = this.logicalH;
+    c.fillStyle = '#0b2a78'; c.fillRect(left, 0, w, h);
+    const art = this.pageArt.size('bg'), k = Math.max(w / art.w, h / art.h);
+    this.pageArt.draw(c, 'bg', left + (w - art.w * k) / 2, (h - art.h * k) / 2, art.w * k, art.h * k);
+  }
+  private dim() {
+    const c = this.ctx; c.fillStyle = '#020a2399';
+    c.fillRect(-this.offsetX / this.scale, 0, this.width / this.scale, this.logicalH);
+    this.hitsFloor = this.hits.length;
+  }
+  /** White bold text with the navy outline used throughout the art. */
+  private outlined(text: string, x: number, y: number, size: number, color = '#ffffff', align: CanvasTextAlign = 'center', maxWidth?: number) {
+    const c = this.ctx;
+    c.font = `800 ${size}px ${FONT}`; c.textAlign = align; c.textBaseline = 'middle'; c.lineJoin = 'round';
+    c.lineWidth = Math.max(2.5, size * .17); c.strokeStyle = '#071b49';
+    if (maxWidth) { c.strokeText(text, x, y, maxWidth); c.fillStyle = color; c.fillText(text, x, y, maxWidth); }
+    else { c.strokeText(text, x, y); c.fillStyle = color; c.fillText(text, x, y); }
+  }
+  private pressScale(id: string, r: Rect) {
+    if (this.pressedHit !== id) return;
+    const c = this.ctx, cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+    c.translate(cx, cy); c.scale(.95, .95); c.translate(-cx, -cy);
+  }
+  /** Nine-slice button with centred label; `id` null draws without a tap target. */
+  private pageButton(id: string | null, sprite: PageSprite, r: Rect, label: string, size = 22, icon?: PageSprite) {
+    const c = this.ctx;
+    if (id) this.hit(id, r);
+    c.save(); if (id) this.pressScale(id, r);
+    if (!this.pageArt.nine(c, sprite, r.x, r.y, r.w, r.h)) this.panel(r, '#2d86ef', r.h / 2);
+    const cy = r.y + r.h / 2 - r.h * .04;
+    if (icon) {
+      c.font = `800 ${size}px ${FONT}`;
+      const iw = size * 1.4, room = r.w - iw - 36;
+      const tw = Math.min(room, typeof c.measureText === 'function' ? c.measureText(label).width : label.length * size);
+      const left = r.x + (r.w - tw - iw - 8) / 2;
+      this.pageArt.fit(c, icon, left + iw / 2, cy, iw, iw);
+      this.outlined(label, left + iw + 8, cy, size, '#ffffff', 'left', room);
+    } else if (label) this.outlined(label, r.x + r.w / 2, cy, size, '#ffffff', 'center', r.w - 36);
+    c.restore();
+  }
+  private roundIcon(id: string, cx: number, cy: number, icon: PageSprite, label: string, dot = false) {
+    const c = this.ctx, r = { x: cx - 30, y: cy - 30, w: 60, h: 82 };
+    this.hit(id, r);
+    c.save(); this.pressScale(id, r);
+    this.pageArt.fit(c, 'btn_round', cx, cy, 62, 62);
+    this.pageArt.fit(c, icon, cx, cy - 1, 38, 38);
+    if (dot) this.pageArt.fit(c, 'badge_red_dot', cx + 22, cy - 22, 16, 16);
+    this.outlined(label, cx, cy + 43, 16);
+    c.restore();
+  }
+  private chip(id: string, r: Rect, icon: PageSprite, value: string) {
+    const c = this.ctx;
+    this.hit(id, r);
+    c.save(); this.pressScale(id, r);
+    if (!this.pageArt.nine(c, 'chip', r.x, r.y, r.w, r.h)) this.panel(r, '#0b2a78', r.h / 2, '#4fb4ff');
+    this.pageArt.fit(c, icon, r.x + 17, r.y + r.h / 2, 30, 26);
+    this.outlined(value, r.x + (r.w + 4) / 2, r.y + r.h / 2, 18, '#ffffff', 'center', r.w - 68);
+    this.pageArt.fit(c, 'btn_plus', r.x + r.w - 15, r.y + r.h / 2, 24, 24);
+    c.restore();
+  }
+  private backButton() {
+    const r = { x: 12, y: this.safeTop - 4, w: 44, h: 44 };
+    this.hit('close', r);
+    const c = this.ctx; c.save(); this.pressScale('close', r);
+    this.pageArt.fit(c, 'btn_back', r.x + r.w / 2, r.y + r.h / 2, 42, 42); c.restore();
+  }
+  private drawPageToast(now: number) {
+    if (now - this.toast.at > 2300 || !this.toast.text) return;
+    const c = this.ctx;
+    c.save(); c.globalAlpha = Math.min(1, (2300 - (now - this.toast.at)) / 220);
+    const tw = Math.min(350, this.toast.text.length * 14 + 40), ty = this.logicalH - this.safeBottom - 64;
+    this.panel({ x: (390 - tw) / 2, y: ty, w: tw, h: 36 }, '#061848f0', 18, '#4fb4ff'); this.text(this.toast.text, 195, ty + 18, 14, '#edf7ff', 'center', 700);
+    c.restore();
+  }
+
+  private drawHome(now: number) {
+    const c = this.ctx, top = this.safeTop, rowY = top + 18, bottom = this.logicalH - this.safeBottom;
+    this.refreshMeta();
+    this.pageBg();
+    // Resource chips share the capsule row and stop well short of the WeChat capsule (x < 288).
+    this.chip('stamina', { x: 12, y: rowY - 17, w: 116, h: 34 }, 'icon_heart', `${this.meta.stamina}/${STAMINA_MAX}`);
+    this.chip('shop', { x: 136, y: rowY - 17, w: 140, h: 34 }, 'icon_coin', String(this.economy.coins));
+    const logoY = top + 92;
+    if (!this.pageArt.has('title_logo')) this.outlined('方块消除', 195, logoY, 44, '#ffe58a');
+    this.pageArt.fit(c, 'title_logo', 195, logoY, 330, 108);
+    const blueY = bottom - 112, greenY = blueY - 94;
+    const next = getNextLevelIndex(this.campaignProgress);
+    const resume = this.state.mode === 'level' && this.state.status === 'playing' ? this.levelDefinition!.number : 0;
+    this.pageButton('play', 'btn_green', { x: 45, y: greenY, w: 300, h: 82 }, '');
+    c.save(); this.pressScale('play', { x: 45, y: greenY, w: 300, h: 82 });
+    this.outlined('闯关', 195, greenY + 32, 30); this.outlined(resume ? `继续第${resume}关` : `第${next + 1}关`, 195, greenY + 58, 16);
+    c.restore();
+    this.pageButton('endless', 'btn_blue', { x: 45, y: blueY, w: 300, h: 74 }, '无尽挑战', 28);
+    this.outlined(`最高分 ${this.bestScore}`, 195, blueY + 92, 17, '#e8f2ff');
+    const boardTop = logoY + 64, boardBottom = greenY - 12, mid = (boardTop + boardBottom) / 2;
+    const size = Math.max(120, Math.min(222, boardBottom - boardTop));
+    this.pageArt.fit(c, 'deco_board', 195, mid, size, size);
+    const status = checkinStatus(this.meta, now);
+    this.roundIcon('checkin', 44, mid - 58, 'icon_checkin', '签到', !status.claimedToday);
+    this.roundIcon('shop', 44, mid + 52, 'icon_shop', '商城');
+    this.roundIcon('rank', 346, mid - 58, 'icon_rank', '排行榜');
+    this.roundIcon('homeSettings', 346, mid + 52, 'icon_settings', '设置');
+    if (this.meta.stamina < STAMINA_MAX && this.homeTimer === null) {
+      this.homeTimer = setTimeout(() => { this.homeTimer = null; this.invalidate(); }, 1000);
+    }
+  }
+
+  private dialogRect(w: number, h: number): Rect {
+    const H = Math.min(h, this.logicalH - this.safeTop - this.safeBottom - 30);
+    return { x: (390 - w) / 2, y: this.safeTop + 30 + (this.logicalH - this.safeTop - this.safeBottom - 30 - H) / 2, w, h: H };
+  }
+  private dialogFrame(r: Rect, title: PageSprite, fallback: string) {
+    const c = this.ctx;
+    if (!this.pageArt.nine(c, 'panel_dialog', r.x, r.y, r.w, r.h)) this.panel(r, '#0b2a78', 24, '#4fb4ff');
+    if (!this.pageArt.has(title)) this.outlined(fallback, 195, r.y + 8, 30);
+    this.pageArt.fit(c, title, 195, r.y + 6, 280, 78);
+    const close = { x: r.x + r.w - 40, y: r.y - 10, w: 48, h: 48 };
+    this.hit('close', close);
+    c.save(); this.pressScale('close', close); this.pageArt.fit(c, 'btn_close', close.x + 24, close.y + 24, 44, 44); c.restore();
+  }
+  private rewardIcon(reward: Reward): PageSprite {
+    if (reward.hint && Object.keys(reward).length > 2) return 'icon_chest';
+    return reward.coins ? 'icon_coin' : reward.stamina ? 'icon_heart' : reward.hint ? 'icon_hint' : reward.rotate ? 'icon_rotate' : 'icon_chest';
+  }
+  private drawCheckin(now: number) {
+    const c = this.ctx;
+    this.dim();
+    const r = this.dialogRect(350, 548);
+    this.dialogFrame(r, 'title_checkin', '每日签到');
+    const status = checkinStatus(this.meta, now), claimedCount = status.claimed;
+    const gx = r.x + 22, gw = r.w - 44, cw = (gw - 16) / 3, ch = Math.max(84, Math.min(118, (r.h - 320) / 2));
+    let y = r.y + 64;
+    for (let i = 0; i < 6; i++) {
+      const cell = { x: gx + (i % 3) * (cw + 8), y: y + Math.floor(i / 3) * (ch + 10), w: cw, h: ch };
+      const claimed = i < claimedCount, today = !status.claimedToday && i === status.index;
+      const reward = CHECKIN_REWARDS[i], amount = Object.values(reward)[0] ?? 0;
+      c.save(); if (claimed) c.globalAlpha = .72;
+      this.pageArt.nine(c, claimed ? 'cell_day_claimed' : today ? 'cell_day_today' : 'cell_day', cell.x, cell.y, cell.w, cell.h);
+      this.outlined(`第${i + 1}天`, cell.x + cell.w / 2, cell.y + 17, 15);
+      this.pageArt.fit(c, this.rewardIcon(reward), cell.x + cell.w / 2, cell.y + cell.h * .47, cell.w * .5, cell.h * .34);
+      this.outlined(`×${amount}`, cell.x + cell.w / 2, cell.y + cell.h * .74, 18);
+      c.restore();
+      if (claimed) this.pageArt.fit(c, 'stamp_claimed', cell.x + cell.w / 2, cell.y + cell.h - 13, 66, 22);
+    }
+    y += ch * 2 + 20;
+    const big = { x: gx, y, w: gw, h: 84 }, claimed7 = claimedCount >= 7, today7 = !status.claimedToday && status.index === 6;
+    c.save(); if (claimed7) c.globalAlpha = .72;
+    this.pageArt.nine(c, today7 ? 'cell_day_today' : 'cell_day7', big.x, big.y, big.w, big.h);
+    this.outlined('第7天', big.x + 52, big.y + big.h / 2, 22);
+    this.pageArt.fit(c, 'fx_chest_glow', big.x + big.w / 2, big.y + big.h / 2, 120, 82);
+    this.pageArt.fit(c, 'icon_chest', big.x + big.w / 2, big.y + big.h / 2, 84, 66);
+    this.outlined('大宝箱', big.x + big.w - 58, big.y + big.h / 2, 22);
+    c.restore();
+    if (claimed7) this.pageArt.fit(c, 'stamp_claimed', big.x + big.w - 58, big.y + big.h - 12, 66, 22);
+    y += 84 + 16;
+    const bw = r.w - 60, bx = r.x + 30;
+    if (status.claimedToday) {
+      this.pageButton(null, 'btn_gray', { x: bx, y, w: bw, h: 52 }, '今日已签到', 22);
+      this.text('明天再来领下一天的奖励', 195, y + 72, 14, '#cfe0ff', 'center', 600);
+    } else {
+      this.pageButton('claim', 'btn_green', { x: bx, y, w: bw, h: 52 }, '签到', 24);
+      this.pageButton('claimDouble', 'btn_gold', { x: bx, y: y + 62, w: bw, h: 52 }, '看视频 双倍领取', 21, 'icon_video');
+    }
+  }
+  private drawStamina(now: number) {
+    const c = this.ctx;
+    this.refreshMeta();
+    this.dim();
+    const r = this.dialogRect(340, 432);
+    this.dialogFrame(r, 'title_stamina', '体力不足');
+    this.pageArt.fit(c, 'icon_heart_big', 195, r.y + 112, 118, 100);
+    this.outlined(`${this.meta.stamina}/${STAMINA_MAX}`, 195, r.y + 194, 40);
+    const wait = staminaWaitMs(this.meta, now), mm = Math.floor(wait / 60000), ss = Math.floor(wait / 1000) % 60;
+    this.text(wait ? `下一点体力 ${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')} 后恢复` : '体力已满', 195, r.y + 234, 17, '#ffffff', 'center', 700);
+    this.text('每10分钟恢复1点', 195, r.y + 260, 15, '#cfe0ff', 'center', 600);
+    const bx = r.x + 26, bw = r.w - 52;
+    this.pageButton('staminaAd', 'btn_gold', { x: bx, y: r.y + 290, w: bw, h: 56 }, '看视频 +1体力', 22, 'icon_video');
+    const buy = { x: bx, y: r.y + 356, w: bw, h: 56 }, full = this.meta.stamina >= STAMINA_MAX;
+    this.pageButton(full ? null : 'staminaBuy', full ? 'btn_gray' : 'btn_blue', buy, '');
+    c.save(); this.pressScale('staminaBuy', buy);
+    this.outlined('补满体力', buy.x + buy.w * .4, buy.y + buy.h / 2 - 2, 22);
+    this.pageArt.fit(c, 'icon_coin', buy.x + buy.w * .66, buy.y + buy.h / 2 - 2, 28, 26);
+    this.outlined(String(STAMINA_REFILL_PRICE), buy.x + buy.w * .74, buy.y + buy.h / 2 - 2, 22, '#ffffff', 'left');
+    c.restore();
+  }
+  private drawHomeSettings() {
+    this.dim();
+    const r = this.dialogRect(320, 250), c = this.ctx;
+    if (!this.pageArt.nine(c, 'panel_dialog', r.x, r.y, r.w, r.h)) this.panel(r, '#0b2a78', 24, '#4fb4ff');
+    this.outlined('设置', 195, r.y + 38, 28);
+    const close = { x: r.x + r.w - 40, y: r.y - 10, w: 48, h: 48 };
+    this.hit('close', close); this.pageArt.fit(c, 'btn_close', close.x + 24, close.y + 24, 44, 44);
+    const rows: [string, string, boolean][] = [['sound', '音效', this.sound.enabled], ['vibe', '震动', this.feedbackEnabled]];
+    rows.forEach(([id, label, on], i) => {
+      const row = { x: r.x + 24, y: r.y + 72 + i * 58, w: r.w - 48, h: 48 };
+      this.hit(id, row);
+      this.skin({ x: row.x - 4, y: row.y - 5, w: row.w + 8, h: row.h + 10 }, 'ui_button_secondary');
+      this.text(label, row.x + 20, row.y + row.h / 2, 18, '#fff8e7', 'left', 700);
+      this.icon(on ? 'ui_toggle_on' : 'ui_toggle_off', row.x + row.w - 40, row.y + row.h / 2, 50, 27);
+    });
+    if (this.options.version) this.text(`版本 ${this.options.version}`, 195, r.y + r.h - 22, 12, '#b9cdee', 'center', 600);
+  }
+  private drawShop(now: number) {
+    const c = this.ctx, top = this.safeTop, bottom = this.logicalH - this.safeBottom;
+    this.hitsFloor = this.hits.length;
+    this.pageBg();
+    this.backButton();
+    if (!this.pageArt.has('title_shop')) this.outlined('道具商城', 195, top + 18, 30);
+    this.pageArt.fit(c, 'title_shop', 195, top + 18, 200, 62);
+    const coin = { x: 226, y: top + 50, w: 150, h: 32 };
+    if (!this.pageArt.nine(c, 'chip', coin.x, coin.y, coin.w, coin.h)) this.panel(coin, '#0b2a78', 16);
+    this.pageArt.fit(c, 'icon_coin', coin.x + 17, coin.y + 16, 28, 24);
+    this.outlined(String(this.economy.coins), coin.x + coin.w / 2 + 4, coin.y + 16, 18);
+    // Content shrinks uniformly on short screens; nothing scrolls.
+    const y0 = top + 90, need = 30 + 2 * 128 + 72 + 40 + 100 + 100, k = Math.min(1, (bottom - y0 - 70) / need);
+    const section = (label: string, y: number) => {
+      this.outlined(label, 20, y, 22, '#ffffff', 'left');
+      c.font = `800 22px ${FONT}`;
+      const w = typeof c.measureText === 'function' ? c.measureText(label).width : label.length * 22;
+      this.pageArt.fit(c, 'section_header', 20 + w + 40, y + 8, 58, 8);
+    };
+    let y = y0;
+    section('道具', y + 10); y += 30;
+    const items: InventoryKind[] = ['hint', 'rotate', 'refresh', 'bomb'];
+    const cw = 176, chh = 120 * k;
+    items.forEach((kind, i) => {
+      const r = { x: 14 + (i % 2) * (cw + 10), y: y + Math.floor(i / 2) * (chh + 8), w: cw, h: chh };
+      this.hit(`buy:${kind}`, r);
+      c.save(); this.pressScale(`buy:${kind}`, r);
+      this.pageArt.nine(c, 'card_item', r.x, r.y, r.w, r.h);
+      this.pageArt.fit(c, `icon_${kind}` as PageSprite, r.x + r.w / 2, r.y + r.h * .27, 50 * k, 46 * k);
+      this.outlined('×1', r.x + r.w - 26, r.y + 20, 16);
+      this.outlined(TOOL_NAMES[kind], r.x + r.w / 2, r.y + r.h * .57, 17);
+      this.priceTag({ x: r.x + 30, y: r.y + r.h - 40 * k, w: r.w - 60, h: 32 * k }, TOOL_PRICES[kind]);
+      c.restore();
+    });
+    y += 2 * (chh + 8);
+    const wide = { x: 14, y, w: 362, h: 64 * k };
+    this.hit('buy:bulldozer', wide);
+    c.save(); this.pressScale('buy:bulldozer', wide);
+    this.pageArt.nine(c, 'card_wide', wide.x, wide.y, wide.w, wide.h);
+    this.pageArt.fit(c, 'icon_bulldozer', wide.x + 52, wide.y + wide.h / 2, 64 * k, 46 * k);
+    this.outlined(`${TOOL_NAMES.bulldozer} ×1`, wide.x + 170, wide.y + wide.h / 2, 20);
+    this.priceTag({ x: wide.x + wide.w - 132, y: wide.y + (wide.h - 34 * k) / 2, w: 116, h: 34 * k }, TOOL_PRICES.bulldozer);
+    c.restore();
+    y += wide.h + 14;
+    section('超值礼包', y + 10); y += 30;
+    const pack = { x: 14, y, w: 362, h: 92 * k };
+    this.hit('pack', pack);
+    c.save(); this.pressScale('pack', pack);
+    this.pageArt.nine(c, 'card_pack', pack.x, pack.y, pack.w, pack.h);
+    this.outlined('新手礼包', pack.x + 20, pack.y + 24 * k, 20, '#ffffff', 'left');
+    this.pageArt.fit(c, 'ribbon_limit', pack.x + pack.w - 46, pack.y + 14, 84, 30);
+    this.text('限购1次', pack.x + pack.w - 40, pack.y + 13, 12, '#5c3809', 'center', 800);
+    (['hint', 'rotate', 'refresh'] as const).forEach((kind, i) => {
+      const ix = pack.x + 34 + i * 70, iy = pack.y + pack.h * .66;
+      this.pageArt.fit(c, `icon_${kind}` as PageSprite, ix, iy, 32, 30);
+      this.outlined(`×${PACK_CONTENTS[kind]}`, ix + 30, iy + 6, 15);
+    });
+    if (this.meta.packBought) this.pageButton(null, 'btn_gray', { x: pack.x + pack.w - 128, y: pack.y + pack.h * .45, w: 112, h: 36 * k }, '已购买', 17);
+    else this.priceTag({ x: pack.x + pack.w - 128, y: pack.y + pack.h * .45, w: 112, h: 36 * k }, PACK_PRICE);
+    c.restore();
+    y += pack.h + 10;
+    const free = { x: 14, y, w: 362, h: 92 * k }, left = freeCoinsLeft(this.meta, now);
+    this.pageArt.nine(c, 'card_free', free.x, free.y, free.w, free.h);
+    this.pageArt.fit(c, 'icon_coin_pile', free.x + 48, free.y + free.h / 2, 66 * k, 58 * k);
+    this.outlined('免费金币', free.x + 150, free.y + free.h * .28, 20);
+    this.text(`看视频领 ${FREE_COINS} 金币`, free.x + 150, free.y + free.h * .55, 13, '#ffffff', 'center', 700);
+    this.text(`今日剩余 ${left} 次`, free.x + 150, free.y + free.h * .78, 12, '#cfe0ff', 'center', 600);
+    const btn = { x: free.x + free.w - 132, y: free.y + (free.h - 46 * k) / 2, w: 120, h: 46 * k };
+    if (left > 0) this.pageButton('free', 'btn_gold', btn, '免费领', 19, 'icon_video');
+    else this.pageButton(null, 'btn_gray', btn, '明日再来', 17);
+  }
+  private priceTag(r: Rect, price: number) {
+    const c = this.ctx;
+    if (!this.pageArt.nine(c, 'btn_price', r.x, r.y, r.w, r.h)) this.panel(r, '#2d86ef', r.h / 2);
+    this.pageArt.fit(c, 'icon_coin', r.x + r.w * .32, r.y + r.h / 2 - 1, r.h * .8, r.h * .7);
+    this.outlined(String(price), r.x + r.w * .45, r.y + r.h / 2 - 1, Math.min(20, r.h * .62), '#ffffff', 'left');
   }
   private star(x: number, y: number, r: number, color = '#ffd77c') {
     const c = this.ctx; c.beginPath();

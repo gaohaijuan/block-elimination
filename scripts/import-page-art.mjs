@@ -1,0 +1,119 @@
+// Turns Codex page-art deliveries into small runtime sprites.
+// Sources stay outside the repo (default /home/dev/block-art, override with ART_ROOT).
+// Each sprite is downscaled so its largest on-screen use is ~3x logical pixels, palette-compressed,
+// and listed in src/ui/pages-data.ts with its size and nine-slice insets (runtime pixels).
+//   node scripts/import-page-art.mjs
+import sharp from 'sharp';
+import { mkdir, writeFile, readdir, stat } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const art = process.env.ART_ROOT || '/home/dev/block-art';
+const out = path.join(root, 'assets/pages');
+const A = 'pages-a', B = 'pages-b', S = 'pages-b-fix1/shop';
+const DENSITY = 3;
+
+// [runtime name, source, max logical display width, height, nine-slice insets in source px | null]
+const SPRITES = [
+  ['bg', `${A}/home/bg_home.png`, 390, 844, null],
+  ['title_logo', `${A}/home/title_logo.png`, 326, 108, null],
+  ['title_levels', `${A}/levels/title_levels.png`, 190, 64, null],
+  ['title_rank', `${A}/rank/title_rank.png`, 190, 78, null],
+  ['title_shop', `${S}/title_shop.png`, 210, 80, null],
+  ['title_checkin', `${B}/checkin/title_checkin.png`, 270, 74, null],
+  ['title_stamina', `${B}/stamina/title_stamina.png`, 270, 74, null],
+  ['chip', `${A}/home/chip_stamina.png`, 140, 36, [256, 113, 256, 113]],
+  ['btn_plus', `${A}/home/btn_plus.png`, 26, 26, null],
+  ['icon_heart', `${A}/home/icon_heart.png`, 34, 30, null],
+  ['icon_heart_big', `${B}/stamina/icon_heart_big.png`, 122, 104, null],
+  ['icon_coin', `${A}/home/icon_coin.png`, 34, 30, null],
+  ['icon_coin_pile', `${S}/icon_coin_pile.png`, 70, 60, null],
+  ['deco_board', `${A}/home/deco_board.png`, 220, 220, null],
+  ['btn_round', `${A}/home/btn_round.png`, 66, 66, null],
+  ['icon_checkin', `${A}/home/icon_checkin.png`, 42, 42, null],
+  ['icon_shop', `${A}/home/icon_shop.png`, 42, 42, null],
+  ['icon_rank', `${A}/home/icon_rank.png`, 44, 44, null],
+  ['icon_settings', `${A}/home/icon_settings.png`, 44, 44, null],
+  ['badge_red_dot', `${A}/home/badge_red_dot.png`, 16, 16, null],
+  ['btn_green', `${A}/home/btn_green_big.png`, 320, 84, [312, 138, 312, 138]],
+  ['btn_blue', `${A}/home/btn_blue_big.png`, 320, 78, [322, 142, 322, 142]],
+  ['btn_gray', `${A}/levels/btn_gray.png`, 130, 44, [309, 136, 309, 136]],
+  ['btn_gold', `${B}/checkin/btn_gold.png`, 320, 60, [201, 140, 201, 140]],
+  ['btn_back', `${A}/levels/btn_back.png`, 46, 46, null],
+  ['btn_close', `${B}/checkin/btn_close.png`, 44, 44, null],
+  ['panel_progress', `${A}/levels/panel_progress.png`, 362, 50, [174, 77, 174, 77]],
+  ['icon_star_on', `${A}/levels/icon_star_on.png`, 32, 32, null],
+  ['icon_star_off', `${A}/levels/icon_star_off.png`, 22, 22, null],
+  ['tile_done', `${A}/levels/tile_level_done.png`, 110, 100, [257, 254, 257, 254]],
+  ['tile_current', `${A}/levels/tile_level_current.png`, 110, 100, [240, 234, 240, 234]],
+  ['tile_locked', `${A}/levels/tile_level_locked.png`, 110, 100, [254, 235, 254, 235]],
+  ['tag_current', `${A}/levels/tag_current.png`, 52, 24, [266, 117, 266, 117]],
+  ['icon_lock', `${A}/levels/icon_lock.png`, 44, 48, null],
+  ['tab_on', `${A}/rank/tab_on.png`, 184, 44, [256, 113, 256, 113]],
+  ['tab_off', `${A}/rank/tab_off.png`, 184, 44, [210, 92, 210, 92]],
+  ['seg_off', `${A}/rank/seg_off.png`, 308, 42, [174, 77, 174, 77]],
+  ['seg_on', `${A}/rank/seg_on.png`, 154, 34, [246, 108, 246, 108]],
+  ['row_top3', `${A}/rank/row_top3.png`, 370, 56, [168, 74, 168, 74]],
+  ['row_normal', `${A}/rank/row_normal.png`, 370, 50, [151, 66, 151, 66]],
+  ['row_me', `${A}/rank/row_me.png`, 374, 80, [256, 112, 256, 112]],
+  ['medal_1', `${A}/rank/medal_1.png`, 46, 46, null],
+  ['medal_2', `${A}/rank/medal_2.png`, 46, 46, null],
+  ['medal_3', `${A}/rank/medal_3.png`, 46, 46, null],
+  ['avatar_default', `${A}/rank/avatar_default.png`, 46, 46, null],
+  ['avatar_frame', `${A}/rank/avatar_frame.png`, 54, 54, null],
+  ['panel_dialog', `${B}/checkin/panel_dialog.png`, 368, 240, [97, 97, 97, 97]],
+  ['cell_day', `${B}/checkin/cell_day.png`, 105, 124, [148, 148, 148, 148]],
+  ['cell_day_today', `${B}/checkin/cell_day_today.png`, 105, 124, [152, 152, 152, 152]],
+  ['cell_day_claimed', `${B}/checkin/cell_day_claimed.png`, 105, 124, [147, 147, 147, 147]],
+  ['cell_day7', `${B}/checkin/cell_day7.png`, 330, 87, [121, 121, 121, 121]],
+  ['stamp_claimed', `${B}/checkin/stamp_claimed.png`, 72, 24, null],
+  ['icon_chest', `${B}/checkin/icon_chest.png`, 90, 70, null],
+  ['fx_chest_glow', `${B}/checkin/fx_chest_glow.png`, 126, 88, null],
+  ['icon_video', `${B}/checkin/icon_video.png`, 38, 30, null],
+  ['icon_hint', `${S}/icon_hint.png`, 62, 58, null],
+  ['icon_rotate', `${S}/icon_rotate.png`, 58, 56, null],
+  ['icon_refresh', `${S}/icon_refresh.png`, 56, 56, null],
+  ['icon_bomb', `${S}/icon_bomb.png`, 56, 58, null],
+  ['icon_bulldozer', `${S}/icon_bulldozer.png`, 70, 50, null],
+  ['section_header', `${S}/section_header.png`, 58, 8, null],
+  ['card_item', `${S}/card_item.png`, 180, 130, [136, 136, 136, 136]],
+  ['card_wide', `${S}/card_item_wide.png`, 366, 70, [102, 102, 102, 102]],
+  ['card_pack', `${S}/card_pack.png`, 366, 98, [123, 123, 123, 123]],
+  ['card_free', `${S}/card_free.png`, 366, 96, [117, 117, 117, 117]],
+  ['ribbon_limit', `${S}/ribbon_limit.png`, 84, 32, null],
+  ['btn_price', `${S}/btn_price.png`, 120, 36, [266, 140, 266, 140]],
+  ['divider', `${S}/divider_vertical.png`, 2, 46, null],
+];
+
+await mkdir(out, { recursive: true });
+const keep = new Set();
+const lines = [];
+let total = 0;
+for (const [name, rel, dw, dh, insets] of SPRITES) {
+  const src = path.join(art, rel);
+  const meta = await sharp(src).metadata();
+  // Nine-slice art stretches horizontally, so only its height (corner size) matters.
+  const scale = Math.min(1, insets ? DENSITY * dh / meta.height : Math.max(DENSITY * dw / meta.width, DENSITY * dh / meta.height));
+  const w = Math.max(1, Math.round(meta.width * scale)), h = Math.max(1, Math.round(meta.height * scale));
+  const opaque = name === 'bg';
+  const file = `${name}.${opaque ? 'jpg' : 'png'}`;
+  let img = sharp(src).resize(w, h, { kernel: 'lanczos3' });
+  img = opaque ? img.flatten({ background: '#0b1f5c' }).jpeg({ quality: 82, mozjpeg: true }) : img.png({ palette: true, quality: 92, effort: 10 });
+  await img.toFile(path.join(out, file));
+  keep.add(file);
+  total += (await stat(path.join(out, file))).size;
+  const ins = insets ? `, insets: [${insets.map(v => Math.round(v * scale)).join(', ')}]` : '';
+  lines.push(`  ${name}: { file: '${file}', w: ${w}, h: ${h}${ins} },`);
+}
+for (const file of await readdir(out)) if (!keep.has(file)) console.warn(`stale file not in table: ${file}`);
+await writeFile(path.join(root, 'src/ui/pages-data.ts'), `/**
+ * Page art (Codex image_gen: block-pages-a / block-pages-b / block-pages-b-fix1), generated by
+ * scripts/import-page-art.mjs. Sizes and nine-slice insets are runtime pixels (about 3x logical).
+ */
+export const PAGE_SPRITES = {
+${lines.join('\n')}
+} as const;
+export type PageSprite = keyof typeof PAGE_SPRITES;
+`);
+console.log(`${SPRITES.length} sprites, ${(total / 1024).toFixed(0)} KB`);

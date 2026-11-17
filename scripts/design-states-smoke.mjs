@@ -24,7 +24,7 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   page.on('response', response => { if (response.status() >= 400) errors.push(`HTTP ${response.status()}: ${response.url()}`); });
   await page.addInitScript(() => localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true'));
-  await page.goto(`http://127.0.0.1:${server.address().port}/?debug=1&unlock=all&test=off`);
+  await page.goto(`http://127.0.0.1:${server.address().port}/?debug=1&home=0&stamina=free&unlock=all&test=off`);
   await page.waitForFunction(() => window.__game?.assets?.ready === true);
   const read = () => page.evaluate(() => {
     const g = window.__game;

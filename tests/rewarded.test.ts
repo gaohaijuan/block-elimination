@@ -37,7 +37,7 @@ function fixture() {
 }
 
 test('all production IDs are empty and neither missing IDs nor unavailable hosts simulate rewards', async () => {
-  assert.deepEqual(REWARDED_AD_UNITS, { revive: '', refresh: '', rotate: '', bomb: '', bulldozer: '', hint: '', doubleCoins: '' });
+  assert.deepEqual(REWARDED_AD_UNITS, { revive: '', refresh: '', rotate: '', bomb: '', bulldozer: '', hint: '', doubleCoins: '', stamina: '', checkinDouble: '', freeCoins: '' });
   const h = fixture();
   const gateway = createWechatRewarded(h.wx, REWARDED_AD_UNITS);
   for (const placement of ['revive', 'refresh', 'rotate', 'bomb', 'bulldozer', 'hint', 'doubleCoins'] as const) assert.equal(await gateway.request(placement), 'unavailable');

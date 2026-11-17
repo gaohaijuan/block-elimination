@@ -28,7 +28,7 @@ try {
   const page = await context.newPage();
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true'));
-  await page.goto(`http://127.0.0.1:${server.address().port}/?debug=1&test=off`);
+  await page.goto(`http://127.0.0.1:${server.address().port}/?debug=1&home=0&stamina=free&test=off`);
   await page.waitForFunction(() => typeof window.__game?.dockButtons === 'function' && window.__game.assets?.ready);
 
   const read = () => page.evaluate(() => {

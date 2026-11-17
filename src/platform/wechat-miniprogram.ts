@@ -1,4 +1,4 @@
-import { APP_VERSION, readWechatSound, wechatAudio, wechatFeedback, writeWechatSound } from './wechat-shared';
+import { APP_VERSION, readWechatMeta, readWechatSound, wechatAudio, wechatFeedback, wechatShare, writeWechatMeta, writeWechatSound } from './wechat-shared';
 import { GameApp } from '../ui/game';
 import { createWechatRewarded } from '../services/rewarded';
 import { REWARDED_AD_UNITS } from '../config/ads';
@@ -158,6 +158,7 @@ export function mountMiniProgramPage() {
               cancelFrame: (id) => node.node.cancelAnimationFrame(id),
               onFeedback: wechatFeedback,
               audioFactory: wechatAudio, initialSound: readWechatSound(), onSoundChange: writeWechatSound, version: APP_VERSION,
+    initialMeta: readWechatMeta(), onMetaChange: writeWechatMeta, onShare: wechatShare,
             });
           }
           if (!this._visible) this._game.pause();

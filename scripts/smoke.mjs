@@ -27,7 +27,7 @@ try {
   });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto(`http://127.0.0.1:${port}/?debug=1`);
+  await page.goto(`http://127.0.0.1:${port}/?debug=1&home=0&stamina=free`);
   await page.waitForFunction(() => window.__game?.assets?.ready);
   await page.screenshot({ path: '.local/qa/first-level.png' });
 
@@ -208,7 +208,7 @@ try {
   const safePage = await safeContext.newPage();
   safePage.on('pageerror', error => errors.push(`safe-area: ${error.message}`));
   await safePage.addInitScript(() => { window.ResizeObserver = class { observe() {} disconnect() {} }; });
-  await safePage.goto(`http://127.0.0.1:${port}/?debug=1`);
+  await safePage.goto(`http://127.0.0.1:${port}/?debug=1&home=0&stamina=free`);
   await safePage.waitForFunction(() => window.__game?.assets?.ready);
   await safePage.evaluate(() => window.__game.resize(320, 568, 2, 84, 34));
   const safeMetrics = await readLayout(safePage);
@@ -239,7 +239,7 @@ try {
   const touchContext = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const touchPage = await touchContext.newPage();
   touchPage.on('pageerror', error => errors.push(`touch: ${error.message}`));
-  await touchPage.goto(`http://127.0.0.1:${port}/?debug=1`);
+  await touchPage.goto(`http://127.0.0.1:${port}/?debug=1&home=0&stamina=free`);
   await touchPage.waitForFunction(() => window.__game?.assets?.ready);
   const touchPoints = await touchPage.evaluate(() => {
     const g = window.__game, h = { index: 1, x: 3, y: 3 }, slot = g.slots[h.index], p = g.state.pieces[h.index];

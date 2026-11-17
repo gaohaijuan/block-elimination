@@ -16,6 +16,16 @@ export function wechatAudio(): AudioContext | null {
 export function readWechatSound() {
   try { return wx.getStorageSync?.(SOUND_KEY) !== false; } catch { return true; }
 }
+const META_KEY = 'wood-blocks.meta.v1';
+export function readWechatMeta(): unknown {
+  try { return wx.getStorageSync?.(META_KEY); } catch { return null; }
+}
+export function writeWechatMeta(meta: unknown) {
+  try { wx.setStorageSync?.(META_KEY, meta); } catch { /* Storage restrictions must not interrupt play. */ }
+}
+export function wechatShare() {
+  try { wx.shareAppMessage?.({ title: '来玩方块消除,看看谁的分数更高!' }); } catch { /* Sharing is optional. */ }
+}
 export function writeWechatSound(on: boolean) {
   try { wx.setStorageSync?.(SOUND_KEY, on); } catch { /* Storage restrictions must not interrupt play. */ }
 }

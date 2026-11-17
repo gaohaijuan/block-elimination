@@ -52,6 +52,7 @@ function boot(kind: 'miniprogram' | 'minigame') {
     finite(args); paints++;
     // Praise word art is one PNG per word, drawn whole; everything else comes from atlas crops.
     if (image.src.includes('/praise/')) { assert.equal(args.length, 4, 'praise art draws whole images'); praiseDraws.push(image.src.split('/').pop()!); return; }
+    if (image.src.includes('/pages/')) { assert.ok(args.length === 4 || args.length === 8, 'page art draws whole or nine-slice'); return; }
     assert.equal(args.length, 8, 'runtime sprites use real atlas source crops');
     const [sx, sy, sw, sh, x, y, w, h] = args;
     if (image.src.endsWith('/tiles.png') && w < 35) tileRects.push({ x, y, w, h });

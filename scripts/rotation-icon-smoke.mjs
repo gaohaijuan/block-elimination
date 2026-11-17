@@ -20,7 +20,7 @@ try {
   await page.clock.install({ time: new Date('2026-11-17T09:00:00Z') });
   await page.clock.pauseAt(new Date('2026-11-17T09:00:01Z'));
   await page.addInitScript(() => localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true'));
-  await page.goto(`http://127.0.0.1:${server.address().port}/?debug=1&test=off`);
+  await page.goto(`http://127.0.0.1:${server.address().port}/?debug=1&home=0&stamina=free&test=off`);
   await page.waitForLoadState('networkidle');
   assert.equal(await page.evaluate(() => window.__game.assets.ready), true);
   await page.clock.runFor(32);

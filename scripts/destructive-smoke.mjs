@@ -28,7 +28,7 @@ try {
     // objective level without mutating the user's actual campaign save.
     localStorage.setItem('wood-blocks.campaign.v1', JSON.stringify({ version: 1, completed: ids, lessonsSeen: [lesson] }));
   }, { ids: LEVELS.slice(0, definition.number - 1).map(level => level.id), lesson: definition.id });
-  await page.goto(`http://127.0.0.1:${server.address().port}/?debug=1&test=off`);
+  await page.goto(`http://127.0.0.1:${server.address().port}/?debug=1&home=0&stamina=free&test=off`);
   await page.waitForFunction(() => window.__game?.assets?.ready);
   const read = () => page.evaluate(() => {
     const g = window.__game;
@@ -144,8 +144,8 @@ try {
   const endlessLabels = await texts();
   assert.ok(endlessLabels.includes('炸弹') && endlessLabels.includes('推土机'));
   await click('settingsButton'); await click('settingsButtons', 2);
-  for (let i = 0; i < Math.floor((definition.number - 1) / 10); i++) await click('levelPageButtons', 1);
-  await click('levelButtons', (definition.number - 1) % 10);
+  for (let i = 0; i < Math.floor((definition.number - 1) / 15); i++) await click('levelPageButtons', 1);
+  await click('levelButtons', (definition.number - 1) % 15);
   if ((await read()).overlay === 'lesson') await click('lessonButton');
   assert.equal((await read()).state.level.id, definition.id);
   assert.equal(await page.evaluate(() => window.__game.dockButtons().length), 5, 'normal campaign play exposes the same five tools');
