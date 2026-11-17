@@ -414,7 +414,7 @@ export class GameApp {
     this.announce(`${this.levelDefinition!.title}。${this.levelDefinition!.description}。`);
   }
   private continueCampaign() {
-    if (this.state.mode === 'level' && this.state.status === 'playing') { this.overlay = null; this.invalidate(); return; }
+    if (this.state.mode === 'level' && this.state.status === 'playing') { this.screen = 'game'; this.overlay = null; this.invalidate(); return; }
     this.startLevel(LEVELS[getNextLevelIndex(this.campaignProgress)].id);
   }
   private dismissLesson() {
@@ -1880,10 +1880,8 @@ export class GameApp {
   private async pageAction(id: string) {
     const now = Date.now();
     if (id === 'close') { this.overlay = null; this.invalidate(); return; }
-    if (id === 'play') {
-      if (this.state.mode === 'level' && this.state.status === 'playing') { this.screen = 'game'; this.overlay = null; this.invalidate(); return; }
-      this.startLevel(LEVELS[getNextLevelIndex(this.campaignProgress)].id); return;
-    }
+    // "闯关" opens level select; its big button continues (free when resuming) or starts the next level (costs stamina).
+    if (id === 'play') { this.openLevels(); return; }
     if (id === 'endless') {
       this.screen = 'game'; this.overlay = null;
       if (this.state.mode === 'level') this.returnToEndless();
