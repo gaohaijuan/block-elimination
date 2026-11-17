@@ -102,7 +102,7 @@ test('new tools reject goal mode, tutorial, finished, missing-level and retained
 
 test('endless bomb and bulldozer clear their fixed areas without changing score, supply or RNG', () => {
   const state = createGame('endless', false, 19);
-  state.board = Array.from({ length: 8 }, (_, y) => Array.from({ length: 8 }, (_, x) => (x + y) % 2 ? 7 : 0));
+  state.board = Array.from({ length: 8 }, (_, y) => Array.from({ length: 8 }, (_, x) => (x + y) % 2 ? 4 : 0));
   state.pieces = [{ id: 'square', color: 3, cells: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }] }, null, null];
   Object.assign(state, { score: 123, lines: 7, combo: 2, moves: 10, batch: 4, refreshes: 1 });
   const before = structuredClone(state);

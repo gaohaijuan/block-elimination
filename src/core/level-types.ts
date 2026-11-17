@@ -1,9 +1,9 @@
 import type { Cell, Hint, Piece } from './game.ts';
 
-export type LevelGoalKind = 'lines' | 'gems' | 'ice' | 'color';
+export type LevelGoalKind = 'lines' | 'gems' | 'ice' | 'color' | 'crates' | 'bombs' | 'combo';
 export type LevelGoal = { kind: LevelGoalKind; target: number; color?: number };
 export type LevelGoalProgress = LevelGoal & { current: number };
-export type LevelMechanic = 'lines' | 'gems' | 'ice' | 'dual' | 'colors';
+export type LevelMechanic = 'lines' | 'gems' | 'ice' | 'dual' | 'colors' | 'crates' | 'bombs' | 'steel' | 'combo' | 'mixed';
 export type LevelDifficulty = 4 | 5 | 6 | 7 | 8;
 
 /** Fixed challenges and seeded, board-aware campaign levels share a replayable witness. */
@@ -20,6 +20,10 @@ export type LevelDefinition = {
   board: number[][];
   gems: Cell[];
   ice: Cell[];
+  /** Lab mechanics: blocks carrying a bomb (3×3 blast when cleared). Crates and steel live in `board`. */
+  bombs?: Cell[];
+  /** Lab levels sit outside the 30-level campaign: no unlocks, stars, coins or leaderboard. */
+  lab?: boolean;
   goals: LevelGoal[];
   batches: Piece[][];
   solution: Hint[];
@@ -38,6 +42,11 @@ export type LevelProgress = {
   collectedGems: number;
   clearedIce: number;
   clearedColors: number[];
+  /** Lab mechanics only (present when the level uses them). */
+  bombs?: Cell[];
+  detonated?: number;
+  brokenCrates?: number;
+  bestCombo?: number;
   /** Remaining active-play time. Pure core only changes this through advanceLevelTime. */
   timeRemainingMs?: number;
   /** Issued once on victory; absent before settlement, zero for an untimed level. */

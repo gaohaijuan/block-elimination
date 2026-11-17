@@ -1,10 +1,11 @@
 import { LEVELS } from './levels.ts';
+import { LAB_LEVELS } from './lab-levels.ts';
 import { COLOR_COUNT, migrateLegacyColor } from './colors.ts';
 import type { LevelDefinition, LevelGoalProgress, LevelProgress } from './level-types.ts';
 
 /** Platform-independent rules shared by endless play and authored challenges. */
 export type Cell = { x: number; y: number };
-export type Piece = { id: string; cells: Cell[]; color?: number; star?: boolean };
+export type Piece = { id: string; cells: Cell[]; color?: number; star?: boolean; bomb?: boolean };
 export type GameState = {
   mode: 'endless' | 'goal' | 'level';
   seed: number;
@@ -32,7 +33,18 @@ export type Placement = {
   columns: number[];
   /** This placement/clear only. A final countdown bonus is recorded on state.level.timeBonus. */
   gained: number;
+  /** Lab mechanics: crates cracked (still standing) and bomb centres that went off, in order. */
+  hits?: Cell[];
+  blasts?: Cell[];
 };
+
+/** Board values above the five colours: steel never clears; a crate cracks on its first clear and breaks on the second. */
+export const STEEL = 6, CRATE = 7, CRATE_CRACKED = 8;
+export const isColorBlock = (value: number) => value >= 1 && value <= COLOR_COUNT;
+/** Campaign levels first, then lab (test) levels. Looked up live: tests add fixtures to LEVELS at runtime. */
+export function findLevel(id: string | undefined): LevelDefinition | undefined {
+  return LEVELS.find(level => level.id === id) ?? LAB_LEVELS.find(level => level.id === id);
+}
 
 export const BOARD_SIZE = 8;
 export const TARGET_SCORE = 210;
@@ -175,11 +187,51 @@ function resolveBoard(source: number[][], piece: Piece, x: number, y: number) {
     if (board[i].every(Boolean)) rows.push(i);
     if (board.every(row => row[i] !== 0)) columns.push(i);
   }
-  const cleared: Cell[] = [];
+  const lineCells: Cell[] = [];
   for (let py = 0; py < BOARD_SIZE; py++) for (let px = 0; px < BOARD_SIZE; px++) {
-    if (rows.includes(py) || columns.includes(px)) { cleared.push({ x: px, y: py }); board[py][px] = 0; }
+    if (rows.includes(py) || columns.includes(px)) lineCells.push({ x: px, y: py });
   }
-  return { board, placed, cleared, rows, columns };
+  const { cleared, hits, broken } = strike(board, lineCells);
+  return { board, placed, cleared, rows, columns, hits, broken };
+}
+
+/** Clear cells in place: colour blocks empty, crates crack then break, steel and empty cells are untouched. */
+function strike(board: number[][], cells: Cell[]) {
+  const cleared: Cell[] = [], hits: Cell[] = [];
+  let broken = 0;
+  for (const cell of cells) {
+    const value = board[cell.y][cell.x];
+    if (value === CRATE) { board[cell.y][cell.x] = CRATE_CRACKED; hits.push({ ...cell }); }
+    else if (value === CRATE_CRACKED) { board[cell.y][cell.x] = 0; cleared.push({ ...cell }); broken++; }
+    else if (isColorBlock(value)) { board[cell.y][cell.x] = 0; cleared.push({ ...cell }); }
+  }
+  return { cleared, hits, broken };
+}
+
+/** Bombs whose block was cleared go off (3×3), and blasts set off any bombs they reach. Mutates `board`. */
+function detonate(board: number[][], bombs: Cell[], cleared: Cell[]) {
+  const key = (cell: Cell) => cell.y * BOARD_SIZE + cell.x;
+  const gone = new Set(cleared.map(key));
+  let waiting = bombs.map(cell => ({ ...cell }));
+  const blasts: Cell[] = [], extra: Cell[] = [], hits: Cell[] = [];
+  let broken = 0;
+  for (;;) {
+    const fire = waiting.filter(cell => gone.has(key(cell)));
+    if (!fire.length) break;
+    waiting = waiting.filter(cell => !gone.has(key(cell)));
+    for (const center of fire) {
+      blasts.push({ ...center });
+      const area: Cell[] = [];
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const x = center.x + dx, y = center.y + dy;
+        if (x >= 0 && y >= 0 && x < BOARD_SIZE && y < BOARD_SIZE) area.push({ x, y });
+      }
+      const result = strike(board, area);
+      for (const cell of result.cleared) { gone.add(key(cell)); extra.push(cell); }
+      hits.push(...result.hits); broken += result.broken;
+    }
+  }
+  return { bombs: waiting, blasts, extra, hits, broken };
 }
 
 function supplyPotential(board: number[][]): number {
@@ -348,7 +400,13 @@ export function createGame(mode: 'endless' | 'goal' = 'endless', tutorial = true
 }
 
 function getLevel(state: GameState): LevelDefinition | undefined {
-  return state.mode === 'level' ? LEVELS.find(level => level.id === state.level?.id) : undefined;
+  return state.mode === 'level' ? findLevel(state.level?.id) : undefined;
+}
+
+/** Levels using the lab mechanics carry their extra counters; older levels keep their exact progress shape. */
+function usesLabMechanics(level: LevelDefinition) {
+  return !!level.bombs?.length || level.goals.some(goal => goal.kind === 'crates' || goal.kind === 'bombs' || goal.kind === 'combo') ||
+    level.board.some(row => row.some(value => value > COLOR_COUNT));
 }
 
 function levelDurationMs(level: LevelDefinition | undefined): number | undefined {
@@ -417,7 +475,7 @@ function makeLevelBatch(level: LevelDefinition, batch: number): (Piece | null)[]
 
 /** Retries share a seed and opening; the same actions reproduce later supply. */
 export function createLevel(id: string): GameState {
-  const level = LEVELS.find(entry => entry.id === id);
+  const level = findLevel(id);
   if (!level) throw new RangeError(`Unknown level: ${id}`);
   const seed = level.flow && Number.isFinite(level.flow.seed) ? Math.trunc(level.flow.seed) >>> 0 : 0;
   const state: GameState = {
@@ -433,6 +491,7 @@ export function createLevel(id: string): GameState {
       collectedGems: 0,
       clearedIce: 0,
       clearedColors: Array(COLOR_COUNT).fill(0),
+      ...(usesLabMechanics(level) ? { bombs: (level.bombs ?? []).map(cell => ({ ...cell })), detonated: 0, brokenCrates: 0, bestCombo: 0 } : {}),
       ...(levelDurationMs(level) !== undefined ? { timeRemainingMs: levelDurationMs(level) } : {}),
     },
   };
@@ -452,7 +511,9 @@ export function getLevelGoals(state: GameState): LevelGoalProgress[] {
   return level.goals.map(goal => ({
     ...goal,
     current: goal.kind === 'lines' ? state.lines : goal.kind === 'gems' ? state.level!.collectedGems
-      : goal.kind === 'ice' ? state.level!.clearedIce : state.level!.clearedColors?.[goal.color ?? -1] ?? 0,
+      : goal.kind === 'ice' ? state.level!.clearedIce : goal.kind === 'crates' ? state.level!.brokenCrates ?? 0
+      : goal.kind === 'bombs' ? state.level!.detonated ?? 0 : goal.kind === 'combo' ? state.level!.bestCombo ?? 0
+      : state.level!.clearedColors?.[goal.color ?? -1] ?? 0,
   }));
 }
 
@@ -500,6 +561,11 @@ function makeFlowBatch(state: GameState, level: LevelDefinition) {
   }
   if (colors.length && supply.pieces.every(piece => piece.color === supply.pieces[0].color)) {
     supply.pieces[(state.batch + 2) % CANDIDATE_COUNT].color = ((supply.pieces[0].color ?? 0) + 1) % COLOR_COUNT;
+  }
+  // Bomb goals: keep a bomb in play (on the board or in the tray) until the target is reached.
+  const bombs = goals.find(goal => goal.kind === 'bombs');
+  if (bombs && bombs.current < bombs.target && (state.level?.bombs?.length ?? 0) < 2) {
+    supply.pieces[(state.batch + 1) % CANDIDATE_COUNT].bomb = true;
   }
   const stars = goals.find(goal => goal.kind === 'gems');
   if (stars && stars.current < stars.target) {
@@ -559,10 +625,17 @@ function applyMove(state: GameState, index: number, x: number, y: number, refill
   const piece = state.pieces[index];
   if (!piece || !canPlacePiece(state, index, x, y)) return null;
 
-  const { board, placed, cleared, rows, columns } = resolveBoard(state.board, piece, x, y);
+  const { board, placed, cleared: lineCleared, rows, columns, hits: lineHits, broken: lineBroken } = resolveBoard(state.board, piece, x, y);
   const lineCount = rows.length + columns.length;
+  let cleared = lineCleared, hits = lineHits, blasts: Cell[] = [], broken = lineBroken, bombsLeft = state.level?.bombs;
+  if (state.level?.bombs) {
+    const bombs = [...state.level.bombs, ...(piece.bomb && placed[0] ? [placed[0]] : [])];
+    const chain = detonate(board, bombs, lineCleared);
+    cleared = [...lineCleared, ...chain.extra]; hits = [...lineHits, ...chain.hits]; blasts = chain.blasts;
+    broken += chain.broken; bombsLeft = chain.bombs;
+  }
   const combo = lineCount ? state.combo + 1 : 0;
-  const gained = 10 + lineCount * 20 + Math.max(0, combo - 1) * 10;
+  const gained = 10 + lineCount * 20 + Math.max(0, combo - 1) * 10 + blasts.length * 30 + broken * 20;
   const score = state.score + gained;
   const moves = state.moves + 1;
   const lines = state.lines + lineCount;
@@ -582,6 +655,8 @@ function applyMove(state: GameState, index: number, x: number, y: number, refill
       collectedGems: state.level.collectedGems + existingGems.size - gems.length,
       clearedIce: state.level.clearedIce + state.level.ice.length - ice.length,
       clearedColors: countRemovedColors(state.level.clearedColors, state.board, cleared, placed, piece.color ?? 0),
+      ...(state.level.bombs ? { bombs: bombsLeft!.map(cell => ({ ...cell })), detonated: (state.level.detonated ?? 0) + blasts.length,
+        brokenCrates: (state.level.brokenCrates ?? 0) + broken, bestCombo: Math.max(state.level.bestCombo ?? 0, combo) } : {}),
     };
   }
   const goals = getLevelGoals({ ...state, lines, ...(progress ? { level: progress } : {}) });
@@ -621,6 +696,7 @@ function applyMove(state: GameState, index: number, x: number, y: number, refill
     state: finalizeLevelWin({ ...state, rng, board, pieces, score, combo, moves, lines, batch, lastLongBatch,
       tutorial: false, status, ...(progress ? { level: progress } : {}) }),
     placed, cleared, rows, columns, gained,
+    ...(hits.length || blasts.length ? { hits, blasts } : {}),
   };
 }
 
@@ -643,7 +719,7 @@ function copyState(state: GameState): GameState {
   return { ...state, board: state.board.map(row => row.slice()), pieces: state.pieces.map(piece => piece && {
     ...piece, cells: piece.cells.map(cell => ({ ...cell })),
   }), ...(state.level ? { level: { ...state.level, gems: state.level.gems.map(cell => ({ ...cell })),
-    ice: state.level.ice.map(cell => ({ ...cell })), clearedColors: Array.from({ length: COLOR_COUNT }, (_, color) => state.level!.clearedColors?.[color] ?? 0) } } : {}) };
+    ice: state.level.ice.map(cell => ({ ...cell })), ...(state.level.bombs ? { bombs: state.level.bombs.map(cell => ({ ...cell })) } : {}), clearedColors: Array.from({ length: COLOR_COUNT }, (_, color) => state.level!.clearedColors?.[color] ?? 0) } } : {}) };
 }
 
 /** Rotate clockwise around the bounding box and normalize to a top-left origin. */
@@ -686,7 +762,7 @@ function canDestroy(state: GameState): boolean {
 }
 
 function hasDestructible(state: GameState, area: Cell[]): boolean {
-  return area.some(cell => state.board[cell.y][cell.x] !== 0 ||
+  return area.some(cell => isColorBlock(state.board[cell.y][cell.x]) || state.board[cell.y][cell.x] === CRATE || state.board[cell.y][cell.x] === CRATE_CRACKED ||
     state.mode === 'level' && state.level?.ice.some(ice => ice.x === cell.x && ice.y === cell.y));
 }
 
@@ -695,10 +771,18 @@ function destroyArea(state: GameState, area: Cell[]): Destruction | null {
   if (!hasDestructible(state, area)) return null;
   const next = copyState(state);
   const keys = new Set(area.map(cell => cell.y * BOARD_SIZE + cell.x));
-  const cleared = area.filter(cell => next.board[cell.y][cell.x] !== 0).map(cell => ({ ...cell }));
-  for (const cell of cleared) next.board[cell.y][cell.x] = 0;
+  const struck = strike(next.board, area);
+  let cleared = struck.cleared;
   if (next.mode === 'level' && next.level) {
     const progress = next.level;
+    if (progress.bombs) {
+      const chain = detonate(next.board, progress.bombs, cleared);
+      cleared = [...cleared, ...chain.extra];
+      for (const cell of chain.extra) keys.add(cell.y * BOARD_SIZE + cell.x);
+      progress.bombs = chain.bombs;
+      progress.detonated = (progress.detonated ?? 0) + chain.blasts.length;
+      progress.brokenCrates = (progress.brokenCrates ?? 0) + struck.broken + chain.broken;
+    }
     const removedGems = new Set(progress.gems.filter(cell => keys.has(cell.y * BOARD_SIZE + cell.x)).map(cell => cell.y * BOARD_SIZE + cell.x));
     const removedIce = new Set(progress.ice.filter(cell => keys.has(cell.y * BOARD_SIZE + cell.x)).map(cell => cell.y * BOARD_SIZE + cell.x));
     progress.gems = progress.gems.filter(cell => !keys.has(cell.y * BOARD_SIZE + cell.x));
@@ -751,6 +835,7 @@ export function reviveGame(state: GameState): { state: GameState; cleared: Cell[
     const { width, height } = getPieceBounds(piece);
     for (let y = 0; y <= BOARD_SIZE - height; y++) for (let x = 0; x <= BOARD_SIZE - width; x++) {
       const blocked = piece.cells.filter(cell => next.board[y + cell.y][x + cell.x] !== 0).map(cell => ({ x: x + cell.x, y: y + cell.y }));
+      if (blocked.some(cell => !isColorBlock(next.board[cell.y][cell.x]) || state.level?.bombs?.some(bomb => bomb.x === cell.x && bomb.y === cell.y))) continue;
       if (state.mode === 'level' && blocked.some(cell => state.level!.gems.some(gem => gem.x === cell.x && gem.y === cell.y) ||
         protectedColors.has(state.board[cell.y][cell.x] - 1))) continue;
       if (!best || blocked.length < best.length) best = blocked;

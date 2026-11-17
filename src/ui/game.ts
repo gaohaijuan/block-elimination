@@ -1,6 +1,7 @@
-import { advanceLevelTime, applyBomb, applyBulldozer, canPlacePiece, createGame, createLevel, getLevelGoals, getLevelTimeRemaining, isLevelExpired, getPieceBounds, hasMove, hasPlacement, placePiece, refreshPieces, requestHint, reviveGame, rotatePiece, TUTORIAL_MOVE, type Cell, type Destruction, type GameState, type Hint, type Piece } from '../core/game';
+import { advanceLevelTime, applyBomb, applyBulldozer, canPlacePiece, createGame, createLevel, getLevelGoals, getLevelTimeRemaining, isLevelExpired, getPieceBounds, hasMove, hasPlacement, placePiece, refreshPieces, requestHint, reviveGame, rotatePiece, TUTORIAL_MOVE, findLevel, STEEL, CRATE, CRATE_CRACKED, type Cell, type Destruction, type GameState, type Hint, type Piece } from '../core/game';
 import { LEVELS } from '../core/levels';
-import type { LevelGoalKind } from '../core/level-types';
+import { LAB_LEVELS } from '../core/lab-levels';
+import type { LevelDefinition, LevelGoalKind } from '../core/level-types';
 import type { RewardedGateway, RewardPlacement, RewardResult } from '../services/rewarded';
 import { getNextLevelIndex, isLevelUnlocked, markLessonSeen, markLevelComplete, sanitizeCampaign, type CampaignProgress } from '../services/campaign';
 import { completeLevel, consumeInventory, doubleReward, grantInventory, purchaseInventory, sanitizeEconomy, TOOL_PRICES, type CompletionReward, type EconomyState, type InventoryKind } from '../services/economy';
@@ -77,6 +78,8 @@ const SHOW_SCORE = true;
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const LEVELS_PER_PAGE = 15;
 const LEVEL_PAGES = Math.ceil(LEVELS.length / LEVELS_PER_PAGE);
+/** Chain bombs go off one after another, this many ms apart. */
+const BLAST_STAGGER = 120;
 const GUIDE_IDLE_MS = 4000;
 const GUIDE_ANIMATION_MS = 6500;
 const within = (p: { x: number; y: number }, r: Rect) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
@@ -131,6 +134,8 @@ export class GameApp {
   private flash: Cell[] = [];
   private flashAt = 0;
   private clearFx: ClearFx | null = null;
+  /** Lab bombs: blast centres in chain order, each offset by BLAST_STAGGER. */
+  private blastFx: { at: number; centers: Cell[] } | null = null;
   private destructionFx: { kind: DestructivePower; at: number; area: Cell[] } | null = null;
   private pendingDestruction: { kind: DestructivePower; at: number; impactMs: number; before: GameState; currentBoard: number[][]; column: number; charged: boolean; effect: Destruction; economy: EconomyState; version: number } | null = null;
   private levelClockAt: number | null = null;
@@ -246,7 +251,7 @@ export class GameApp {
       if (this.paused || this.disposed) return;
       this.draw();
       const now = Date.now();
-      if ((this.rotationMode && !this.overlay && this.state.status === 'playing') || (this.overlay === 'leaderboard' && this.rankingResult?.presentation === 'open-data') || (this.guideVisible() && now - this.guideAt! < GUIDE_ANIMATION_MS) || this.particles.length || now - this.flashAt < 320 || now - this.pop.at < 1000 || now - this.toast.at < 2300 || now - this.scoreAt < 420 || now - this.goalPulseAt < 700 || now - this.earnedStarAt < 850 || now - this.acquiredAt < 700 || now - this.rejected.at < 280 || (this.clearFx && now - this.clearFx.at < 1400) || (this.destructionFx && now - this.destructionFx.at < 1200) || (this.placeFx && now - this.placeFx.at < FEEL.landMs) || (this.gainFx && now - this.gainFx.at < 780) || (this.returnFx && now - this.returnFx.at < 230) || (this.state.status !== 'playing' && now - this.resultAt < 1100) || this.floats.length || now - this.shake.at < FEEL.shakeMs || Math.round(this.displayScore) !== this.state.score || (this.drag?.moved && now - this.drag.liftAt < FEEL.liftMs + 30) || (this.overlay === 'stamina' && this.meta.stamina < STAMINA_MAX)) this.invalidate();
+      if ((this.rotationMode && !this.overlay && this.state.status === 'playing') || (this.overlay === 'leaderboard' && this.rankingResult?.presentation === 'open-data') || (this.guideVisible() && now - this.guideAt! < GUIDE_ANIMATION_MS) || this.particles.length || now - this.flashAt < 320 || now - this.pop.at < 1000 || now - this.toast.at < 2300 || now - this.scoreAt < 420 || now - this.goalPulseAt < 700 || now - this.earnedStarAt < 850 || now - this.acquiredAt < 700 || now - this.rejected.at < 280 || (this.clearFx && now - this.clearFx.at < 1400) || (this.destructionFx && now - this.destructionFx.at < 1200) || (this.blastFx && now - this.blastFx.at < 700 + this.blastFx.centers.length * BLAST_STAGGER) || (this.placeFx && now - this.placeFx.at < FEEL.landMs) || (this.gainFx && now - this.gainFx.at < 780) || (this.returnFx && now - this.returnFx.at < 230) || (this.state.status !== 'playing' && now - this.resultAt < 1100) || this.floats.length || now - this.shake.at < FEEL.shakeMs || Math.round(this.displayScore) !== this.state.score || (this.drag?.moved && now - this.drag.liftAt < FEEL.liftMs + 30) || (this.overlay === 'stamina' && this.meta.stamina < STAMINA_MAX)) this.invalidate();
     });
   }
   pause() { this.sound.suspend(); this.updateLevelClock(); this.paused = true; this.stopLevelClock(); this.pointerCancel(); if (this.frame !== null) this.options.cancelFrame(this.frame); this.frame = null; }
@@ -285,7 +290,15 @@ export class GameApp {
     this.sound.drop();
     this.notify('这块暂时放不下，先试试亮着的木块');
   }
-  private get levelDefinition() { return LEVELS.find(level => level.id === this.state.level?.id); }
+  private get levelDefinition() { return findLevel(this.state.level?.id); }
+  /** Lab (新玩法测试) levels show on an extra level page in test builds only. */
+  private get labEnabled() { return this.testConvenience || this.testUnlockAll; }
+  private get levelPages() { return LEVEL_PAGES + (this.labEnabled ? 1 : 0); }
+  private get labPage() { return this.labEnabled && this.levelPage === LEVEL_PAGES; }
+  private pageLevels(): readonly LevelDefinition[] {
+    return this.labPage ? LAB_LEVELS : LEVELS.slice(this.levelPage * LEVELS_PER_PAGE, (this.levelPage + 1) * LEVELS_PER_PAGE);
+  }
+  private levelLabel(level = this.levelDefinition) { return level?.lab ? `测试${level.number}` : `第${level?.number ?? ''}关`; }
   private levelUnlocked(index: number) { return this.testUnlockAll || isLevelUnlocked(this.campaignProgress, index); }
   private difficultyLabel(level = this.levelDefinition) { return level ? `${level.learning ? '学习' : level.difficulty >= 8 ? '超难' : level.difficulty >= 7 ? '困难' : '普通'} · ${level.difficulty}/10` : ''; }
   private saveCampaign(progress: CampaignProgress) {
@@ -303,7 +316,7 @@ export class GameApp {
     return !!this.levelDefinition && (this.levelDefinition.learning || this.levelDefinition.mechanic === 'colors' || this.levelDefinition.mechanic === 'dual') && !this.campaignProgress.lessonsSeen.includes(this.lessonKey());
   }
   private finishCampaignVictory() {
-    if (!this.levelDefinition || this.state.status !== 'won') return;
+    if (!this.levelDefinition || this.state.status !== 'won' || this.levelDefinition.lab) return;
     this.saveCampaign(markLevelComplete(this.campaignProgress, this.levelDefinition.id, undefined, this.testUnlockAll));
     if (this.settlement?.runId === this.levelRunId) return;
     const reward = completeLevel(this.economy, this.levelDefinition.id, this.state.score, this.levelRunId);
@@ -401,13 +414,13 @@ export class GameApp {
   private openLevels() {
     this.stopRotation(); this.pointerCancel(); this.overlay = 'levels'; this.toast.at = 0; this.postponeGuide(); this.invalidate();
     const current = this.state.status === 'playing' ? LEVELS.findIndex(level => level.id === this.state.level?.id) : -1;
-    this.levelPage = Math.floor((current >= 0 ? current : getNextLevelIndex(this.campaignProgress)) / LEVELS_PER_PAGE);
+    this.levelPage = this.levelDefinition?.lab && this.labEnabled ? LEVEL_PAGES : Math.floor((current >= 0 ? current : getNextLevelIndex(this.campaignProgress)) / LEVELS_PER_PAGE);
     this.announce(`闯关模式，共30关，已完成${this.campaignProgress.completed.length}关。消线、星星、颜色与组合目标交替，完成前关解锁下一关。`);
   }
   private startLevel(id: string) {
-    const index = LEVELS.findIndex(level => level.id === id);
-    if (index < 0 || !this.levelUnlocked(index)) { this.notify('先完成前面的关卡，就能解锁这里'); return; }
-    if (!this.spendStamina()) return;
+    const index = LEVELS.findIndex(level => level.id === id), lab = LAB_LEVELS.some(level => level.id === id);
+    if (!lab && (index < 0 || !this.levelUnlocked(index))) { this.notify('先完成前面的关卡，就能解锁这里'); return; }
+    if (!lab && !this.spendStamina()) return;
     this.screen = 'game';
     if (this.state.mode !== 'level') this.suspendedEndless = { state: this.originalState(), uses: { ...this.powerUses }, grants: { ...this.powerGrants } };
     this.reset(createLevel(id));
@@ -546,8 +559,8 @@ export class GameApp {
       const cards = this.levelButtons().length;
       const index = [...this.levelButtons(), ...this.levelPageButtons(), ...this.levelMenuButtons()].findIndex(r => within(p, r));
       if (index >= 0 && index === this.pendingButton) {
-        if (index < cards) this.startLevel(LEVELS[this.levelPage * LEVELS_PER_PAGE + index].id);
-        else if (index < cards + 2) { this.levelPage = Math.max(0, Math.min(LEVEL_PAGES - 1, this.levelPage + (index === cards ? -1 : 1))); this.invalidate(); }
+        if (index < cards) this.startLevel(this.pageLevels()[index].id);
+        else if (index < cards + 2) { this.levelPage = Math.max(0, Math.min(this.levelPages - 1, this.levelPage + (index === cards ? -1 : 1))); this.invalidate(); }
         else if (index === cards + 2) this.continueCampaign();
         else if (this.screen === 'home') { this.overlay = null; this.invalidate(); }
         else this.returnToEndless();
@@ -676,7 +689,8 @@ export class GameApp {
     if (!result) return false;
     this.beginLevelClock();
     const tone = this.state.pieces[hint.index]?.color ?? 0;
-    const cleared = result.cleared.map(p => ({ ...p, tone: (this.state.board[p.y][p.x] || tone + 1) - 1 }));
+    // Broken crates burst in a wood-like yellow; everything else keeps its own colour.
+    const cleared = result.cleared.map(p => ({ ...p, tone: this.state.board[p.y][p.x] > TILE_IDS.length ? 1 : (this.state.board[p.y][p.x] || tone + 1) - 1 }));
     if (rotated) {
       const next = consumeInventory(this.economy, 'rotate'); if (!next) return false; this.saveEconomy(next);
       this.powerUses.rotate++;
@@ -722,7 +736,8 @@ export class GameApp {
     const comboArt = lines > 0 && this.state.combo > 1 && this.praiseArt.has('combo_label', 'glyph_x', ...digitSprites(this.state.combo));
     if (comboArt) this.pop.combo = this.state.combo;
     const details = [...(lines && this.state.combo > 1 && !comboArt ? [`连消 ×${this.state.combo}`] : []),
-      ...collected.map(goal => `${goal.kind === 'gems' ? '星星' : goal.kind === 'color' ? COLOR_NAMES[goal.color ?? 0] : '薄冰'} +${goal.delta}`)];
+      ...collected.filter(goal => goal.kind !== 'combo').map(goal => `${goal.kind === 'gems' ? '星星' : goal.kind === 'color' ? COLOR_NAMES[goal.color ?? 0]
+        : goal.kind === 'crates' ? '木箱' : goal.kind === 'bombs' ? '炸弹' : '薄冰'} +${goal.delta}`)];
     if (details.length) this.pop.detail = details.join(' · ');
     if (SHOW_SCORE && this.state.mode === 'endless' && !this.newBestShown && this.bestAtRun > 0 && this.state.score > this.bestAtRun) {
       this.newBestShown = true;
@@ -732,6 +747,12 @@ export class GameApp {
     const starGoal = getLevelGoals(this.state).findIndex((goal, i) => goal.kind === 'gems' && goal.current > previousGoals[i].current);
     if (starGoal >= 0 && this.gainFx) this.gainFx = { ...this.gainFx, star: true, goalIndex: starGoal };
     if (lines) this.burst(cleared, this.state.combo, cx, cy);
+    if (result.hits?.length) this.dust(result.hits);
+    if (result.blasts?.length) {
+      this.blastFx = { at: now, centers: result.blasts };
+      this.sound.boom();
+      this.shake = { at: now, power: Math.min(12, 6 + result.blasts.length * 1.5) };
+    }
     this.feedback(lines ? 'clear' : 'place');
     this.announce(this.levelDefinition ? `${this.levelDefinition.title}，${getLevelGoals(this.state).map(goal => `${this.goalName(goal.kind, goal.color)}${Math.min(goal.current, goal.target)}/${goal.target}`).join('，')}。${this.state.status === 'won' ? '挑战成功！' : this.state.status === 'lost' ? '挑战结束，可以重试本关或选择其他玩法。' : ''}` : `${this.state.score}分，已消除${this.state.lines}条线。${this.state.status === 'won' ? '挑战成功！' : this.state.status === 'lost' ? '没有可放位置，可看广告复活或重新挑战。' : ''}`);
     if (wasTutorial) this.notify('学会啦！填满整行或整列，就会消除');
@@ -749,7 +770,7 @@ export class GameApp {
     this.rotationGuideAt = 0;
     this.sessionVersion++; this.powerUses = { refresh: 0, rotate: 0, revive: 0 }; this.powerGrants = { refresh: 3, rotate: 3 }; this.rewardBusy = false; this.powerMessage = ''; this.rotationMode = false; this.rotationOriginals = null;
     this.levelRunId = `${this.runPrefix}-${this.sessionVersion}`; this.settlement = null;
-    this.state = nextState; this.selected = -1; this.ghost = null; this.hint = null; this.drag = null; this.overlay = null; this.acquireKind = null; this.acquireMessage = ''; this.particles = []; this.floats = []; this.shake = { at: 0, power: 0 }; this.newBestShown = false; this.bestAtRun = this.bestScore; this.displayScore = nextState.score; this.lastStatus = nextState.status; this.flash = []; this.clearFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; this.rejected.at = 0; this.flashAt = 0; this.pop.at = 0; this.toast.at = 0; this.resultAt = 0; this.keyboardCell = { x: 0, y: 0 }; this.pendingButton = -1; this.pendingBoard = false; this.postponeGuide();
+    this.state = nextState; this.selected = -1; this.ghost = null; this.hint = null; this.drag = null; this.overlay = null; this.acquireKind = null; this.acquireMessage = ''; this.particles = []; this.floats = []; this.shake = { at: 0, power: 0 }; this.newBestShown = false; this.bestAtRun = this.bestScore; this.displayScore = nextState.score; this.lastStatus = nextState.status; this.flash = []; this.clearFx = null; this.blastFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; this.rejected.at = 0; this.flashAt = 0; this.pop.at = 0; this.toast.at = 0; this.resultAt = 0; this.keyboardCell = { x: 0, y: 0 }; this.pendingButton = -1; this.pendingBoard = false; this.postponeGuide();
     this.resize(this.width, this.height, this.ratio, this.resizeMetrics.safeTop, this.resizeMetrics.safeBottom, this.resizeMetrics.headerCenterY);
     if (this.needsLesson()) this.overlay = 'lesson';
     this.announce(this.levelDefinition ? `第${this.levelDefinition.number}关，${this.difficultyLabel()}。${this.levelDefinition.description}` : '已从空棋盘重新开始无限挑战。'); this.invalidate();
@@ -771,8 +792,8 @@ export class GameApp {
     }
     if (key === 'Escape') { this.overlay = null; this.stopRotation(); this.pointerCancel(); this.invalidate(); return true; }
     if (this.overlay === 'levels') {
-      if (/^[0-9]$/.test(key)) this.startLevel(LEVELS[this.levelPage * LEVELS_PER_PAGE + (key === '0' ? 9 : Number(key) - 1)].id);
-      else if (key === 'ArrowLeft' || key === 'ArrowRight') { this.levelPage = Math.max(0, Math.min(LEVEL_PAGES - 1, this.levelPage + (key === 'ArrowLeft' ? -1 : 1))); this.invalidate(); }
+      if (/^[0-9]$/.test(key)) { const level = this.pageLevels()[key === '0' ? 9 : Number(key) - 1]; if (level) this.startLevel(level.id); }
+      else if (key === 'ArrowLeft' || key === 'ArrowRight') { this.levelPage = Math.max(0, Math.min(this.levelPages - 1, this.levelPage + (key === 'ArrowLeft' ? -1 : 1))); this.invalidate(); }
       else if (key === 'Enter') this.continueCampaign();
       return true;
     }
@@ -1001,9 +1022,41 @@ export class GameApp {
       this.panel({ x: x + 1, y: y + 1, w: size - 2, h: size - 2 }, muted ? '#526687' : TONES[color].base, size * .1);
     c.restore();
   }
+  /** Lab cells (placeholder drawing until art): tone 5 steel, 6 crate, 7 cracked crate. */
+  private special(x: number, y: number, size: number, tone: number) {
+    const c = this.ctx, r = { x: x + 1.5, y: y + 1.5, w: size - 3, h: size - 3 }, lw = Math.max(1, size * .05);
+    c.save();
+    if (tone === STEEL - 1) {
+      this.panel(r, '#8d9cb4', size * .12, '#d9e3f2');
+      this.panel({ x: r.x + size * .12, y: r.y + size * .12, w: r.w - size * .24, h: r.h - size * .24 }, '#a9b7cc', size * .08);
+      for (const [dx, dy] of [[.22, .22], [.78, .22], [.22, .78], [.78, .78]]) {
+        c.beginPath(); c.arc(x + size * dx, y + size * dy, size * .06, 0, Math.PI * 2); c.fillStyle = '#5d6b82'; c.fill();
+      }
+    } else {
+      const cracked = tone === CRATE_CRACKED - 1;
+      this.panel(r, cracked ? '#b27434' : '#cf8d43', size * .1, '#f2c27e');
+      this.line(r.x + size * .1, r.y + r.h * .34, r.x + r.w - size * .1, r.y + r.h * .34, '#7a4718', lw);
+      this.line(r.x + size * .1, r.y + r.h * .66, r.x + r.w - size * .1, r.y + r.h * .66, '#7a4718', lw);
+      this.line(r.x + size * .14, r.y + r.h * .86, r.x + r.w - size * .14, r.y + r.h * .14, '#8a5420', lw * 1.4);
+      if (cracked) {
+        const w = Math.max(1.5, size * .07);
+        this.line(r.x + r.w * .3, r.y, r.x + r.w * .46, r.y + r.h * .4, '#3b1d05', w);
+        this.line(r.x + r.w * .46, r.y + r.h * .4, r.x + r.w * .36, r.y + r.h * .62, '#3b1d05', w);
+        this.line(r.x + r.w * .36, r.y + r.h * .62, r.x + r.w * .58, r.y + r.h, '#3b1d05', w);
+        this.line(r.x + r.w * .46, r.y + r.h * .4, r.x + r.w * .8, r.y + r.h * .3, '#3b1d05', w * .8);
+      }
+    }
+    c.restore();
+  }
+  private bombMark(cx: number, cy: number, size: number) {
+    const c = this.ctx; c.save(); c.shadowColor = '#ff7a3a'; c.shadowBlur = size * .2;
+    this.icon('icon_bomb', cx, cy, size * .74); c.restore();
+  }
   private piece(piece: Piece, x: number, y: number, size: number, opacity = 1, muted = false) {
     this.ctx.save(); this.ctx.globalAlpha = opacity;
     for (const cell of piece.cells) this.tile(x + cell.x * size, y + cell.y * size, size, piece.color ?? 0, muted);
+    const bomb = piece.bomb && piece.cells[0];
+    if (bomb) this.bombMark(x + (bomb.x + .5) * size, y + (bomb.y + .5) * size, size);
     const star = piece.star && piece.cells[0];
     if (star) {
       this.ctx.save(); if (muted) { this.ctx.globalAlpha *= .42; if ('filter' in this.ctx) this.ctx.filter = 'grayscale(1)'; }
@@ -1024,6 +1077,7 @@ export class GameApp {
       else this.panel({ x: this.board.x + x * this.cell + 2, y: this.board.y + y * this.cell + 2, w: this.cell - 4, h: this.cell - 4 }, this.levelDefinition ? `${TONES[piece.color ?? 0].base}44` : '#76d9ff44', 4);
       c.save(); c.setLineDash(isHint ? [4, 3] : []); c.lineWidth = 1.5; c.strokeStyle = isHint && !this.levelDefinition ? '#b2f7ff' : color; this.rounded(this.board.x + x * this.cell + 3, this.board.y + y * this.cell + 3, this.cell - 6, this.cell - 6, 4); c.stroke(); c.restore();
     }
+    if (piece.bomb && piece.cells[0]) this.bombMark(this.board.x + (hint.x + piece.cells[0].x + .5) * this.cell, this.board.y + (hint.y + piece.cells[0].y + .5) * this.cell, this.cell);
     const star = piece.star && piece.cells[0];
     if (star) {
       c.save(); c.globalAlpha = isHint ? .8 : .55;
@@ -1037,7 +1091,7 @@ export class GameApp {
       if (rows.length || columns.length) {
         const pulse = .5 + .5 * Math.sin(Date.now() / 110);
         for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-          if (!rows.includes(y) && !columns.includes(x) || !this.state.board[y][x]) continue;
+          if (!rows.includes(y) && !columns.includes(x) || !this.state.board[y][x] || this.state.board[y][x] > TILE_IDS.length) continue;
           this.tile(this.board.x + x * this.cell, this.board.y + y * this.cell, this.cell, piece.color ?? 0);
         }
         c.save(); c.globalAlpha = .05 + .09 * pulse; c.shadowColor = color; c.shadowBlur = 14;
@@ -1115,7 +1169,7 @@ export class GameApp {
     const c = this.ctx, top = this.safeTop, settings = this.settingsButton();
     this.skin(settings, 'ui_icon_button');
     this.icon('icon_settings', settings.x + settings.w / 2, settings.y + settings.h / 2, 32);
-    this.text(this.state.tutorial ? '初次体验' : this.levelDefinition ? '第 ' + this.levelDefinition.number + ' 关' : '无限挑战',
+    this.text(this.state.tutorial ? '初次体验' : this.levelDefinition ? (this.levelDefinition.lab ? `测试${this.levelDefinition.number} · ${this.levelDefinition.title}` : '第 ' + this.levelDefinition.number + ' 关') : '无限挑战',
       195, top + 18, 22, '#f2f6ff', 'center', 750);
     const y = top + 42, h = this.headerScale < 1 ? 60 : 67, valueY = y + h * .68;
     const task = { x: 10, y: y - 5, w: 370, h: h + 10 };
@@ -1180,6 +1234,9 @@ export class GameApp {
     if (kind === 'gems') this.icon('goal_star_outline', x, y, 28);
     else if (kind === 'color') this.tile(x - 12, y - 12, 24, color);
     else if (kind === 'lines') this.icon('goal_lines', x, y, 24);
+    else if (kind === 'crates') this.special(x - 12, y - 12, 24, CRATE - 1);
+    else if (kind === 'bombs') this.icon('icon_bomb', x, y, 26);
+    else if (kind === 'combo') this.text('连', x, y + 1, 19, '#ffd477', 'center', 900);
     else this.icon('goal_star_outline', x, y, 24);
   }
   private drawBoard(now: number) {
@@ -1199,7 +1256,8 @@ export class GameApp {
     for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
       this.assets.draw(c, 'ui_empty_cell', b.x + x * this.cell, b.y + y * this.cell, this.cell, this.cell);
       const value = this.state.board[y][x];
-      if (value && !placing?.cells.some(p => p.x === x && p.y === y)) this.tile(b.x + x * this.cell, b.y + y * this.cell, this.cell, value - 1);
+      if (value > TILE_IDS.length) this.special(b.x + x * this.cell, b.y + y * this.cell, this.cell, value - 1);
+      else if (value && !placing?.cells.some(p => p.x === x && p.y === y)) this.tile(b.x + x * this.cell, b.y + y * this.cell, this.cell, value - 1);
     }
     if (placing) {
       // Squash-and-settle: quick overshoot, then ease back to rest.
@@ -1230,7 +1288,29 @@ export class GameApp {
       }
     }
     if (this.destructionFx) this.drawDestruction(now);
+    if (this.blastFx) this.drawBlasts(now);
     c.restore();
+  }
+  /** Lab bombs: a hot 3×3 flash, a shock ring and sparks per blast, chained one after another. */
+  private drawBlasts(now: number) {
+    const fx = this.blastFx!, c = this.ctx, size = this.cell;
+    if (now - fx.at > 700 + fx.centers.length * BLAST_STAGGER) { this.blastFx = null; return; }
+    fx.centers.forEach((p, i) => {
+      const t = (now - fx.at - i * BLAST_STAGGER) / 600;
+      if (t < 0 || t >= 1) return;
+      const cx = this.board.x + (p.x + .5) * size, cy = this.board.y + (p.y + .5) * size;
+      c.save();
+      c.globalAlpha = Math.max(0, 1 - t * 1.6);
+      this.panel({ x: cx - size * 1.5, y: cy - size * 1.5, w: size * 3, h: size * 3 }, '#ffb347aa', size * .3);
+      c.globalAlpha = 1 - t;
+      c.shadowColor = '#ff9a3c'; c.shadowBlur = 24; c.strokeStyle = '#fff3c4'; c.lineWidth = 5 * (1 - t) + 1;
+      c.beginPath(); c.arc(cx, cy, size * (.4 + 1.9 * Math.min(1, t * 1.8)), 0, Math.PI * 2); c.stroke();
+      for (let k = 0; k < 8; k++) {
+        const a = k * Math.PI / 4 + i, d = size * (.6 + 2.2 * t);
+        this.star(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 2 + (1 - t) * 5, k % 2 ? '#ffe6a6' : '#ffffff');
+      }
+      c.restore();
+    });
   }
   private drawDestruction(now: number) {
     const fx = this.destructionFx!, age = now - fx.at, c = this.ctx;
@@ -1275,7 +1355,10 @@ export class GameApp {
     }
     c.restore();
   }
-  private goalName(kind: LevelGoalKind, color?: number) { return kind === 'lines' ? '消除行列' : kind === 'gems' ? '收集星星' : kind === 'color' ? `${COLOR_NAMES[color ?? 0]}方块` : '清除薄冰'; }
+  private goalName(kind: LevelGoalKind, color?: number) {
+    return kind === 'lines' ? '消除行列' : kind === 'gems' ? '收集星星' : kind === 'color' ? `${COLOR_NAMES[color ?? 0]}方块`
+      : kind === 'crates' ? '打碎木箱' : kind === 'bombs' ? '引爆炸弹' : kind === 'combo' ? '打出连消' : '清除薄冰';
+  }
   private inventoryName(kind: InventoryKind) { return TOOL_NAMES[kind]; }
   private collectibleStar(x: number, y: number, size: number, tone?: number) {
     if (tone === undefined) this.icon('goal_star_outline', x, y, size * .78);
@@ -1292,6 +1375,7 @@ export class GameApp {
       this.line(x + side * .54, y + side * .46, x + side * .85, y + side * .39, '#f2fdff', Math.max(1, size * .035));
       c.save(); c.globalAlpha = .7; this.star(x + side * .8, y + side * .18, size * .055, '#ffffff'); c.restore();
     }
+    for (const p of this.state.level!.bombs ?? []) this.bombMark(b.x + (p.x + .5) * size, b.y + (p.y + .5) * size, size);
     for (const p of this.state.level!.gems) this.collectibleStar(b.x + (p.x + .5) * size, b.y + (p.y + .5) * size, size, Math.max(0, this.state.board[p.y][p.x] - 1));
   }
   private drawTray(now: number) {
@@ -1545,7 +1629,7 @@ export class GameApp {
   private levelButtons(): Rect[] {
     const b = this.levelMenuRect(), top = b.y + 66, avail = b.y + b.h - 132 - top;
     const w = (b.w - 20) / 3, h = Math.min(100, avail / 5 - 10);
-    return LEVELS.slice(this.levelPage * LEVELS_PER_PAGE, (this.levelPage + 1) * LEVELS_PER_PAGE)
+    return this.pageLevels()
       .map((_, i) => ({ x: b.x + (i % 3) * (w + 10), y: top + Math.floor(i / 3) * (h + 10), w, h }));
   }
   private levelPageButtons(): Rect[] {
@@ -1567,6 +1651,16 @@ export class GameApp {
     const stars = Object.values(this.economy.levels).reduce((sum, level) => sum + (level.stars ?? 0), 0);
     const bar = { x: b.x, y: b.y + 4, w: b.w, h: 48 };
     if (!this.pageArt.nine(c, 'panel_progress', bar.x, bar.y, bar.w, bar.h)) this.panel(bar, '#0b2a78', 24, '#4fb4ff');
+    if (this.labPage) {
+      this.outlined('新玩法测试 · 不计进度和奖励', bar.x + bar.w / 2, bar.y + bar.h / 2, 17);
+      const names: Record<string, string> = { crates: '木箱', bombs: '炸弹', steel: '铁块', combo: '连消', mixed: '混合' };
+      this.levelButtons().forEach((r, i) => {
+        const level = LAB_LEVELS[i], current = this.state.level?.id === level.id && this.state.status === 'playing';
+        this.pageArt.nine(c, current ? 'tile_current' : 'tile_done', r.x, r.y, r.w, r.h);
+        this.outlined(`测试${level.number}`, r.x + r.w / 2, r.y + r.h * .36, Math.min(24, r.h * .3));
+        this.outlined(`${names[level.mechanic] ?? ''} · ${level.title}`, r.x + r.w / 2, r.y + r.h * .7, 13, '#dcecff', 'center', r.w - 12);
+      });
+    } else {
     this.outlined(`已通关 ${completed}/${LEVELS.length}`, bar.x + 22, bar.y + bar.h / 2, 18, '#ffffff', 'left');
     this.pageArt.fit(c, 'icon_star_on', bar.x + bar.w - 104, bar.y + bar.h / 2, 28, 28);
     this.outlined(`${stars}/${LEVELS.length * 3}`, bar.x + bar.w - 84, bar.y + bar.h / 2, 18, '#ffffff', 'left');
@@ -1591,15 +1685,16 @@ export class GameApp {
         this.text('当前', r.x + r.w - 24, r.y + 5, 12, '#5c3809', 'center', 800);
       }
     });
+    }
     const pager = this.levelPageButtons();
     pager.forEach((r, i) => {
-      const enabled = i === 0 ? this.levelPage > 0 : this.levelPage < LEVEL_PAGES - 1;
+      const enabled = i === 0 ? this.levelPage > 0 : this.levelPage < this.levelPages - 1;
       this.pageButton(null, enabled ? 'btn_blue' : 'btn_gray', r, i === 0 ? '上一页' : '下一页', 18);
     });
-    this.outlined(`${this.levelPage + 1}/${LEVEL_PAGES}`, 195, pager[0].y + pager[0].h / 2, 20);
+    this.outlined(`${this.levelPage + 1}/${this.levelPages}`, 195, pager[0].y + pager[0].h / 2, 20);
     const resume = this.state.mode === 'level' && this.state.status === 'playing';
     this.pageButton(null, 'btn_green', this.levelMenuButtons()[0],
-      resume ? `继续 第${this.levelDefinition!.number}关` : completed === LEVELS.length ? '重玩 第30关' : `继续 第${next + 1}关`, 24);
+      resume ? `继续 ${this.levelLabel()}` : completed === LEVELS.length ? '重玩 第30关' : `继续 第${next + 1}关`, 24);
     const message = Date.now() - this.toast.at < 2300 ? this.toast.text : '';
     if (message) this.drawPageToast(Date.now());
   }
@@ -1607,7 +1702,8 @@ export class GameApp {
   private lessonButton(): Rect { const b = this.lessonRect(); return { x: b.x + 32, y: b.y + b.h - 58, w: b.w - 64, h: 42 }; }
   private drawLesson() {
     const level = this.levelDefinition!, b = this.lessonRect(); this.drawSheet(b);
-    const names = { lines: '消线', gems: '星星收集', colors: '颜色消除', ice: '破冰', dual: '组合目标' };
+    const names: Record<LevelDefinition['mechanic'], string> = { lines: '消线', gems: '星星收集', colors: '颜色消除', ice: '破冰', dual: '组合目标',
+      crates: '木箱', bombs: '炸弹块', steel: '铁块', combo: '连消挑战', mixed: '混合' };
     this.text(`新玩法 · ${names[level.mechanic]}`, 195, b.y + 31, 23, '#fff8e7', 'center', 750);
     const color = level.goals.find(goal => goal.kind === 'color')?.color ?? 2;
     if (level.mechanic === 'gems') this.icon(STAR_TILE_IDS[2], 195, b.y + 108, 70);
@@ -1622,6 +1718,13 @@ export class GameApp {
       const colors = level.goals.filter(goal => goal.kind === 'color').map(goal => goal.color ?? 0);
       colors.forEach((tone, i) => this.icon(TILE_IDS[tone], 195 + (i - (colors.length - 1) / 2) * 61, b.y + 108, 57));
     } else if (level.mechanic === 'ice') this.goalIcon('ice', 195, b.y + 108);
+    else if (level.mechanic === 'crates' || level.mechanic === 'mixed') {
+      this.special(195 - 70, b.y + 80, 56, CRATE - 1); this.text('→', 195, b.y + 108, 26, '#ffffff', 'center', 800); this.special(195 + 14, b.y + 80, 56, CRATE_CRACKED - 1);
+    } else if (level.mechanic === 'bombs') {
+      for (let i = 0; i < 9; i++) if (i !== 4) this.tile(195 - 42 + (i % 3) * 28, b.y + 66 + Math.floor(i / 3) * 28, 28, i % 5);
+      this.tile(195 - 14, b.y + 94, 28, 3); this.bombMark(195, b.y + 108, 28);
+    } else if (level.mechanic === 'steel') [0, 1, 2].forEach(i => this.special(195 - 84 + i * 56, b.y + 80, 56, STEEL - 1));
+    else if (level.mechanic === 'combo') this.text('连消 ×3', 195, b.y + 108, 34, '#ffd477', 'center', 900);
     else {
       [0, 1, 3].forEach((tone, i) => this.icon(TILE_IDS[tone], 146 + i * 49, b.y + 108, 47));
       this.icon('fx_line_clear', 195, b.y + 108, 180, 24);
@@ -1632,6 +1735,11 @@ export class GameApp {
       colors: ['操作和消线相同，填满整行或整列。', '消除时，指定颜色的方块计入目标。', '相邻同色不用配对，看准颜色数量就好。'],
       ice: ['浅蓝色描边的格子覆盖着薄冰。', '空冰格可以放块；铺满所在行或列，', '消除方块时就会一起清除薄冰。'],
       dual: ['同时完成任务栏中的所有目标。', '消线、星星与颜色数量可以叠加。', '一次消除可以同时推进多项目标。'],
+      crates: ['木箱占着格子，放不了方块。', '它所在的行或列消除一次会裂开，', '再消一次就碎了。'],
+      bombs: ['带炸弹的方块被消除时会爆炸，', '炸掉周围 3×3 的方块和木箱；', '炸到别的炸弹还会连环爆。'],
+      steel: ['铁块永远不会消失，也放不了方块，', '但它能帮你凑满所在的行和列。', ''],
+      combo: ['连续几步都有消除，连消就会往上涨；', '中间有一步没消除，就从头算。', ''],
+      mixed: ['铁块、木箱和炸弹都会出现，', '爆炸也能打裂木箱。', ''],
     };
     rules[level.mechanic].forEach((text, i) => this.text(text, 195, b.y + 174 + i * 23, 12, '#eef4ff', 'center', 500));
     this.text('完成全部目标 · 可以免费重试', 195, b.y + 248, 11, '#a9c8eb', 'center');
@@ -1736,7 +1844,8 @@ export class GameApp {
       if (index === 3 || index === 4) { this.openPower(this.state.status === 'won' ? 'doubleCoins' : index === 3 ? 'bomb' : 'bulldozer'); return; }
       if (index === 1) { this.reset(); return; }
       if (index === 0 && this.state.status === 'won') {
-        const next = LEVELS[LEVELS.findIndex(level => level.id === this.state.level!.id) + 1];
+        const list = this.levelDefinition.lab ? LAB_LEVELS : LEVELS;
+        const next = list[list.findIndex(level => level.id === this.state.level!.id) + 1];
         if (next) this.startLevel(next.id); else this.openLevels();
       } else if (index === 0) this.openPower('revive');
       return;
@@ -1751,7 +1860,7 @@ export class GameApp {
       const goals = getLevelGoals(this.state), buttons = this.modalButtons();
       if (won) {
         const all = this.campaignProgress.completed.length === LEVELS.length;
-        this.text(all ? '30 关全部完成' : `第 ${level.number} 关完成`, 195, b.y + 31, 24, '#fff8e7', 'center', 750);
+        this.text(level.lab ? `${this.levelLabel(level)} 完成` : all ? '30 关全部完成' : `第 ${level.number} 关完成`, 195, b.y + 31, 24, '#fff8e7', 'center', 750);
         const stars = this.settlement?.stars ?? 1;
         for (let i = 0; i < 3; i++) this.icon(i < stars ? 'rating_star_gold' : 'rating_star_dim', 133 + i * 62, b.y + 87, i === 1 ? 54 : 48);
         this.text(`${this.state.score} 分`, 195, b.y + 135, 27, '#fff7d6', 'center', 700);
@@ -1770,7 +1879,7 @@ export class GameApp {
         const doubled = this.economy.doubledRuns.includes(this.settlement?.runId ?? ''), canDouble = !!this.settlement?.canDouble && !doubled;
         this.button(buttons[3], this.rewardBusy ? '正在领取…' : doubled ? '双倍已领取' : canDouble ? '观看广告 · 金币翻倍' : '本关奖励已领取', 'gold', canDouble && !this.rewardBusy, 15);
         if (canDouble && !this.rewardBusy) this.icon('icon_video', buttons[3].x + 32, buttons[3].y + 21, 24, 20);
-        const last = LEVELS[LEVELS.length - 1].id === level.id;
+        const list = level.lab ? LAB_LEVELS : LEVELS, last = list[list.length - 1].id === level.id;
         this.button(buttons[0], last ? '查看通关地图' : '下一关', 'primary', !this.rewardBusy, 21);
         this.button(buttons[1], '重试本关', 'secondary', !this.rewardBusy, 16);
         this.button(buttons[2], '关卡地图', 'secondary', !this.rewardBusy, 16);
@@ -1785,7 +1894,8 @@ export class GameApp {
           const x = count === 1 ? b.x + 43 : b.x + 20 + i % 2 * 150;
           const r = { x, y: b.y + 93 + Math.floor(i / count) * 37, w, h: 32 };
           this.skin(r, 'ui_task_strip'); this.goalIcon(goal.kind, r.x + 21, r.y + 16, goal.color);
-          const label = goals.length === 1 ? this.goalName(goal.kind, goal.color) : goal.kind === 'gems' ? '星星' : goal.kind === 'lines' ? '行列' : goal.kind === 'color' ? COLOR_NAMES[goal.color ?? 0][0] : '冰层';
+          const label = goals.length === 1 ? this.goalName(goal.kind, goal.color) : goal.kind === 'gems' ? '星星' : goal.kind === 'lines' ? '行列' : goal.kind === 'color' ? COLOR_NAMES[goal.color ?? 0][0]
+            : goal.kind === 'crates' ? '木箱' : goal.kind === 'bombs' ? '炸弹' : goal.kind === 'combo' ? '连消' : '冰层';
           this.text(`${label} ${Math.min(goal.current, goal.target)}/${goal.target}`, r.x + 42, r.y + 16, count === 1 ? 13 : 12, goal.current >= goal.target ? '#8cf2d2' : '#edf5ff', 'left', 600);
         });
         this.text('腾出空间，继续本关', 195, b.y + b.h - 242, 14, '#e3eeff', 'center', 600);
