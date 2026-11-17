@@ -179,7 +179,7 @@ test('小程序发布bundle启动、真实绘制、落子、后台恢复和卸�
   assert.ok(h.feedback.length <= 2, 'at most one light snap tick before the clear');
   h.clearText(); h.tick();
   assert.equal(h.storage.get('wood-blocks.best.v1'), 50, 'real scoring still persists the endless best');
-  assert.ok(h.texts.includes('2行'));
+  assert.ok(h.texts.includes('得分') && h.texts.includes('最高分'), 'after the lesson the endless header shows score and best');
   assert.ok(h.texts.some(text => text.includes('两行消除')));
   h.page.onHide();
   assert.equal(h.pending.size, 0);
@@ -214,7 +214,7 @@ test('小游戏发布bundle无需DOM即可启动绘制，触摸落子及后台�
   h.emit('TouchEnd', { changedTouches: [end] });
   h.clearText(); h.tick();
   assert.equal(h.storage.get('wood-blocks.best.v1'), 50, 'Mini Game scoring still persists the endless best');
-  assert.ok(h.texts.includes('2行'));
+  assert.ok(h.texts.includes('得分') && h.texts.includes('最高分'), 'after the lesson the endless header shows score and best');
   assert.ok(h.texts.some(text => text.includes('两行消除')));
   assert.equal(h.feedback.at(-1), 'medium', 'the clear ends with a medium buzz');
   assert.ok(h.feedback.length <= 2, 'at most one light snap tick before the clear');

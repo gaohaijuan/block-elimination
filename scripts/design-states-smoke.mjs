@@ -60,16 +60,23 @@ try {
     }, definition.id);
     assert.equal((await read()).state.level.id, definition.id);
   };
-  const assertGameplay = async () => {
+  const assertGameplay = async (endless = false) => {
     await page.evaluate(() => {
       const g = window.__game; g.state.score = 12340; g.economy.coins = 56780;
       g.particles = []; g.clearFx = null; g.placeFx = null; g.gainFx = null; g.toast.at = 0; g.draw();
     });
     const values = await text();
-    assert.ok(!values.some(value => /分数|最高分|金币|评级/.test(value)), 'gameplay hides scoring and balances');
+    if (endless) {
+      // Endless shows score and best (user decision 2026-11-17); balances and ratings stay hidden.
+      assert.ok(values.includes('得分') && values.includes('最高分'), 'endless header shows score and best');
+      assert.ok(!values.some(value => /金币|评级/.test(value)), 'endless hides balances and ratings');
+      assert.ok(!values.some(value => /56780/.test(value.replaceAll(',', ''))), 'coin balance is not drawn');
+      return;
+    }
+    assert.ok(!values.some(value => /分数|最高分|金币|评级/.test(value)), 'campaign gameplay hides scoring and balances');
     assert.ok(!values.some(value => /12340|56780/.test(value.replaceAll(',', ''))), 'hidden score and balance are not drawn as bare numbers');
   };
-  await assertGameplay(); await capture('endless-playing');
+  await assertGameplay(true); await capture('endless-playing');
   for (const mechanic of ['lines', 'gems', 'colors', 'dual']) {
     const definition = LEVELS.find(level => level.mechanic === mechanic);
     await start(definition); await assertGameplay(); await capture(`campaign-${mechanic}`);

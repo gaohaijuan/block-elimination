@@ -52,10 +52,10 @@ let appSequence = 0;
 const FEEL = { liftMs: 110, touchLift: 1.25, mouseLift: .35, snapReach2: .72, landMs: 260, nudgeMs: 170, clearDelay: 40, clearStagger: 22, clearFlash: 70, clearShrink: 260, shakeMs: 300 };
 const PRAISE = ['', '漂亮!', '太棒了!', '完美!', '无敌了!'];
 /**
- * The confirmed design keeps score and best off the main game screen. Turning this on shows
- * score / best / combo in the endless header and floats "+N" over each clear (awaiting the user's call).
+ * Endless shows score / best / combo in the header and floats "+N" over each clear
+ * (user decision 2026-11-17). Campaign levels still keep score and balances off the play screen.
  */
-const SHOW_SCORE = false;
+const SHOW_SCORE = true;
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const GUIDE_IDLE_MS = 4000;
 const GUIDE_ANIMATION_MS = 6500;
@@ -668,7 +668,11 @@ export class GameApp {
       this.sound.clear(lines, this.state.combo);
       if (lines >= 2 || this.state.combo >= 3) this.shake = { at: now, power: Math.min(9, 1.5 + lines * 1.6 + this.state.combo * .5) };
       const mx = cleared.reduce((sum, p) => sum + p.x, 0) / cleared.length, my = cleared.reduce((sum, p) => sum + p.y, 0) / cleared.length;
-      if (SHOW_SCORE) this.floats.push({ text: `+${result.gained}`, x: this.board.x + (mx + .5) * this.cell, y: this.board.y + (my + .5) * this.cell, at: now + 140, color: '#fff3b0', size: 22 + Math.min(10, lines * 2), dur: 820 });
+      // "+N" rises from the cleared lines, but steps below the praise words when they would overlap.
+      const praiseY = this.board.y + this.board.h * .45;
+      let gainY = this.board.y + (my + .5) * this.cell;
+      if (gainY > praiseY - 40 && gainY < praiseY + 75) gainY = praiseY + 78;
+      if (SHOW_SCORE && this.state.mode === 'endless') this.floats.push({ text: `+${result.gained}`, x: this.board.x + (mx + .5) * this.cell, y: gainY, at: now + 140, color: '#fff3b0', size: 22 + Math.min(10, lines * 2), dur: 820 });
     }
     this.gainFx = lines ? { at: Date.now(), x: this.board.x + (hint.x + 1) * this.cell, y: this.board.y + (hint.y + 1) * this.cell, tone } : null;
     const perfect = lines > 0 && this.state.board.every(row => row.every(v => !v));
