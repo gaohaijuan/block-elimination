@@ -74,9 +74,11 @@ function harness(name: 'wechat-miniprogram' | 'wechat-game', options: { menu?: a
     wx[`off${event}`] = (callback: Function) => listeners.get(event)!.delete(callback);
   }
   let page: any;
-  const source = readFileSync(new URL(`../src/platform/${name}.ts`, import.meta.url), 'utf8')
+  // Shared WeChat helpers are evaluated in the same sandbox so they see the fake `wx`.
+  const source = [readFileSync(new URL('../src/platform/wechat-shared.ts', import.meta.url), 'utf8'),
+    readFileSync(new URL(`../src/platform/${name}.ts`, import.meta.url), 'utf8')].join('\n')
     .replace(/^import .* from .*;\s*/gm, '')
-    .replace(/export function /g, 'function ');
+    .replace(/export function /g, 'function ').replace(/export const /g, 'const ');
   const context: any = vm.createContext({
     wx, GameApp, createWechatRewarded, REWARDED_AD_UNITS, CAMPAIGN_STORAGE_KEY, sanitizeCampaign, ECONOMY_STORAGE_KEY, sanitizeEconomy,
     createWechatLeaderboard, LEADERBOARD_CONFIG, isWechatTestUnlock, Page: (options: any) => { page = options; },
@@ -236,13 +238,13 @@ test('最高分只在创建时读取，破纪录回调写本地，存储异常�
     if (h.page) { h.page.onReady(); h.measure(); }
     const game = h.instances[0];
     assert.equal(game.options.initialBest, 1516);
-    assert.deepEqual(h.storageReads, ['wood-blocks.best.v1', 'wood-blocks.tutorial-seen.v1', CAMPAIGN_STORAGE_KEY, ECONOMY_STORAGE_KEY]);
+    assert.deepEqual(h.storageReads, ['wood-blocks.best.v1', 'wood-blocks.tutorial-seen.v1', CAMPAIGN_STORAGE_KEY, ECONOMY_STORAGE_KEY, 'wood-blocks.sound.v1']);
     assert.deepEqual(h.storageWrites, []);
     game.options.onBest(1600);
     assert.deepEqual(h.storageWrites, [{ key: 'wood-blocks.best.v1', value: 1600 }]);
     if (h.page) { h.page.onResize(); h.measure(1, 320, 640); }
     else h.emit('WindowResize');
-    assert.equal(h.storageReads.length, 4, 'resizing does not reload the score, tutorial, campaign or economy storage');
+    assert.equal(h.storageReads.length, 5, 'resizing does not reload the score, tutorial, campaign, economy or sound storage');
     for (const value of [-1, 1.5, Infinity, NaN]) game.options.onBest(value);
     assert.equal(h.storageWrites.length, 1, 'invalid records are never persisted');
 
@@ -275,7 +277,7 @@ test('两个微信入口分别保存教学已出现标记，已看过时跳过�
     assert.deepEqual(h.storageWrites[1], { key: 'wood-blocks.best.v1', value: 150 });
     if (h.page) { h.page.onResize(); h.measure(1, 320, 640); }
     else h.emit('WindowResize');
-    assert.deepEqual(h.storageReads, ['wood-blocks.best.v1', 'wood-blocks.tutorial-seen.v1', CAMPAIGN_STORAGE_KEY, ECONOMY_STORAGE_KEY], 'resizing reuses the tutorial decision');
+    assert.deepEqual(h.storageReads, ['wood-blocks.best.v1', 'wood-blocks.tutorial-seen.v1', CAMPAIGN_STORAGE_KEY, ECONOMY_STORAGE_KEY, 'wood-blocks.sound.v1'], 'resizing reuses the tutorial decision');
   }
 });
 
@@ -344,7 +346,7 @@ function browserStorageHarness(storedCampaign?: unknown, failStorage = false, st
   const context = vm.createContext({
     GameApp: class { constructor(options: any) { instances.push({ options }); } },
     createUnavailableRewarded: () => ({}), CAMPAIGN_STORAGE_KEY, sanitizeCampaign, ECONOMY_STORAGE_KEY, sanitizeEconomy, createUnavailableLeaderboard, isBrowserTestUnlock, isBrowserTestConvenience,
-    document: { querySelector: (selector: string) => selector === '#game' ? canvas : {}, addEventListener() {} },
+    document: { querySelector: (selector: string) => selector === '#game' ? canvas : { appendChild() {} }, addEventListener() {}, createElement: () => ({ style: {}, setAttribute() {} }) },
     window: { devicePixelRatio: 1, addEventListener() {} },
     localStorage: {
       getItem(key: string) { if (failStorage) throw new Error('read blocked'); return storage.get(key) ?? null; },

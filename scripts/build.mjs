@@ -1,9 +1,10 @@
 import { build, context } from 'esbuild';
-import { mkdir, copyFile, stat } from 'node:fs/promises';
+import { mkdir, copyFile, stat, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+const { version } = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
 const entries = [
   ['src/platform/browser.ts', 'dist/web/app.js', 'iife'],
   ['src/platform/wechat-miniprogram.ts', 'platforms/miniprogram/pages/game/game.js', 'cjs'],
@@ -23,7 +24,7 @@ export async function buildAll(watch = false) {
   await copyFile(path.join(root, 'web/index.html'), path.join(root, 'dist/web/index.html'));
   await copyRuntimeAssets();
   for (const [entry, outfile, format] of entries) {
-    const options = { entryPoints: [path.join(root, entry)], outfile: path.join(root, outfile), bundle: true, minify: true, format, target: 'es2018', legalComments: 'none', logLevel: 'warning' };
+    const options = { entryPoints: [path.join(root, entry)], outfile: path.join(root, outfile), bundle: true, minify: true, format, target: 'es2018', legalComments: 'none', logLevel: 'warning', define: { __APP_VERSION__: JSON.stringify(version) } };
     if (watch) {
       const ctx = await context(options);
       await ctx.watch();

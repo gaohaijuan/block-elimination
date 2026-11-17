@@ -1,3 +1,4 @@
+import { APP_VERSION, readWechatSound, wechatAudio, wechatFeedback, writeWechatSound } from './wechat-shared';
 import { GameApp } from '../ui/game';
 import { createWechatRewarded } from '../services/rewarded';
 import { REWARDED_AD_UNITS } from '../config/ads';
@@ -67,11 +68,6 @@ function windowMetrics() {
   };
 }
 
-function feedback(kind: 'place' | 'clear' | 'win') {
-  try {
-    if (wx.vibrateShort) wx.vibrateShort({ type: kind === 'place' ? 'light' : 'medium', fail() {} });
-  } catch { /* Haptics are optional. */ }
-}
 
 export function mountMiniProgramPage() {
   Page({
@@ -160,7 +156,8 @@ export function mountMiniProgramPage() {
               },
               requestFrame: (cb) => node.node.requestAnimationFrame(cb),
               cancelFrame: (id) => node.node.cancelAnimationFrame(id),
-              onFeedback: feedback,
+              onFeedback: wechatFeedback,
+              audioFactory: wechatAudio, initialSound: readWechatSound(), onSoundChange: writeWechatSound, version: APP_VERSION,
             });
           }
           if (!this._visible) this._game.pause();

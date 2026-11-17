@@ -8,18 +8,21 @@ import { createUnavailableLeaderboard, type LeaderboardGateway, type Leaderboard
 import { COLOR_NAMES, TILE_IDS, STAR_TILE_IDS } from '../core/colors';
 import { UiAssets } from './assets';
 import { isLevelUntimed } from '../core/game';
+import { Sound } from './sound';
 
 type Rect = { x: number; y: number; w: number; h: number };
-type Drag = { index: number; startX: number; startY: number; x: number; y: number; touch: boolean; moved: boolean };
-type Particle = { x: number; y: number; vx: number; vy: number; size: number; color: string; born: number; life: number; star?: boolean };
+type Drag = { index: number; startX: number; startY: number; x: number; y: number; touch: boolean; moved: boolean; liftAt: number; lineKey: string };
+type Particle = { x: number; y: number; vx: number; vy: number; size: number; color: string; born: number; life: number; star?: boolean; dust?: boolean };
+type FloatText = { text: string; x: number; y: number; at: number; color: string; size: number; dur: number };
 type ColorCell = Cell & { tone: number };
-type ClearFx = { at: number; cells: ColorCell[]; rows: number[]; columns: number[]; combo: number; tone: number };
+type ClearFx = { at: number; cells: ColorCell[]; rows: number[]; columns: number[]; combo: number; tone: number; cx: number; cy: number };
 type ReturnFx = { at: number; index: number; piece: Piece; x: number; y: number };
 type DestructivePower = 'bomb' | 'bulldozer';
 type Options = {
   canvas: any; width: number; height: number; pixelRatio: number; safeTop?: number; safeBottom?: number; headerCenterY?: number;
   requestFrame: (callback: (time: number) => void) => number; cancelFrame: (id: number) => void;
-  onFeedback?: (kind: 'place' | 'clear' | 'win') => void; onStatus?: (text: string) => void;
+  onFeedback?: (kind: 'place' | 'clear' | 'win' | 'tick') => void; onStatus?: (text: string) => void;
+  audioFactory?: () => AudioContext | null; initialSound?: boolean; onSoundChange?: (on: boolean) => void; version?: string;
   rewarded?: RewardedGateway;
   rewardedEnabled?: Partial<Record<RewardPlacement, boolean>>;
   initialBest?: number; onBest?: (score: number) => void;
@@ -45,6 +48,15 @@ const DOCK_KINDS: readonly InventoryKind[] = ['hint', 'rotate', 'refresh', 'bomb
 const TOOL_NAMES: Record<InventoryKind, string> = { hint: '提示', rotate: '旋转', refresh: '换块', bomb: '炸弹', bulldozer: '推土机' };
 const TOOL_DETAILS: Record<InventoryKind, string> = { hint: '标出一块方块和它的可放位置', rotate: '试转候选方块，放入后消耗一次', refresh: '将剩余候选变成容易放入的单格', bomb: '清除一片 3×3 区域，腾出新空间', bulldozer: '清空底部三排，让棋盘重新舒展' };
 let appSequence = 0;
+/** Feel tuning: lift, landing, clear stagger and shake. Times in ms, distances in cells. */
+const FEEL = { liftMs: 110, touchLift: 1.25, mouseLift: .35, snapReach2: .72, landMs: 260, nudgeMs: 170, clearDelay: 40, clearStagger: 22, clearFlash: 70, clearShrink: 260, shakeMs: 300 };
+const PRAISE = ['', '漂亮!', '太棒了!', '完美!', '无敌了!'];
+/**
+ * The confirmed design keeps score and best off the main game screen. Turning this on shows
+ * score / best / combo in the endless header and floats "+N" over each clear (awaiting the user's call).
+ */
+const SHOW_SCORE = false;
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const GUIDE_IDLE_MS = 4000;
 const GUIDE_ANIMATION_MS = 6500;
 const within = (p: { x: number; y: number }, r: Rect) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
@@ -132,6 +144,13 @@ export class GameApp {
   private keyboardCell = { x: 0, y: 0 };
   private guideAt: number | null = null;
   private guideTimer: ReturnType<typeof setTimeout> | null = null;
+  private sound: Sound;
+  private floats: FloatText[] = [];
+  private shake = { at: 0, power: 0 };
+  private displayScore = 0;
+  private bestAtRun = 0;
+  private newBestShown = false;
+  private lastStatus: GameState['status'] = 'playing';
 
   constructor(options: Options) {
     this.options = options;
@@ -144,6 +163,9 @@ export class GameApp {
     this.runPrefix = `${Date.now().toString(36)}-${this.state.seed.toString(36)}-${++appSequence}`;
     if (this.state.tutorial) { try { options.onTutorialSeen?.(); } catch { /* Local storage must not block play. */ } }
     this.bestScore = Number.isFinite(options.initialBest) ? Math.max(0, Math.floor(options.initialBest!)) : 0;
+    this.bestAtRun = this.bestScore;
+    this.sound = new Sound(options.audioFactory ?? (() => null));
+    this.sound.enabled = options.initialSound !== false;
     this.ctx = options.canvas.getContext('2d');
     this.assets = new UiAssets(options.imageFactory, options.assetBasePath, () => this.invalidate());
     this.resize(options.width, options.height, options.pixelRatio, options.safeTop, options.safeBottom, options.headerCenterY);
@@ -191,11 +213,11 @@ export class GameApp {
       if (this.paused || this.disposed) return;
       this.draw();
       const now = Date.now();
-      if ((this.rotationMode && !this.overlay && this.state.status === 'playing') || (this.overlay === 'leaderboard' && this.rankingResult?.presentation === 'open-data') || (this.guideVisible() && now - this.guideAt! < GUIDE_ANIMATION_MS) || this.particles.length || now - this.flashAt < 320 || now - this.pop.at < 1000 || now - this.toast.at < 2300 || now - this.scoreAt < 420 || now - this.goalPulseAt < 700 || now - this.earnedStarAt < 850 || now - this.acquiredAt < 700 || now - this.rejected.at < 280 || (this.clearFx && now - this.clearFx.at < 1000) || (this.destructionFx && now - this.destructionFx.at < 1200) || (this.placeFx && now - this.placeFx.at < 280) || (this.gainFx && now - this.gainFx.at < 780) || (this.returnFx && now - this.returnFx.at < 230) || (this.state.status !== 'playing' && now - this.resultAt < 1100)) this.invalidate();
+      if ((this.rotationMode && !this.overlay && this.state.status === 'playing') || (this.overlay === 'leaderboard' && this.rankingResult?.presentation === 'open-data') || (this.guideVisible() && now - this.guideAt! < GUIDE_ANIMATION_MS) || this.particles.length || now - this.flashAt < 320 || now - this.pop.at < 1000 || now - this.toast.at < 2300 || now - this.scoreAt < 420 || now - this.goalPulseAt < 700 || now - this.earnedStarAt < 850 || now - this.acquiredAt < 700 || now - this.rejected.at < 280 || (this.clearFx && now - this.clearFx.at < 1400) || (this.destructionFx && now - this.destructionFx.at < 1200) || (this.placeFx && now - this.placeFx.at < FEEL.landMs) || (this.gainFx && now - this.gainFx.at < 780) || (this.returnFx && now - this.returnFx.at < 230) || (this.state.status !== 'playing' && now - this.resultAt < 1100) || this.floats.length || now - this.shake.at < FEEL.shakeMs || Math.round(this.displayScore) !== this.state.score || (this.drag?.moved && now - this.drag.liftAt < FEEL.liftMs + 30)) this.invalidate();
     });
   }
-  pause() { this.updateLevelClock(); this.paused = true; this.stopLevelClock(); this.pointerCancel(); if (this.frame !== null) this.options.cancelFrame(this.frame); this.frame = null; }
-  resume() { if (this.disposed) return; this.paused = false; this.levelClockAt = null; this.postponeGuide(); this.invalidate(); }
+  pause() { this.sound.suspend(); this.updateLevelClock(); this.paused = true; this.stopLevelClock(); this.pointerCancel(); if (this.frame !== null) this.options.cancelFrame(this.frame); this.frame = null; }
+  resume() { if (this.disposed) return; this.sound.resume(); this.paused = false; this.levelClockAt = null; this.postponeGuide(); this.invalidate(); }
   destroy() { this.pause(); this.disposed = true; this.pendingDestruction = null; this.assets.dispose(); this.sessionVersion++; this.rankingVersion++; this.options.rewarded?.dispose(); this.leaderboard.dispose?.(); this.particles = []; this.clearFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; }
   private stopLevelClock() {
     if (this.levelClockTimer !== null) clearTimeout(this.levelClockTimer);
@@ -223,10 +245,11 @@ export class GameApp {
   }
   private announce(text: string) { this.options.onStatus?.(text); }
   private notify(text: string) { this.toast = { text, at: Date.now() }; this.announce(text); this.invalidate(); }
-  private feedback(kind: 'place' | 'clear' | 'win') { if (this.feedbackEnabled) this.options.onFeedback?.(kind); }
+  private feedback(kind: 'place' | 'clear' | 'win' | 'tick') { if (this.feedbackEnabled) this.options.onFeedback?.(kind); }
   private blocked(index: number) { const piece = this.state.pieces[index]; return !!piece && !this.state.tutorial && !hasPlacement(this.state.board, piece); }
   private rejectPiece(index: number) {
     this.rejected = { index, at: Date.now() }; this.selected = -1; this.ghost = null;
+    this.sound.drop();
     this.notify('这块暂时放不下，先试试亮着的木块');
   }
   private get levelDefinition() { return LEVELS.find(level => level.id === this.state.level?.id); }
@@ -387,6 +410,12 @@ export class GameApp {
   }
 
   pointerDown(x: number, y: number, isTouch = false) {
+    this.sound.unlock();
+    this.pendingButton = -1;
+    this.pointerDownInner(x, y, isTouch);
+    if (this.pendingButton >= 0) this.sound.button();
+  }
+  private pointerDownInner(x: number, y: number, isTouch: boolean) {
     this.updateLevelClock();
     if (this.disposed || this.paused || this.drag || this.rewardBusy) return;
     this.postponeGuide();
@@ -422,7 +451,7 @@ export class GameApp {
       if (this.blocked(index) && !this.rotationMode) { this.rejectPiece(index); return; }
       this.beginLevelClock();
       this.selected = index; this.ghost = null;
-      this.drag = { index, startX: p.x, startY: p.y, x: p.x, y: p.y, touch: isTouch, moved: false };
+      this.drag = { index, startX: p.x, startY: p.y, x: p.x, y: p.y, touch: isTouch, moved: false, liftAt: 0, lineKey: '' };
       this.invalidate(); return;
     }
     if (within(p, this.board) && this.selected >= 0) {
@@ -437,7 +466,7 @@ export class GameApp {
     if (this.drag) {
       this.postponeGuide();
       this.drag.x = p.x; this.drag.y = p.y;
-      if (Math.hypot(p.x - this.drag.startX, p.y - this.drag.startY) > 6) this.drag.moved = true;
+      if (!this.drag.moved && Math.hypot(p.x - this.drag.startX, p.y - this.drag.startY) > 6) { this.drag.moved = true; this.drag.liftAt = Date.now(); this.sound.pick(); }
       if (this.drag.moved) this.updateGhost();
       this.invalidate();
     } else if (this.selected >= 0 && within(p, this.board)) {
@@ -452,7 +481,10 @@ export class GameApp {
     if (this.overlay === 'settings' || this.overlay === 'acquire') {
       const index = (this.overlay === 'settings' ? this.settingsButtons() : this.acquireButtons()).findIndex(r => within(p, r));
       const active = this.overlay; const pending = this.pendingButton; this.pendingButton = -1;
-      if (index >= 0 && index === pending) { if (active === 'settings') this.settingsAction(index); else void this.acquireAction(index); }
+      if (index >= 0 && index === pending) {
+        if (active === 'settings' && index === 0 && p.x < this.settingsButtons()[0].x + this.settingsButtons()[0].w / 2) this.toggleSound();
+        else if (active === 'settings') this.settingsAction(index); else void this.acquireAction(index);
+      }
       return;
     }
     if (this.overlay === 'leaderboard') {
@@ -507,7 +539,7 @@ export class GameApp {
       if (moved) {
         this.updateGhost(); const target = this.ghost, position = this.dragPosition(), piece = this.state.pieces[index]!; this.drag = null;
         if (target && this.commit(target)) return;
-        this.returnFx = { at: Date.now(), index, piece, ...position };
+        this.returnFx = { at: Date.now(), index, piece, ...position }; this.sound.drop();
         this.notify(this.state.tutorial ? target?.index === TUTORIAL_MOVE.index ? '对齐虚线空位再试试' : '这块放不下，换个形状试试' : '这里放不下，换个位置试试'); this.ghost = null; this.selected = -1;
       } else {
         this.drag = null;
@@ -529,12 +561,48 @@ export class GameApp {
   private get cell() { return this.board.w / 8; }
   private dragPosition() {
     const d = this.drag!; const bounds = getPieceBounds(this.state.pieces[d.index]!);
-    return { x: d.x - bounds.width * this.cell / 2, y: d.y - (d.touch ? 56 : 0) - bounds.height * this.cell / 2 };
+    // Touch: the piece's bottom edge floats 1.25 cells above the finger so the finger never hides it.
+    const lift = d.touch ? bounds.height * this.cell / 2 + this.cell * FEEL.touchLift : this.cell * FEEL.mouseLift;
+    return { x: d.x - bounds.width * this.cell / 2, y: d.y - lift - bounds.height * this.cell / 2 };
+  }
+  /** Tray-resting position and cell size of a piece (shared by tray, lift and return animations). */
+  private trayPlacement(index: number, piece: Piece) {
+    const slot = this.slots[index], bounds = getPieceBounds(piece);
+    const size = Math.min(30, 108 / bounds.width, (slot.h - 6) / bounds.height);
+    return { x: slot.x + (slot.w - bounds.width * size) / 2, y: slot.y + (slot.h - bounds.height * size) / 2 - 1, size };
   }
   private updateGhost() {
     if (!this.drag) return;
-    const p = this.dragPosition();
-    this.ghost = { index: this.drag.index, x: Math.round((p.x - this.board.x) / this.cell), y: Math.round((p.y - this.board.y) / this.cell) };
+    const p = this.dragPosition(), index = this.drag.index;
+    const gx = (p.x - this.board.x) / this.cell, gy = (p.y - this.board.y) / this.cell;
+    // Snap to the nearest legal origin within reach, so near misses still land.
+    let best: Hint | null = null, bestDistance = FEEL.snapReach2;
+    for (const x of [Math.floor(gx), Math.ceil(gx)]) for (const y of [Math.floor(gy), Math.ceil(gy)]) {
+      const distance = (x - gx) ** 2 + (y - gy) ** 2;
+      if (distance < bestDistance && canPlacePiece(this.state, index, x, y)) { best = { index, x, y }; bestDistance = distance; }
+    }
+    this.ghost = best ?? { index, x: Math.round(gx), y: Math.round(gy) };
+    const lines = best ? this.completedLines(best) : { rows: [], columns: [] };
+    const key = lines.rows.length + lines.columns.length ? `${best!.x},${best!.y}` : '';
+    if (key && key !== this.drag.lineKey) this.feedback('tick');
+    this.drag.lineKey = key;
+  }
+  /** Rows and columns a legal placement would complete. */
+  private completedLines(hint: Hint) {
+    const piece = this.state.pieces[hint.index], rows: number[] = [], columns: number[] = [];
+    if (!piece) return { rows, columns };
+    const occupied = (x: number, y: number) => !!this.state.board[y][x] || piece.cells.some(p => p.x + hint.x === x && p.y + hint.y === y);
+    for (let i = 0; i < 8; i++) {
+      if (Array.from({ length: 8 }, (_, x) => occupied(x, i)).every(Boolean)) rows.push(i);
+      if (Array.from({ length: 8 }, (_, y) => occupied(i, y)).every(Boolean)) columns.push(i);
+    }
+    return { rows, columns };
+  }
+  private toggleSound() {
+    this.sound.enabled = !this.sound.enabled;
+    try { this.options.onSoundChange?.(this.sound.enabled); } catch { /* Storage must not block settings. */ }
+    if (this.sound.enabled) this.sound.button();
+    this.announce(`音效已${this.sound.enabled ? '开启' : '关闭'}`);
   }
   private originalState(): GameState {
     if (!this.rotationOriginals) return this.state;
@@ -589,15 +657,33 @@ export class GameApp {
     this.flash = result.cleared.length ? result.cleared : result.placed;
     this.flashAt = Date.now();
     const lines = result.rows.length + result.columns.length;
-    this.placeFx = { at: Date.now(), cells: result.placed.map(p => ({ ...p, tone })) };
-    if (lines) this.clearFx = { at: Date.now(), cells: cleared, rows: result.rows, columns: result.columns, combo: this.state.combo, tone };
+    const now = Date.now();
+    const cx = result.placed.reduce((sum, p) => sum + p.x, 0) / result.placed.length;
+    const cy = result.placed.reduce((sum, p) => sum + p.y, 0) / result.placed.length;
+    this.placeFx = { at: now, cells: result.placed.map(p => ({ ...p, tone })) };
+    this.dust(result.placed);
+    this.sound.place(result.placed.length);
+    if (lines) {
+      this.clearFx = { at: now, cells: cleared, rows: result.rows, columns: result.columns, combo: this.state.combo, tone, cx, cy };
+      this.sound.clear(lines, this.state.combo);
+      if (lines >= 2 || this.state.combo >= 3) this.shake = { at: now, power: Math.min(9, 1.5 + lines * 1.6 + this.state.combo * .5) };
+      const mx = cleared.reduce((sum, p) => sum + p.x, 0) / cleared.length, my = cleared.reduce((sum, p) => sum + p.y, 0) / cleared.length;
+      if (SHOW_SCORE) this.floats.push({ text: `+${result.gained}`, x: this.board.x + (mx + .5) * this.cell, y: this.board.y + (my + .5) * this.cell, at: now + 140, color: '#fff3b0', size: 22 + Math.min(10, lines * 2), dur: 820 });
+    }
     this.gainFx = lines ? { at: Date.now(), x: this.board.x + (hint.x + 1) * this.cell, y: this.board.y + (hint.y + 1) * this.cell, tone } : null;
-    this.pop = { text: lines ? wasTutorial ? '两行消除！' : this.state.combo > 1 ? `连消 ×${this.state.combo}` : lines > 1 ? `同时消除 ${lines} 线！` : '漂亮！' : '', at: Date.now() };
+    const perfect = lines > 0 && this.state.board.every(row => row.every(v => !v));
+    this.pop = { text: lines ? wasTutorial ? '两行消除！' : perfect ? '清屏!' : PRAISE[Math.min(4, lines)] : '', at: now };
     const collected = getLevelGoals(this.state).map((goal, i) => ({ ...goal, delta: goal.current - previousGoals[i].current })).filter(goal => goal.kind !== 'lines' && goal.delta > 0);
-    if (collected.length) this.pop.detail = collected.map(goal => `${goal.kind === 'gems' ? '星星' : goal.kind === 'color' ? COLOR_NAMES[goal.color ?? 0] : '薄冰'} +${goal.delta}`).join(' · ');
+    const details = [...(lines && this.state.combo > 1 ? [`连消 ×${this.state.combo}`] : []),
+      ...collected.map(goal => `${goal.kind === 'gems' ? '星星' : goal.kind === 'color' ? COLOR_NAMES[goal.color ?? 0] : '薄冰'} +${goal.delta}`)];
+    if (details.length) this.pop.detail = details.join(' · ');
+    if (SHOW_SCORE && this.state.mode === 'endless' && !this.newBestShown && this.bestAtRun > 0 && this.state.score > this.bestAtRun) {
+      this.newBestShown = true;
+      this.goalPulseAt = now;
+    }
     const starGoal = getLevelGoals(this.state).findIndex((goal, i) => goal.kind === 'gems' && goal.current > previousGoals[i].current);
     if (starGoal >= 0 && this.gainFx) this.gainFx = { ...this.gainFx, star: true, goalIndex: starGoal };
-    if (lines) this.burst(cleared, this.state.combo);
+    if (lines) this.burst(cleared, this.state.combo, cx, cy);
     this.feedback(lines ? 'clear' : 'place');
     this.announce(this.levelDefinition ? `${this.levelDefinition.title}，${getLevelGoals(this.state).map(goal => `${this.goalName(goal.kind, goal.color)}${Math.min(goal.current, goal.target)}/${goal.target}`).join('，')}。${this.state.status === 'won' ? '挑战成功！' : this.state.status === 'lost' ? '挑战结束，可以重试本关或选择其他玩法。' : ''}` : `${this.state.score}分，已消除${this.state.lines}条线。${this.state.status === 'won' ? '挑战成功！' : this.state.status === 'lost' ? '没有可放位置，可看广告复活或重新挑战。' : ''}`);
     if (wasTutorial) this.notify('学会啦！填满整行或整列，就会消除');
@@ -615,7 +701,7 @@ export class GameApp {
     this.rotationGuideAt = 0;
     this.sessionVersion++; this.powerUses = { refresh: 0, rotate: 0, revive: 0 }; this.powerGrants = { refresh: 3, rotate: 3 }; this.rewardBusy = false; this.powerMessage = ''; this.rotationMode = false; this.rotationOriginals = null;
     this.levelRunId = `${this.runPrefix}-${this.sessionVersion}`; this.settlement = null;
-    this.state = nextState; this.selected = -1; this.ghost = null; this.hint = null; this.drag = null; this.overlay = null; this.acquireKind = null; this.acquireMessage = ''; this.particles = []; this.flash = []; this.clearFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; this.rejected.at = 0; this.flashAt = 0; this.pop.at = 0; this.toast.at = 0; this.resultAt = 0; this.keyboardCell = { x: 0, y: 0 }; this.pendingButton = -1; this.pendingBoard = false; this.postponeGuide();
+    this.state = nextState; this.selected = -1; this.ghost = null; this.hint = null; this.drag = null; this.overlay = null; this.acquireKind = null; this.acquireMessage = ''; this.particles = []; this.floats = []; this.shake = { at: 0, power: 0 }; this.newBestShown = false; this.bestAtRun = this.bestScore; this.displayScore = nextState.score; this.lastStatus = nextState.status; this.flash = []; this.clearFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; this.rejected.at = 0; this.flashAt = 0; this.pop.at = 0; this.toast.at = 0; this.resultAt = 0; this.keyboardCell = { x: 0, y: 0 }; this.pendingButton = -1; this.pendingBoard = false; this.postponeGuide();
     this.resize(this.width, this.height, this.ratio, this.resizeMetrics.safeTop, this.resizeMetrics.safeBottom, this.resizeMetrics.headerCenterY);
     if (this.needsLesson()) this.overlay = 'lesson';
     this.announce(this.levelDefinition ? `第${this.levelDefinition.number}关，${this.difficultyLabel()}。${this.levelDefinition.description}` : '已从空棋盘重新开始无限挑战。'); this.invalidate();
@@ -811,6 +897,7 @@ export class GameApp {
       effect = pending.effect; cleared = effect.cleared;
     }
     if (effect) {
+      if (pending.kind === 'bomb' || cleared.length) { this.sound.boom(); this.shake = { at: now, power: pending.kind === 'bomb' ? 7 : 3 }; this.feedback('clear'); }
       const remaining = this.state.level?.timeRemainingMs;
       this.state = effect.state;
       if (this.state.level && remaining !== undefined) this.state = { ...this.state, level: { ...this.state.level, timeRemainingMs: remaining } };
@@ -896,10 +983,18 @@ export class GameApp {
       c.restore();
     }
     if (valid && !isHint) {
-      const occupied = (x: number, y: number) => this.state.board[y][x] || piece.cells.some(p => p.x + hint.x === x && p.y + hint.y === y);
-      for (let i = 0; i < 8; i++) {
-        if (Array.from({ length: 8 }, (_, x) => occupied(x, i)).every(Boolean)) this.panel({ x: this.board.x, y: this.board.y + i * this.cell, w: this.board.w, h: this.cell }, `${TONES[piece.color ?? 0].base}88`, 2);
-        if (Array.from({ length: 8 }, (_, y) => occupied(i, y)).every(Boolean)) this.panel({ x: this.board.x + i * this.cell, y: this.board.y, w: this.cell, h: this.board.h }, `${TONES[piece.color ?? 0].base}88`, 2);
+      // Blocks in lines this move would complete take the held piece's color and pulse, so the clear is visible before release.
+      const { rows, columns } = this.completedLines(hint);
+      if (rows.length || columns.length) {
+        const pulse = .5 + .5 * Math.sin(Date.now() / 110);
+        for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+          if (!rows.includes(y) && !columns.includes(x) || !this.state.board[y][x]) continue;
+          this.tile(this.board.x + x * this.cell, this.board.y + y * this.cell, this.cell, piece.color ?? 0);
+        }
+        c.save(); c.globalAlpha = .05 + .09 * pulse; c.shadowColor = color; c.shadowBlur = 14;
+        for (const y of rows) this.panel({ x: this.board.x, y: this.board.y + y * this.cell, w: this.board.w, h: this.cell }, '#ffffff', 4);
+        for (const x of columns) this.panel({ x: this.board.x + x * this.cell, y: this.board.y, w: this.cell, h: this.board.h }, '#ffffff', 4);
+        c.restore();
       }
     }
   }
@@ -910,15 +1005,27 @@ export class GameApp {
     c.fillStyle = '#10275e'; c.fillRect(0, 0, this.width, this.height);
     this.assets.background(c, 0, 0, this.width, this.height);
     c.translate(this.offsetX, this.offsetY); c.scale(this.scale, this.scale);
+    if (this.state.status !== this.lastStatus) {
+      if (this.state.status === 'lost') this.sound.over(); else if (this.state.status === 'won') this.sound.win();
+      this.lastStatus = this.state.status;
+    }
+    this.displayScore += (this.state.score - this.displayScore) * .22;
+    if (Math.abs(this.state.score - this.displayScore) < .6) this.displayScore = this.state.score;
     this.drawHeader(now); this.drawBoard(now); this.drawTray(now); this.drawPowers();
     if (this.guideVisible()) this.drawTutorialGuide(now);
     if (this.drag?.moved) {
-      const p = this.dragPosition(); c.save(); c.shadowColor = '#30201455'; c.shadowBlur = 15; c.shadowOffsetY = 9; this.piece(this.state.pieces[this.drag.index]!, p.x, p.y, this.cell, .94); c.restore();
+      // Lift: grow from tray size to board size while flying up to the finger.
+      const piece = this.state.pieces[this.drag.index]!, target = this.dragPosition(), from = this.trayPlacement(this.drag.index, piece);
+      const k = easeOut(Math.min(1, (now - this.drag.liftAt) / FEEL.liftMs));
+      const size = from.size + (this.cell - from.size) * k;
+      c.save(); c.shadowColor = '#02081f88'; c.shadowBlur = 8 + 10 * k; c.shadowOffsetY = 4 + 8 * k;
+      this.piece(piece, from.x + (target.x - from.x) * k, from.y + (target.y - from.y) * k, size, .96); c.restore();
     }
     this.drawReturn(now);
     this.drawParticles(now);
     this.drawGain(now);
     this.drawPop(now);
+    this.drawFloats(now);
     if (now - this.toast.at < 2300 && this.state.status === 'playing' && !this.overlay) {
       c.save(); c.globalAlpha = Math.min(1, (2300 - (now - this.toast.at)) / 220);
       const tw = Math.min(350, this.toast.text.length * 13 + 34); const ty = this.board.y + this.board.h - 42;
@@ -974,7 +1081,7 @@ export class GameApp {
         if (done) this.check(left + iconWidth + gap + progressWidth / 2, valueY, '#8ff1cf');
         else this.text(progress, left + iconWidth + gap, valueY + 1.5, countSize, '#f5f8ff', 'left', 750);
       });
-    } else {
+    } else if (!SHOW_SCORE) {
       const stats = [
         { label: '消除行列', value: this.state.lines + '行' },
         { label: '当前连消', value: this.state.combo + '次' },
@@ -984,7 +1091,21 @@ export class GameApp {
         const x = 74 + i * 121;
         if (i) this.line(x - 60, y + 12, x - 60, y + h - 11, '#8fc7ff44');
         this.text(stat.label, x, y + 17, 12, '#c0d9f6', 'center');
-        this.text(stat.value, x, valueY + 1.5, i === 2 ? 13 : 19, i === 2 ? '#ffe58a' : '#f2f7ff', 'center', 700);
+        this.text(stat.value, x, valueY + 1.5, i === 2 ? 13 : 19, i === 2 ? '#ffe58a' : i === 1 && this.state.combo > 1 ? '#8ff1cf' : '#f2f7ff', 'center', 700);
+      });
+    } else {
+      // Endless: score is the headline number; it rolls up instead of jumping.
+      const shown = Math.round(this.displayScore), rolling = shown !== this.state.score;
+      const stats = [
+        { label: this.newBestShown ? '得分 · 新纪录' : '得分', value: String(shown), size: rolling ? 23 : 21, color: '#ffe58a' },
+        { label: '最高分', value: String(Math.max(this.bestScore, this.state.score)), size: 19, color: '#f2f7ff' },
+        { label: '当前连消', value: this.state.combo + '次', size: 19, color: this.state.combo > 1 ? '#8ff1cf' : '#f2f7ff' },
+      ];
+      stats.forEach((stat, i) => {
+        const x = 74 + i * 121;
+        if (i) this.line(x - 60, y + 12, x - 60, y + h - 11, '#8fc7ff44');
+        this.text(stat.label, x, y + 17, 12, i === 0 && this.newBestShown ? '#ffd477' : '#c0d9f6', 'center', i === 0 && this.newBestShown ? 700 : 400);
+        this.text(stat.value, x, valueY + 1.5, stat.size, stat.color, 'center', 750);
       });
     }
   }
@@ -1003,21 +1124,25 @@ export class GameApp {
   private drawBoard(now: number) {
     const b = this.board, c = this.ctx;
     c.save();
-    const impact = this.clearFx ? now - this.clearFx.at : 1000;
-    if (impact < 160 && this.clearFx && (this.clearFx.combo > 1 || this.clearFx.rows.length + this.clearFx.columns.length > 1)) {
-      const power = (1 - impact / 160) * 2.3;
-      c.translate(Math.sin(impact * .12) * power, Math.cos(impact * .16) * power * .5);
+    const impact = now - this.shake.at;
+    if (impact < FEEL.shakeMs) {
+      const power = this.shake.power * (1 - impact / FEEL.shakeMs) ** 2;
+      c.translate(Math.sin(impact * .11) * power, Math.cos(impact * .15) * power * .6);
     }
+    // Landing: the whole board gives a tiny downward nudge, like a block knocked into a tray.
+    const landed = this.placeFx ? now - this.placeFx.at : 1000;
+    if (landed < FEEL.nudgeMs) c.translate(0, Math.sin(landed / FEEL.nudgeMs * Math.PI) * 2.2);
     this.skin({ x: b.x - 9, y: b.y - 9, w: b.w + 18, h: b.h + 18 }, 'ui_icon_button');
     this.panel({ x: b.x - 1, y: b.y - 1, w: b.w + 2, h: b.h + 2 }, '#071b45', 6);
-    const placing = this.placeFx && now - this.placeFx.at < 280 ? this.placeFx : null;
+    const placing = this.placeFx && now - this.placeFx.at < FEEL.landMs ? this.placeFx : null;
     for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
       this.assets.draw(c, 'ui_empty_cell', b.x + x * this.cell, b.y + y * this.cell, this.cell, this.cell);
       const value = this.state.board[y][x];
       if (value && !placing?.cells.some(p => p.x === x && p.y === y)) this.tile(b.x + x * this.cell, b.y + y * this.cell, this.cell, value - 1);
     }
     if (placing) {
-      const t = (now - placing.at) / 280, scale = 1 + Math.sin(t * Math.PI) * .075;
+      // Squash-and-settle: quick overshoot, then ease back to rest.
+      const t = (now - placing.at) / FEEL.landMs, scale = 1 + Math.sin(Math.min(1, t * 1.6) * Math.PI) * .13 * (1 - t * .5);
       for (const p of placing.cells) if (this.state.board[p.y][p.x]) {
         const size = this.cell * scale, offset = (this.cell - size) / 2;
         this.tile(b.x + p.x * this.cell + offset, b.y + p.y * this.cell + offset, size, p.tone);
@@ -1034,7 +1159,7 @@ export class GameApp {
     if (this.ghost) this.preview(this.ghost, false);
     if (this.hint && !this.drag && !this.rotationMode) this.preview(this.hint, true);
     if (this.state.level) this.drawObjectives();
-    if (this.clearFx && now - this.clearFx.at < 1000) this.drawClear(now, this.clearFx);
+    if (this.clearFx && now - this.clearFx.at < 1400) this.drawClear(now, this.clearFx);
     else {
       this.clearFx = null;
       if (now - this.flashAt < 300) {
@@ -1153,17 +1278,28 @@ export class GameApp {
   private drawClear(now: number, effect: ClearFx) {
     const c = this.ctx, b = this.board, elapsed = now - effect.at;
     const multiple = effect.rows.length + effect.columns.length > 1 || effect.combo > 1;
-    const duration = multiple ? 940 : 780;
+    const duration = Math.max(multiple ? 940 : 780, ...effect.cells.map(p => this.clearDelay(effect, p) + FEEL.clearFlash + FEEL.clearShrink));
     if (elapsed >= duration) return;
     const tone = TONES[effect.tone % TONES.length], fade = Math.max(0, 1 - elapsed / duration);
     c.save();
-    if (elapsed < 225) {
-      const t = Math.max(0, (elapsed - 35) / 190), scale = Math.max(.04, 1.08 * (1 - t * t));
-      c.globalAlpha = 1 - t;
-      for (const p of effect.cells) if (!this.state.board[p.y][p.x]) {
-        const size = Math.max(10, this.cell * scale), offset = (this.cell - size) / 2;
-        this.tile(b.x + p.x * this.cell + offset, b.y + p.y * this.cell + offset, size, p.tone);
+    // Cells pop outward from where the piece landed: brighten, then shrink and spin away.
+    for (const p of effect.cells) {
+      if (this.state.board[p.y][p.x]) continue;
+      const local = elapsed - this.clearDelay(effect, p);
+      const x = b.x + p.x * this.cell, y = b.y + p.y * this.cell;
+      if (local < 0) { this.tile(x, y, this.cell, p.tone); continue; }
+      if (local < FEEL.clearFlash) {
+        const k = local / FEEL.clearFlash, size = this.cell * (1 + .12 * k), offset = (this.cell - size) / 2;
+        this.tile(x + offset, y + offset, size, p.tone);
+        c.save(); c.globalAlpha = .7 * k; this.panel({ x: x + offset + 2, y: y + offset + 2, w: size - 4, h: size - 4 }, '#ffffff', size * .14); c.restore();
+        continue;
       }
+      const k = (local - FEEL.clearFlash) / FEEL.clearShrink;
+      if (k >= 1) continue;
+      const size = this.cell * 1.12 * (1 - k * k);
+      c.save(); c.globalAlpha = 1 - k * .5;
+      c.translate(x + this.cell / 2, y + this.cell / 2); c.rotate(k * .7 * ((p.x + p.y) % 2 ? 1 : -1));
+      this.tile(-size / 2, -size / 2, size, p.tone); c.restore();
     }
     this.rounded(b.x, b.y, b.w, b.h, 4); c.clip();
     const flash = Math.max(0, 1 - elapsed / 95);
@@ -1289,13 +1425,19 @@ export class GameApp {
     this.text('稍作休息', 195, b.y + 36, 25, '#fff8e7', 'center', 750);
     this.text('下一步，依旧由你决定', 195, b.y + 66, 13, '#e1edff', 'center', 600);
     const labels = ['震动反馈', '重新开始', '关卡地图', '排行榜', '继续游戏'];
+    if (this.options.version) this.text(`版本 ${this.options.version}`, 195, b.y + b.h - 11, 11, '#b9cdee', 'center', 600);
     this.settingsButtons().forEach((r, i) => {
       if (i === 5) { this.skin({ x: r.x + 5, y: r.y + 5, w: 34, h: 34 }, 'ui_icon_button'); this.icon('icon_close', r.x + r.w / 2, r.y + r.h / 2, 18); return; }
       const painted = { x: r.x - 4, y: r.y - 5, w: r.w + 8, h: r.h + 10 };
       if (i === 0) {
+        // One row, two switches: sound on the left half, vibration on the right half.
         this.skin(painted, 'ui_button_secondary');
-        this.text(labels[i], r.x + 19, r.y + r.h / 2, 16, '#fff8e7', 'left', 650);
-        this.icon(this.feedbackEnabled ? 'ui_toggle_on' : 'ui_toggle_off', r.x + r.w - 40, r.y + r.h / 2, 50, 27);
+        const half = r.w / 2;
+        this.line(r.x + half, r.y + 9, r.x + half, r.y + r.h - 9, '#ffffff33');
+        this.text('音效', r.x + 16, r.y + r.h / 2, 16, '#fff8e7', 'left', 650);
+        this.icon(this.sound.enabled ? 'ui_toggle_on' : 'ui_toggle_off', r.x + half - 34, r.y + r.h / 2, 46, 25);
+        this.text('震动', r.x + half + 16, r.y + r.h / 2, 16, '#fff8e7', 'left', 650);
+        this.icon(this.feedbackEnabled ? 'ui_toggle_on' : 'ui_toggle_off', r.x + r.w - 34, r.y + r.h / 2, 46, 25);
       } else this.button(painted, labels[i], i === 4 ? 'primary' : 'secondary', true, i === 4 ? 18 : 17);
     });
   }
@@ -1626,11 +1768,41 @@ export class GameApp {
     for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5; const n = i % 2 ? r * .47 : r; if (!i) c.moveTo(x + Math.cos(a) * n, y + Math.sin(a) * n); else c.lineTo(x + Math.cos(a) * n, y + Math.sin(a) * n); }
     c.closePath(); c.fillStyle = color; c.fill();
   }
-  private burst(cells: (Cell & { tone?: number })[], combo = 0) {
-    const now = Date.now();
+  private clearDelay(effect: { cx: number; cy: number }, p: Cell) {
+    return FEEL.clearDelay + (Math.abs(p.x - effect.cx) + Math.abs(p.y - effect.cy)) * FEEL.clearStagger;
+  }
+  /** Puffs along the landed piece's outer edge. */
+  private dust(cells: Cell[]) {
+    const now = Date.now(), set = new Set(cells.map(p => `${p.x},${p.y}`));
     for (const p of cells) {
+      if (set.has(`${p.x},${p.y + 1}`)) continue;
+      for (let i = 0; i < 2; i++) {
+        const x = this.board.x + (p.x + .2 + Math.random() * .6) * this.cell, y = this.board.y + (p.y + .95) * this.cell;
+        this.particles.push({ x, y, vx: (Math.random() - .5) * 70, vy: -10 - Math.random() * 25, size: 3 + Math.random() * 4, color: '#cfe6ff', born: now, life: 260 + Math.random() * 140, dust: true });
+      }
+    }
+    this.particles = this.particles.slice(-200);
+  }
+  private drawFloats(now: number) {
+    const c = this.ctx;
+    this.floats = this.floats.filter(f => now - f.at < f.dur);
+    for (const f of this.floats) {
+      const t = (now - f.at) / f.dur;
+      if (t < 0) continue;
+      const pop = t < .16 ? .6 + .55 * Math.sin(t / .16 * Math.PI * .7) : 1;
+      c.save(); c.globalAlpha = t > .7 ? (1 - t) / .3 : 1;
+      c.translate(f.x, f.y - t * 30); c.scale(pop, pop);
+      c.font = `850 ${f.size}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+      c.lineWidth = Math.max(3, f.size * .22); c.strokeStyle = '#142052'; c.strokeText(f.text, 0, 0);
+      c.fillStyle = f.color; c.fillText(f.text, 0, 0); c.restore();
+    }
+  }
+  private burst(cells: (Cell & { tone?: number })[], combo = 0, cx = 3.5, cy = 3.5) {
+    const start = Date.now();
+    for (const p of cells) {
+      const now = start + this.clearDelay({ cx, cy }, p) + FEEL.clearFlash;
       const tone = TONES[(p.tone ?? 0) % TONES.length];
-      for (let i = 0; i < (combo > 1 ? 3 : 2); i++) {
+      for (let i = 0; i < (combo > 1 ? 4 : 3); i++) {
         const angle = Math.random() * Math.PI * 2, speed = 35 + Math.random() * (combo > 1 ? 155 : 115);
         this.particles.push({ x: this.board.x + (p.x + .5) * this.cell, y: this.board.y + (p.y + .5) * this.cell,
           vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 65, size: 1.8 + Math.random() * 3.2,
@@ -1638,7 +1810,7 @@ export class GameApp {
           star: i === 0 && (p.x + p.y) % 3 === 0 });
       }
     }
-    this.particles = this.particles.slice(-160);
+    this.particles = this.particles.slice(-200);
   }
   private celebrate() {
     const now = Date.now();
@@ -1647,6 +1819,15 @@ export class GameApp {
   }
   private drawParticles(now: number) {
     const c = this.ctx; this.particles = this.particles.filter(p => now - p.born < p.life);
-    for (const p of this.particles) { const elapsed = (now - p.born) / 1000; c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(1, (p.life - (now - p.born)) / 200); c.shadowColor = p.color; c.shadowBlur = p.star ? 8 : 3; c.translate(p.x + p.vx * elapsed, p.y + p.vy * elapsed + 150 * elapsed * elapsed); c.rotate(elapsed * 3); c.fillStyle = p.color; if (p.star) this.star(0, 0, p.size * 1.4, p.color); else c.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * .65); c.restore(); }
+    for (const p of this.particles) {
+      if (now < p.born) continue;
+      if (p.dust) {
+        const k = (now - p.born) / p.life, e = (now - p.born) / 1000;
+        c.save(); c.globalAlpha = .5 * (1 - k); c.fillStyle = p.color;
+        c.beginPath(); c.arc(p.x + p.vx * e, p.y + p.vy * e, p.size * (1 + k), 0, Math.PI * 2); c.fill(); c.restore();
+        continue;
+      }
+      const elapsed = (now - p.born) / 1000; c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(1, (p.life - (now - p.born)) / 200); c.shadowColor = p.color; c.shadowBlur = p.star ? 8 : 3; c.translate(p.x + p.vx * elapsed, p.y + p.vy * elapsed + 150 * elapsed * elapsed); c.rotate(elapsed * 3); c.fillStyle = p.color; if (p.star) this.star(0, 0, p.size * 1.4, p.color); else c.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * .65); c.restore();
+    }
   }
 }

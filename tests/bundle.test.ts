@@ -127,7 +127,7 @@ function boot(kind: 'miniprogram' | 'minigame') {
       const right = Math.max(...answer.map(r => r.x + r.w)), bottom = Math.max(...answer.map(r => r.y + r.h));
       return {
         start: { x: (left + right) / 2, y: (top + bottom) / 2 },
-        end: { x: boardRect.x + boardRect.w / 2, y: boardRect.y + boardRect.h / 2 + 56 },
+        end: { x: boardRect.x + boardRect.w / 2, y: boardRect.y + boardRect.h / 2 + boardRect.w / 8 * 2.25 },
       };
     },
     emit(event: string, value?: any) { assert.ok(handlers.has(event)); handlers.get(event)!(value); },
@@ -165,7 +165,8 @@ test('小程序发布bundle启动、真实绘制、落子、后台恢复和卸�
   };
   assert.equal(game.state.tutorial, true);
   const start = touch(1, slot.x + slot.w / 2, slot.y + slot.h / 2);
-  const end = touch(1, board.x + game.cell * 4, board.y + game.cell * 4 + 56);
+  // Touch lift: the piece floats one cell (half its height) plus 1.25 cells above the finger.
+  const end = touch(1, board.x + game.cell * 4, board.y + game.cell * 4 + game.cell * 2.25);
   h.page.onTouchStart({ changedTouches: [start] });
   h.page.onTouchMove({ touches: [end] });
   h.page.onTouchEnd({ changedTouches: [end] });
@@ -174,7 +175,8 @@ test('小程序发布bundle启动、真实绘制、落子、后台恢复和卸�
   assert.equal(game.state.lines, 2);
   assert.equal(game.state.tutorial, false);
   assert.equal(game.state.pieces.filter(Boolean).length, 3);
-  assert.equal(h.feedback.length, 1);
+  assert.equal(h.feedback.at(-1), 'medium', 'the clear ends with a medium buzz');
+  assert.ok(h.feedback.length <= 2, 'at most one light snap tick before the clear');
   h.clearText(); h.tick();
   assert.equal(h.storage.get('wood-blocks.best.v1'), 50, 'real scoring still persists the endless best');
   assert.ok(h.texts.includes('2行'));
@@ -214,7 +216,8 @@ test('小游戏发布bundle无需DOM即可启动绘制，触摸落子及后台�
   assert.equal(h.storage.get('wood-blocks.best.v1'), 50, 'Mini Game scoring still persists the endless best');
   assert.ok(h.texts.includes('2行'));
   assert.ok(h.texts.some(text => text.includes('两行消除')));
-  assert.equal(h.feedback.length, 1);
+  assert.equal(h.feedback.at(-1), 'medium', 'the clear ends with a medium buzz');
+  assert.ok(h.feedback.length <= 2, 'at most one light snap tick before the clear');
   h.emit('TouchCancel');
   h.emit('Hide');
   assert.equal(h.pending.size, 0);

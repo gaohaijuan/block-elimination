@@ -1,3 +1,4 @@
+import { APP_VERSION, readWechatSound, wechatAudio, wechatFeedback, writeWechatSound } from './wechat-shared';
 import { GameApp } from '../ui/game';
 import { createWechatRewarded } from '../services/rewarded';
 import { REWARDED_AD_UNITS } from '../config/ads';
@@ -100,11 +101,8 @@ export function mountWechatGame() {
     },
     requestFrame: (cb) => requestAnimationFrame(cb),
     cancelFrame: (id) => cancelAnimationFrame(id),
-    onFeedback(kind) {
-      try {
-        if (wx.vibrateShort) wx.vibrateShort({ type: kind === 'place' ? 'light' : 'medium', fail() {} });
-      } catch { /* Haptics are optional. */ }
-    },
+    onFeedback: wechatFeedback,
+    audioFactory: wechatAudio, initialSound: readWechatSound(), onSoundChange: writeWechatSound, version: APP_VERSION,
   });
   let touchId: number | null = null;
   const find = (touches: any[]) => touches?.find((touch: any) => touch.identifier === touchId);

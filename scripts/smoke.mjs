@@ -235,7 +235,7 @@ try {
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
   assert.equal(await page.evaluate(() => window.__game.paused), false);
 
-  // A real touch gesture includes the finger-occlusion offset.
+  // A real touch gesture includes the finger-occlusion offset: the piece floats 1.25 cells above the finger.
   const touchContext = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const touchPage = await touchContext.newPage();
   touchPage.on('pageerror', error => errors.push(`touch: ${error.message}`));
@@ -246,7 +246,7 @@ try {
     const rect = document.querySelector('canvas').getBoundingClientRect();
     const w = Math.max(...p.cells.map(c => c.x + 1)), height = Math.max(...p.cells.map(c => c.y + 1));
     const convert = (x, y) => ({ x: rect.left + g.offsetX + x * g.scale, y: rect.top + g.offsetY + y * g.scale });
-    return { start: convert(slot.x + slot.w / 2, slot.y + slot.h / 2), end: convert(g.board.x + (h.x + w / 2) * g.cell, g.board.y + (h.y + height / 2) * g.cell + 56) };
+    return { start: convert(slot.x + slot.w / 2, slot.y + slot.h / 2), end: convert(g.board.x + (h.x + w / 2) * g.cell, g.board.y + (h.y + height / 2) * g.cell + (height / 2 + 1.25) * g.cell) };
   });
   const cdp = await touchContext.newCDPSession(touchPage);
   await touchPage.evaluate(() => {

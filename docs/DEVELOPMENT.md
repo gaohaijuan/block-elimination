@@ -1,0 +1,38 @@
+# 方块消除 · 开发文档
+
+## 1. 分工
+- **Claude(Linux 本机 /home/dev/block-elimination,分支 polish)**:玩法/开发文档与全部代码;本机构建、测试、截图自检。
+- **Codex(Windows)**:美术(只用内置 image_gen 出图,效果图 → 用户验收 → 切图)、测试配合(打包后的自动试玩、截图、微信开发者工具检查)、桌面试玩包。
+- **用户**:试玩、美术选择、最终验收。
+
+## 2. 代码结构
+见 README.md「代码结构」。本阶段新增:
+- src/ui/sound.ts:合成音效(Web Audio;微信用 `wx.createWebAudioContext`)。
+- src/platform/wechat-shared.ts:两个微信入口共用的震动、音频、音效开关存档、版本号。
+- src/ui/game.ts:`FEEL` 手感参数、拿起/吸附/预告/落下/逐格消除/震屏/飘字;`SHOW_SCORE` 开关。
+- 旧的 v2 重写分支(木作风格)只作参考,不合并。
+
+## 3. 命令(Node ≥ 24)
+| 命令 | 作用 |
+| --- | --- |
+| `npm ci` | 安装 |
+| `npm run dev` | http://127.0.0.1:4173 试玩(`?unlock=all&play=levels` 全关;`?device=plain` 关掉模拟刘海和胶囊) |
+| `npm test` | 构建 + 234 项规则/平台/打包测试 |
+| `npm run test:ui` 等 | Playwright 真实拖拽冒烟;Linux 本机需 `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/google-chrome` |
+| `npm run build` | dist/web(桌面试玩)+ platforms/miniprogram + platforms/minigame |
+
+已知:`test:economy` 第 146 行(二星补差额)在旧版原样代码上就失败,与本阶段改动无关,待查。
+
+## 4. 微信适配要点
+- 发布形态:微信小游戏(platforms/minigame);普通小程序工程保留但不上架游戏类目。
+- 右上角胶囊:启动读 `wx.getMenuButtonBoundingClientRect()`,标题与胶囊中线对齐,标题居中且右侧不放任何东西;读不到时使用默认安全区。浏览器预览默认模拟 44px 状态栏 + 胶囊(右 7px、上 48px、87×32),桌面试玩就能看出是否遮挡。
+- 测试版(开发版/体验版)与本机/file:// 预览:广告和金币入口直接领取(测试便捷模式);正式版走真实广告。
+
+## 5. 版本与桌面试玩
+- 版本号在 package.json `version`(从 0.1.0 起),构建注入。**每修一个问题升一个小版本**。
+- 我在本机 `npm run build` 后把 dist/web 复制到 /tmp/block-builds/<版本>/;Codex scp 到 Windows `C:/work/block-builds/<版本>/`,桌面快捷方式「方块消除 <版本>.lnk」= Edge `--app` 打开 `index.html?unlock=all`,窗口 430×932,独立浏览器配置 `C:\work\block-builds\browser-profile`(存档跨版本保留)。新版本:旧快捷方式改名为新版本号并指向新目录。
+
+## 6. 交付前自检
+1. `npm test` 全过;`test:ui / visual / powerups / tutorial / levels / layout / destructive / design-states` 通过。
+2. 本机截图:拖动预告、消除中、落下、设置面板,看胶囊区留空、文字不溢出。
+3. Codex 打包后 headless 截图 + 自动试玩回传;我看过再交用户。

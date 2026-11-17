@@ -44,10 +44,35 @@ function writeEconomy(economy: EconomyState) {
   catch { /* Storage restrictions must not interrupt play. */ }
 }
 
+declare const __APP_VERSION__: string;
+const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
+const SOUND_KEY = 'wood-blocks.sound.v1';
+function readSound() { try { return localStorage.getItem(SOUND_KEY) !== 'false'; } catch { return true; } }
+function writeSound(on: boolean) { try { localStorage.setItem(SOUND_KEY, String(on)); } catch { /* private mode */ } }
+function browserAudio(): AudioContext | null {
+  const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  try { return Ctor ? new Ctor() : null; } catch { return null; }
+}
+document.title = `方块消除 ${APP_VERSION}`;
+/** The desktop test build is opened from file://; treat it like a local preview (test conveniences on). */
+const LOCAL_HOST = location.protocol === 'file:' ? 'localhost' : location.hostname;
+/**
+ * Phone imitation (default; `?device=plain` turns it off): 44px status bar, home-indicator inset and a
+ * stand-in WeChat capsule, so the reserved top-right corner is visible while testing on desktop.
+ */
+const PHONE_MODE = new URLSearchParams(location.search).get('device') !== 'plain';
+const PHONE = PHONE_MODE ? { safeTop: 44, safeBottom: 20, headerCenterY: 64 } : { safeTop: 12, safeBottom: 12, headerCenterY: undefined };
+if (PHONE_MODE) {
+  const capsule = document.createElement('div');
+  capsule.setAttribute('aria-hidden', 'true');
+  capsule.style.cssText = 'position:absolute;top:48px;right:7px;width:87px;height:32px;border-radius:16px;background:rgba(255,255,255,.72);border:1px solid rgba(0,0,0,.15);display:flex;align-items:center;justify-content:space-around;font:700 14px sans-serif;color:#222;pointer-events:none;z-index:2';
+  capsule.innerHTML = '<span>•••</span><span style="width:1px;height:18px;background:rgba(0,0,0,.2)"></span><span>◎</span>';
+  document.querySelector('main')!.appendChild(capsule);
+}
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const holder = canvas.parentElement!;
 const previewParams = new URLSearchParams(location.search);
-const app = new GameApp({ canvas, imageFactory: typeof Image === 'function' ? () => new Image() : undefined, assetBasePath: './assets/ui/', width: holder.clientWidth, height: holder.clientHeight, pixelRatio: window.devicePixelRatio || 1, safeTop: 12, safeBottom: 12, initialBest: readBest(), onBest: writeBest, tutorialSeen: readTutorialSeen(), onTutorialSeen: writeTutorialSeen, initialCampaign: readCampaign(), onCampaignChange: writeCampaign, initialEconomy: readEconomy(), onEconomyChange: writeEconomy, leaderboard: createUnavailableLeaderboard(), testUnlockAll: isBrowserTestUnlock(location.hostname, location.search), testConvenience: isBrowserTestConvenience(location.hostname, location.search), rewarded: createUnavailableRewarded(), requestFrame: cb => requestAnimationFrame(cb), cancelFrame: id => cancelAnimationFrame(id), onStatus: text => { document.querySelector('#status')!.textContent = text; } });
+const app = new GameApp({ canvas, imageFactory: typeof Image === 'function' ? () => new Image() : undefined, assetBasePath: './assets/ui/', width: holder.clientWidth, height: holder.clientHeight, pixelRatio: window.devicePixelRatio || 1, ...PHONE, initialBest: readBest(), onBest: writeBest, tutorialSeen: readTutorialSeen(), onTutorialSeen: writeTutorialSeen, initialCampaign: readCampaign(), onCampaignChange: writeCampaign, initialEconomy: readEconomy(), onEconomyChange: writeEconomy, leaderboard: createUnavailableLeaderboard(), testUnlockAll: isBrowserTestUnlock(LOCAL_HOST, location.search), testConvenience: isBrowserTestConvenience(LOCAL_HOST, location.search), rewarded: createUnavailableRewarded(), audioFactory: browserAudio, initialSound: readSound(), onSoundChange: writeSound, version: APP_VERSION, onFeedback: kind => { try { navigator.vibrate?.(kind === 'tick' || kind === 'place' ? 10 : 25); } catch { /* optional */ } }, requestFrame: cb => requestAnimationFrame(cb), cancelFrame: id => cancelAnimationFrame(id), onStatus: text => { document.querySelector('#status')!.textContent = text; } });
 const point = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 let activePointer: number | null = null;
 canvas.addEventListener('pointerdown', e => { if (e.button !== 0 || activePointer !== null) return; e.preventDefault(); activePointer = e.pointerId; canvas.focus(); canvas.setPointerCapture(e.pointerId); const p = point(e); app.pointerDown(p.x, p.y, e.pointerType === 'touch'); });
@@ -57,7 +82,7 @@ const cancelPointer = (e: PointerEvent) => { if (e.pointerId !== activePointer) 
 canvas.addEventListener('pointercancel', cancelPointer);
 canvas.addEventListener('lostpointercapture', cancelPointer);
 canvas.addEventListener('keydown', e => { if (app.keyDown(e.key)) e.preventDefault(); });
-const observer = new ResizeObserver(() => app.resize(holder.clientWidth, holder.clientHeight, window.devicePixelRatio || 1, 12, 12));
+const observer = new ResizeObserver(() => app.resize(holder.clientWidth, holder.clientHeight, window.devicePixelRatio || 1, PHONE.safeTop, PHONE.safeBottom, PHONE.headerCenterY));
 observer.observe(holder);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { activePointer = null; app.pause(); } else app.resume(); });
 window.addEventListener('pagehide', e => { activePointer = null; if (e.persisted) app.pause(); else { observer.disconnect(); app.destroy(); } });
