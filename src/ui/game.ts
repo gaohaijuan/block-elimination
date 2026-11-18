@@ -2233,8 +2233,8 @@ export class GameApp {
     if (id) this.hit(id, r);
     c.save(); if (id) this.pressScale(id, r);
     if (!this.pageArt.nine(c, sprite, r.x, r.y, r.w, r.h)) this.panel(r, '#2d86ef', r.h / 2);
-    // The big green/blue pills carry a thick lower lip, so their face centre sits a little high; the btn-r2 gold/grey pills are even.
-    const cy = r.y + r.h / 2 + (sprite === 'btn_gold' || sprite === 'btn_gray' ? r.h * .03 : -r.h * .04);
+    // Every pill carries a lower lip, so its glossy face centre sits a little above the box centre (labels are ink-centred).
+    const cy = r.y + r.h / 2 - r.h * .04;
     if (icon) {
       c.font = `800 ${size}px ${FONT}`;
       const iw = size * 1.4, room = r.w - iw - 36;
@@ -2298,11 +2298,11 @@ export class GameApp {
     const green = { x: 45, y: greenY, w: 300, h: 82 }, blue = { x: 45, y: blueY, w: 300, h: 74 };
     this.pageButton('play', 'btn_green', green, '');
     c.save(); this.pressScale('play', green);
-    this.outlined('闯关', 195, greenY + 32, 30); this.outlined(resume ? `继续第${resume}关` : `第${next + 1}关`, 195, greenY + 58, 16);
+    this.outlined('闯关', 195, greenY + 27, 30); this.outlined(resume ? `继续第${resume}关` : `第${next + 1}关`, 195, greenY + 53, 16);
     c.restore();
     this.pageButton('endless', 'btn_blue', blue, '');
     c.save(); this.pressScale('endless', blue);
-    this.outlined('无尽挑战', 195, blueY + 28, 28); this.outlined(`最高分 ${this.bestScore}`, 195, blueY + 53, 15, '#e8f2ff');
+    this.outlined('无尽挑战', 195, blueY + 24, 28); this.outlined(`最高分 ${this.bestScore}`, 195, blueY + 49, 15, '#e8f2ff');
     c.restore();
     const heroTop = logoY + 58, heroBottom = greenY - 10;
     const heroH = Math.max(120, heroBottom - heroTop);
@@ -2482,13 +2482,13 @@ export class GameApp {
   private priceTag(r: Rect, price: number) {
     const c = this.ctx;
     if (!this.pageArt.nine(c, 'btn_price', r.x, r.y, r.w, r.h)) this.panel(r, '#2d86ef', r.h / 2);
-    // Coin + number centred as one group on the pill's face (its glossy lip sits under the middle, so nudge down).
-    const size = Math.min(20, r.h * .62), label = String(price), iw = r.h * .8, gap = 4, cy = r.y + r.h / 2 + r.h * .04;
+    // Coin + number centred as one group on the pill's face, which sits a little above the box centre (lower lip).
+    const size = Math.min(20, r.h * .62), label = String(price), iw = r.h * .8, gap = 4, cy = r.y + r.h / 2 - r.h * .04;
     c.font = `800 ${size}px ${FONT}`;
     const tw = typeof c.measureText === 'function' ? c.measureText(label).width : label.length * size * .6;
     const left = r.x + (r.w - iw - gap - tw) / 2;
     this.pageArt.fit(c, 'icon_coin', left + iw / 2, cy, iw, r.h * .7);
-    this.outlined(label, left + iw + gap, cy + size * .04, size, '#ffffff', 'left');
+    this.outlined(label, left + iw + gap, cy, size, '#ffffff', 'left');
   }
   private star(x: number, y: number, r: number, color = '#ffd77c') {
     const c = this.ctx; c.beginPath();
