@@ -751,6 +751,7 @@ export class GameApp {
     if (starGoal >= 0 && this.gainFx) this.gainFx = { ...this.gainFx, star: true, goalIndex: starGoal };
     if (lines) this.burst(cleared, this.state.combo, cx, cy);
     if (result.hits?.length) this.dust(result.hits);
+    if (!lines && this.state.combo > 0 && this.state.level?.comboMisses) this.notify(`连消保护：×${this.state.combo} 没断，下一步要消哦`);
     if (result.blasts?.length) {
       this.blastFx = { at: now, centers: result.blasts };
       this.sound.boom();
@@ -1207,7 +1208,10 @@ export class GameApp {
       goals.forEach((goal, i) => {
         const x = 21 + width * i, done = goal.current >= goal.target;
         if (i) this.line(x, y + 12, x, y + h - 11, '#8fc7ff44');
-        this.text(this.goalName(goal.kind, goal.color), x + width / 2, y + 17, 13, '#d2e5ff', 'center', 600);
+        // Combo goals also show the live streak and whether the one free miss is still available.
+        const comboLabel = goal.kind === 'combo' && this.state.combo > 0
+          ? `当前×${this.state.combo} · ${this.state.level?.comboMisses ? '下一步要消' : '可空1步'}` : '';
+        this.text(comboLabel || this.goalName(goal.kind, goal.color), x + width / 2, y + 17, 13, comboLabel ? '#ffd77c' : '#d2e5ff', 'center', 600);
         const center = x + width / 2;
         const progress = goal.current + '/' + goal.target, iconWidth = goal.kind === 'gems' ? 28 : 24, gap = 4;
         c.font = `750 ${countSize}px ${FONT}`;
@@ -1775,7 +1779,7 @@ export class GameApp {
       crates: ['木箱占着格子，放不了方块。', '它所在的行或列消除一次会裂开，', '再消一次就碎了。'],
       bombs: ['带炸弹的方块被消除时会爆炸，', '炸掉周围 3×3 的方块和木箱；', '炸到别的炸弹还会连环爆。'],
       steel: ['铁块永远不会消失，也放不了方块，', '但它能帮你凑满所在的行和列。', ''],
-      combo: ['连续几步都有消除，连消就会往上涨；', '中间有一步没消除，就从头算。', ''],
+      combo: ['连续几步都有消除，连消就会往上涨；', '中间空一步也不会断，连空两步才从头算。', '补的方块会尽量帮你接着消。'],
       mixed: ['铁块、木箱和炸弹都会出现，', '爆炸也能打裂木箱。', ''],
     };
     rules[level.mechanic].forEach((text, i) => this.text(text, 195, b.y + 174 + i * 23, 12, '#eef4ff', 'center', 500));

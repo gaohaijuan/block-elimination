@@ -176,6 +176,8 @@ type SupplyProfile = {
   spaceWeight: number;
   smallPenalty: number;
   largeWeight: number;
+  /** Combo goals: extra score for every planned piece that clears at least one line on its own. */
+  streakWeight?: number;
 };
 const cellSignature = (cells: Cell[]) => cells.map(p => `${p.x},${p.y}`).sort().join(';');
 const SUPPLY_VARIANTS: SupplyVariant[] = (() => {
@@ -361,7 +363,7 @@ function makeEndlessBatch(batch: number, board: number[][], rng: number, tutoria
           const smallPenalty = variant.cells.length === 1 ? (profile ? crowded ? 8 : profile.smallPenalty : 55)
             : variant.cells.length === 2 ? (profile ? crowded ? 3 : profile.smallPenalty * .25 : 16) : 0;
           const score = profile
-            ? plan.score + lines * profile.clearWeight + (supplyPotential(result.board) - before) * profile.spaceWeight
+            ? plan.score + lines * profile.clearWeight + (lines ? profile.streakWeight ?? 0 : 0) + (supplyPotential(result.board) - before) * profile.spaceWeight
               + Math.min(4, variant.cells.length) * 2.5 + jitter - repeats * 14 - smallPenalty
             : plan.score + lines * 150 + supplyPotential(result.board) - before
               + Math.min(4, variant.cells.length) * 2.5 + jitter - repeats * 14 - smallPenalty;
@@ -572,9 +574,14 @@ function flowSupplyProfile(state: GameState, level: LevelDefinition): SupplyProf
   };
 }
 
+/** Combo goals get two assists: supply that favours a clear from every piece, and one free miss (COMBO_GRACE). */
+const COMBO_GRACE = 1, COMBO_STREAK_WEIGHT = 260;
+const hasComboGoal = (level: LevelDefinition | undefined) => !!level?.goals.some(goal => goal.kind === 'combo');
+
 function makeFlowBatch(state: GameState, level: LevelDefinition) {
-  const supply = makeEndlessBatch(state.batch, state.board, state.rng, false, state.lastLongBatch,
-    flowSupplyProfile(state, level));
+  const profile = flowSupplyProfile(state, level);
+  if (hasComboGoal(level)) profile.streakWeight = COMBO_STREAK_WEIGHT;
+  const supply = makeEndlessBatch(state.batch, state.board, state.rng, false, state.lastLongBatch, profile);
   const goals = getLevelGoals(state);
   const colors = goals.filter(goal => goal.kind === 'color' && goal.current < goal.target &&
     Number.isInteger(goal.color) && goal.color! >= 0 && goal.color! < COLOR_COUNT);
@@ -657,12 +664,14 @@ function applyMove(state: GameState, index: number, x: number, y: number, refill
     cleared = [...lineCleared, ...chain.extra]; hits = [...lineHits, ...chain.hits]; blasts = chain.blasts;
     broken += chain.broken; bombsLeft = chain.bombs;
   }
-  const combo = lineCount ? state.combo + 1 : 0;
-  const gained = 10 + lineCount * 20 + Math.max(0, combo - 1) * 10 + blasts.length * 30 + broken * 20;
+  const level = getLevel(state);
+  // A miss normally resets the streak; combo goals forgive COMBO_GRACE misses in a row.
+  const misses = lineCount ? 0 : (state.level?.comboMisses ?? 0) + 1;
+  const combo = lineCount ? state.combo + 1 : hasComboGoal(level) && state.combo > 0 && misses <= COMBO_GRACE ? state.combo : 0;
+  const gained = 10 + lineCount * 20 + (lineCount ? Math.max(0, combo - 1) * 10 : 0) + blasts.length * 30 + broken * 20;
   const score = state.score + gained;
   const moves = state.moves + 1;
   const lines = state.lines + lineCount;
-  const level = getLevel(state);
   let progress: LevelProgress | undefined;
   if (state.level) {
     const clearedKeys = new Set(cleared.map(cell => `${cell.x},${cell.y}`));
@@ -679,7 +688,8 @@ function applyMove(state: GameState, index: number, x: number, y: number, refill
       clearedIce: state.level.clearedIce + state.level.ice.length - ice.length,
       clearedColors: countRemovedColors(state.level.clearedColors, state.board, cleared, placed, piece.color ?? 0),
       ...(state.level.bombs ? { bombs: bombsLeft!.map(cell => ({ ...cell })), detonated: (state.level.detonated ?? 0) + blasts.length,
-        brokenCrates: (state.level.brokenCrates ?? 0) + broken, bestCombo: Math.max(state.level.bestCombo ?? 0, combo) } : {}),
+        brokenCrates: (state.level.brokenCrates ?? 0) + broken, bestCombo: Math.max(state.level.bestCombo ?? 0, combo),
+        comboMisses: combo ? Math.min(misses, COMBO_GRACE) : 0 } : {}),
     };
   }
   const goals = getLevelGoals({ ...state, lines, ...(progress ? { level: progress } : {}) });

@@ -87,3 +87,29 @@ test('the built-in hint can finish the first crate and bomb lessons without tool
     assert.equal(state.status, 'won', id);
   }
 });
+
+test('combo goals forgive one miss in a row; a second miss resets the streak', () => {
+  let state = fixture('lab-09', ['.1234512', '.1234512', EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY]);
+  const single = (id: string) => ({ id, color: 0, cells: [{ x: 0, y: 0 }] });
+  state.pieces = [single('a'), single('b'), single('c')];
+  state = placePiece(state, 0, 0, 0)!.state;           // clear → ×1
+  state = placePiece(state, 1, 4, 5)!.state;           // miss → kept
+  assert.equal(state.combo, 1);
+  assert.equal(state.level!.comboMisses, 1);
+  state = placePiece(state, 2, 0, 1)!.state;           // clear → ×2
+  assert.equal(state.combo, 2);
+  assert.equal(state.level!.comboMisses, 0);
+  state.pieces = [single('d'), single('e'), single('f')];
+  state = placePiece(state, 0, 6, 6)!.state;
+  state = placePiece(state, 1, 6, 7)!.state;           // two misses → reset
+  assert.equal(state.combo, 0);
+  assert.equal(getLevelGoals(state)[0].current, 2);
+});
+
+test('campaign combo stays strict outside combo goals', () => {
+  let state = fixture('lab-01', ['.1234512', EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY]);
+  state.pieces = [0, 1, 2].map(i => ({ id: `s${i}`, color: 0, cells: [{ x: 0, y: 0 }] }));
+  state = placePiece(state, 0, 0, 0)!.state;
+  state = placePiece(state, 1, 4, 5)!.state;
+  assert.equal(state.combo, 0);
+});

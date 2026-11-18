@@ -103,7 +103,7 @@ export const LAB_LEVELS: readonly LevelDefinition[] = [
       '........',
       '........',
     ]),
-  lab(8, 'combo', true, '连消入门', '连续几步都有消除，连消就会往上涨；中间断一步就从头算。打出 3 连消。', 4,
+  lab(8, 'combo', true, '连消入门', '连续几步都有消除，连消就会往上涨；中间空一步不断，连空两步才从头算。打出 3 连消。', 4,
     [{ kind: 'combo', target: 3 }], [
       '........',
       '........',
@@ -114,8 +114,8 @@ export const LAB_LEVELS: readonly LevelDefinition[] = [
       '........',
       '........',
     ]),
-  lab(9, 'combo', false, '连消高手', '先把好几条快满的线摆好，再一口气连着消。打出 4 连消。', 6,
-    [{ kind: 'combo', target: 4 }], [
+  lab(9, 'combo', false, '连消高手', '先把好几条快满的线摆好，再一口气连着消。打出 5 连消。', 6,
+    [{ kind: 'combo', target: 5 }], [
       '........',
       '12.4512.',
       '........',

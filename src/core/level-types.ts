@@ -47,6 +47,8 @@ export type LevelProgress = {
   detonated?: number;
   brokenCrates?: number;
   bestCombo?: number;
+  /** Combo goals: placements in a row without a clear while the streak is kept alive. */
+  comboMisses?: number;
   /** Remaining active-play time. Pure core only changes this through advanceLevelTime. */
   timeRemainingMs?: number;
   /** Issued once on victory; absent before settlement, zero for an untimed level. */
