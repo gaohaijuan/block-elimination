@@ -1,4 +1,4 @@
-export type RewardPlacement = 'revive' | 'refresh' | 'rotate' | 'bomb' | 'bulldozer' | 'hint' | 'doubleCoins' | 'stamina' | 'checkinDouble' | 'freeCoins';
+export type RewardPlacement = 'revive' | 'refresh' | 'rotate' | 'bomb' | 'bulldozer' | 'hint' | 'doubleCoins' | 'stamina' | 'checkinDouble' | 'freeCoins' | 'extraSlot';
 export type RewardResult = 'completed' | 'cancelled' | 'unavailable' | 'busy' | 'error';
 export interface RewardedGateway {
   request(placement: RewardPlacement): Promise<RewardResult>;

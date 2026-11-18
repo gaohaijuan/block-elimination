@@ -121,7 +121,7 @@ try {
       });
       const label = `${mode} ${viewport.width}x${viewport.height}`;
       assert.equal(layout.dock.length, 5, `${label}: five distinct props`);
-      assert.equal(layout.slots.length, 3, `${label}: three candidates`);
+      assert.equal(layout.slots.length, mode === 'level' ? 4 : 3, `${label}: three candidates (campaign adds the ad-unlocked 4th)`);
       assert.ok(layout.settings.x < 80 && layout.settings.y + layout.settings.h < layout.board.y,
         `${label}: settings is at the top left`);
       assert.ok(layout.board.y >= layout.safeTop && layout.board.y + layout.board.h < layout.slots[0].y,

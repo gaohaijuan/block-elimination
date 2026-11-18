@@ -22,6 +22,8 @@ export type GameState = {
   refreshes: number;
   tutorial: boolean;
   level?: LevelProgress;
+  /** Ad-unlocked 4th tray slot (campaign only): straights dealt so far. Present = unlocked; the piece is pieces[3]. */
+  extraSlot?: number;
   status: 'playing' | 'won' | 'lost';
 };
 export type Hint = { index: number; x: number; y: number };
@@ -37,6 +39,27 @@ export type Placement = {
   hits?: Cell[];
   blasts?: Cell[];
 };
+
+/**
+ * The 4th tray slot holds one random straight (1–4 cells, across or down). It is optional: the main three refill
+ * on their own, it only redeals after it is used, and it keeps a run alive while it still fits.
+ */
+export function extraStraight(seed: number, count: number): Piece {
+  let value = Math.imul((seed ^ Math.imul(count + 1, 0x9E3779B1)) >>> 0, 0x85EBCA6B) >>> 0;
+  value = (value ^ value >>> 13) >>> 0; value = Math.imul(value, 0xC2B2AE35) >>> 0; value = (value ^ value >>> 16) >>> 0;
+  const length = 1 + value % 4, down = (value >>> 3) % 2 === 1, color = (value >>> 5) % COLOR_COUNT;
+  return { id: `extra-${count}-${length}${down ? 'v' : 'h'}`, color,
+    cells: Array.from({ length }, (_, i) => down ? { x: 0, y: i } : { x: i, y: 0 }) };
+}
+
+/** Watching the ad opens the slot for the rest of this level attempt. */
+export function unlockExtraSlot(state: GameState): GameState | null {
+  if (state.mode !== 'level' || state.status !== 'playing' || state.tutorial || state.extraSlot !== undefined || isLevelExpired(state)) return null;
+  const next = copyState(state);
+  next.pieces = [...next.pieces.slice(0, CANDIDATE_COUNT), extraStraight(state.seed, 0)];
+  next.extraSlot = 1;
+  return next;
+}
 
 /** Board values above the five colours: steel never clears; a crate cracks on its first clear and breaks on the second. */
 export const STEEL = 6, CRATE = 7, CRATE_CRACKED = 8;
@@ -669,7 +692,7 @@ function applyMove(state: GameState, index: number, x: number, y: number, refill
     ...entry,
     cells: entry.cells.map(cell => ({ ...cell })),
   });
-  if (refill && (state.tutorial || pieces.every(entry => entry === null)) &&
+  if (refill && (state.tutorial || pieces.slice(0, CANDIDATE_COUNT).every(entry => entry === null)) &&
     !(state.mode === 'level' && (won || !levelBudgetAvailable(state, level, moves)))) {
     if (!state.tutorial) batch++;
     if (state.mode === 'endless') {
@@ -688,12 +711,18 @@ function applyMove(state: GameState, index: number, x: number, y: number, refill
     }
     else pieces = makeBatch(batch);
   }
-  const finishedSearchGroup = !refill && pieces.every(piece => piece === null) &&
+  let extraSlot = state.extraSlot;
+  if (extraSlot !== undefined) {
+    const kept = state.pieces[CANDIDATE_COUNT];
+    const extra = index === CANDIDATE_COUNT ? extraStraight(state.seed, extraSlot++) : kept && { ...kept, cells: kept.cells.map(cell => ({ ...cell })) };
+    pieces = [...pieces.slice(0, CANDIDATE_COUNT), extra ?? null];
+  }
+  const finishedSearchGroup = !refill && pieces.slice(0, CANDIDATE_COUNT).every(piece => piece === null) &&
     (state.mode !== 'level' || !!level && (!!level.flow || batch + 1 < level.batches.length));
   const budgetExhausted = state.mode === 'level' && !levelBudgetAvailable(state, level, moves);
   const status = won ? 'won' : !budgetExhausted && (finishedSearchGroup || hasMove(board, pieces)) ? 'playing' : 'lost';
   return {
-    state: finalizeLevelWin({ ...state, rng, board, pieces, score, combo, moves, lines, batch, lastLongBatch,
+    state: finalizeLevelWin({ ...state, rng, board, pieces, score, combo, moves, lines, batch, lastLongBatch, ...(extraSlot !== undefined ? { extraSlot } : {}),
       tutorial: false, status, ...(progress ? { level: progress } : {}) }),
     placed, cleared, rows, columns, gained,
     ...(hits.length || blasts.length ? { hits, blasts } : {}),
@@ -745,10 +774,10 @@ export function refreshPieces(state: GameState): GameState | null {
     !hasPlacement(state.board, { id: '', cells: SHAPES[6] })) return null;
   const next = copyState(state);
   next.refreshes++;
-  next.pieces = state.pieces.map((piece, index) => piece ? {
+  next.pieces = state.pieces.map((piece, index) => piece && index < CANDIDATE_COUNT ? {
     id: `refresh-${next.refreshes}-${index}-6`, color: supplyColor(next.refreshes, 6, index), cells: SHAPES[6].map(cell => ({ ...cell })),
     ...(piece.star ? { star: true } : {}),
-  } : null);
+  } : piece);
   return next;
 }
 

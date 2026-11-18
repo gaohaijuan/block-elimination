@@ -14,4 +14,5 @@ export const REWARDED_AD_UNITS = {
   stamina: '',
   checkinDouble: '',
   freeCoins: '',
+  extraSlot: '',
 };

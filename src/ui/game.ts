@@ -1,4 +1,4 @@
-import { advanceLevelTime, applyBomb, applyBulldozer, canPlacePiece, createGame, createLevel, getLevelGoals, getLevelTimeRemaining, isLevelExpired, getPieceBounds, hasMove, hasPlacement, placePiece, refreshPieces, requestHint, reviveGame, rotatePiece, TUTORIAL_MOVE, findLevel, STEEL, CRATE, CRATE_CRACKED, type Cell, type Destruction, type GameState, type Hint, type Piece } from '../core/game';
+import { advanceLevelTime, applyBomb, applyBulldozer, canPlacePiece, createGame, createLevel, getLevelGoals, getLevelTimeRemaining, isLevelExpired, getPieceBounds, hasMove, hasPlacement, placePiece, refreshPieces, requestHint, reviveGame, rotatePiece, unlockExtraSlot, TUTORIAL_MOVE, findLevel, STEEL, CRATE, CRATE_CRACKED, type Cell, type Destruction, type GameState, type Hint, type Piece } from '../core/game';
 import { LEVELS } from '../core/levels';
 import { LAB_LEVELS } from '../core/lab-levels';
 import type { LevelDefinition, LevelGoalKind } from '../core/level-types';
@@ -29,7 +29,7 @@ type ClearFx = { at: number; cells: ColorCell[]; rows: number[]; columns: number
 type ReturnFx = { at: number; index: number; piece: Piece; x: number; y: number };
 type DestructivePower = 'bomb' | 'bulldozer';
 /** Reward placements that belong to in-game tools (the rest are home-screen rewards). */
-type PowerPlacement = Exclude<RewardPlacement, 'stamina' | 'checkinDouble' | 'freeCoins'>;
+type PowerPlacement = Exclude<RewardPlacement, 'stamina' | 'checkinDouble' | 'freeCoins' | 'extraSlot'>;
 type Options = {
   canvas: any; width: number; height: number; pixelRatio: number; safeTop?: number; safeBottom?: number; headerCenterY?: number;
   requestFrame: (callback: (time: number) => void) => number; cancelFrame: (id: number) => void;
@@ -104,6 +104,7 @@ export class GameApp {
   private resizeMetrics: { safeTop: number; safeBottom: number; headerCenterY?: number } = { safeTop: 20, safeBottom: 12 };
   private board: Rect = { x: 22, y: 188, w: 346, h: 346 };
   private slots: Rect[] = [];
+  private tray = { y: 0, h: 94 };
   private powerButtons: Rect[] = [];
   private dock: Rect[] = [];
   private feedbackEnabled = true;
@@ -228,13 +229,13 @@ export class GameApp {
     const headerHeight = compact ? 114 : 128;
     const slotHeight = compact ? 72 : 94;
     const trayGap = compact ? 20 : 36, toolGap = compact ? 20 : 30, toolHeight = compact ? 82 : 94;
-    const slotCount = this.state.pieces.length;
     const budget = headerHeight + toolGap + toolHeight + trayGap + slotHeight;
     const size = Math.min(360, Math.max(170, available - budget));
     const extra = Math.max(0, available - size - budget);
     this.board = { x: (390 - size) / 2, y: this.safeTop + headerHeight, w: size, h: size };
     const trayY = this.board.y + size + trayGap + extra * .34;
-    this.slots = Array.from({ length: slotCount }, (_, i) => ({ x: 8 + i * 126, y: trayY, w: 122, h: slotHeight }));
+    this.tray = { y: trayY, h: slotHeight };
+    this.layoutSlots();
     const toolY = this.logicalH - this.safeBottom - toolHeight;
     this.dock = DOCK_KINDS.map((_, i) => ({ x: 17 + i * 73, y: toolY, w: 64, h: toolHeight }));
     this.powerButtons = [this.dock[1], this.dock[2]];
@@ -496,6 +497,7 @@ export class GameApp {
     if (power >= 0) { this.pendingButton = power; this.invalidate(); return; }
     const dock = this.dockButtons().findIndex(r => within(p, r));
     if (dock >= 0) { this.pendingButton = 70 + dock; this.invalidate(); return; }
+    if (this.extraLocked() && within(p, this.slots[3])) { this.pendingButton = 65; this.invalidate(); return; }
     const index = this.slots.findIndex((r, i) => this.state.pieces[i] && within(p, r));
     if (index >= 0) {
       if (this.blocked(index) && !this.rotationMode) { this.rejectPiece(index); return; }
@@ -575,6 +577,7 @@ export class GameApp {
     if (this.pendingButton >= 0) {
       const index = this.pendingButton; this.pendingButton = -1;
       if (index === 60) { if (within(p, this.settingsButton())) this.openSettings(); return; }
+      if (index === 65) { if (within(p, this.slots[3])) void this.unlockExtra(); return; }
       if (index >= 70) { const i = index - 70; if (this.dock[i] && within(p, this.dock[i])) this.openPower(DOCK_KINDS[i]); return; }
       if (index === 10) { if (within(p, this.modeButton())) this.openLevels(); return; }
       if (index === 30) { const hint = this.hintButton(); if (hint && within(p, hint)) this.openPower('hint'); return; }
@@ -621,7 +624,7 @@ export class GameApp {
   /** Tray-resting position and cell size of a piece (shared by tray, lift and return animations). */
   private trayPlacement(index: number, piece: Piece) {
     const slot = this.slots[index], bounds = getPieceBounds(piece);
-    const size = Math.min(30, 108 / bounds.width, (slot.h - 6) / bounds.height);
+    const size = Math.min(30, (slot.w - 14) / bounds.width, (slot.h - 6) / bounds.height);
     return { x: slot.x + (slot.w - bounds.width * size) / 2, y: slot.y + (slot.h - bounds.height * size) / 2 - 1, size };
   }
   private updateGhost() {
@@ -765,12 +768,30 @@ export class GameApp {
     }
     this.invalidate(); return true;
   }
+  /** Campaign levels show a 4th (ad-unlocked) slot; endless and the tutorial keep three. */
+  private layoutSlots() {
+    const four = this.state.mode === 'level' && !this.state.tutorial, w = four ? 90.5 : 122, step = four ? 94.5 : 126;
+    this.slots = Array.from({ length: four ? 4 : 3 }, (_, i) => ({ x: 8 + i * step, y: this.tray.y, w, h: this.tray.h }));
+  }
+  private extraLocked() { return this.slots.length > 3 && this.state.extraSlot === undefined; }
+  private async unlockExtra() {
+    if (this.rewardBusy || !this.extraLocked() || this.state.status !== 'playing') return;
+    this.rewardBusy = true; this.invalidate();
+    const version = this.sessionVersion, result = await this.requestReward('extraSlot');
+    this.rewardBusy = false;
+    if (version !== this.sessionVersion) return;
+    if (result !== 'completed') { this.notify(result === 'unavailable' ? '视频暂不可用' : '视频未看完，没有开启额外格'); return; }
+    const next = unlockExtraSlot(this.state);
+    if (!next) return;
+    this.state = next; this.sound.button();
+    this.notify('额外格已开启：每次一根随机直条，本关有效，可用可不用');
+  }
   private reset(nextState = this.state.level ? createLevel(this.state.level.id) : createGame('endless', false)) {
     this.stopLevelClock(); this.levelClockStarted = false; this.pendingDestruction = null;
     this.rotationGuideAt = 0;
     this.sessionVersion++; this.powerUses = { refresh: 0, rotate: 0, revive: 0 }; this.powerGrants = { refresh: 3, rotate: 3 }; this.rewardBusy = false; this.powerMessage = ''; this.rotationMode = false; this.rotationOriginals = null;
     this.levelRunId = `${this.runPrefix}-${this.sessionVersion}`; this.settlement = null;
-    this.state = nextState; this.selected = -1; this.ghost = null; this.hint = null; this.drag = null; this.overlay = null; this.acquireKind = null; this.acquireMessage = ''; this.particles = []; this.floats = []; this.shake = { at: 0, power: 0 }; this.newBestShown = false; this.bestAtRun = this.bestScore; this.displayScore = nextState.score; this.lastStatus = nextState.status; this.flash = []; this.clearFx = null; this.blastFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; this.rejected.at = 0; this.flashAt = 0; this.pop.at = 0; this.toast.at = 0; this.resultAt = 0; this.keyboardCell = { x: 0, y: 0 }; this.pendingButton = -1; this.pendingBoard = false; this.postponeGuide();
+    this.state = nextState; this.layoutSlots(); this.selected = -1; this.ghost = null; this.hint = null; this.drag = null; this.overlay = null; this.acquireKind = null; this.acquireMessage = ''; this.particles = []; this.floats = []; this.shake = { at: 0, power: 0 }; this.newBestShown = false; this.bestAtRun = this.bestScore; this.displayScore = nextState.score; this.lastStatus = nextState.status; this.flash = []; this.clearFx = null; this.blastFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; this.rejected.at = 0; this.flashAt = 0; this.pop.at = 0; this.toast.at = 0; this.resultAt = 0; this.keyboardCell = { x: 0, y: 0 }; this.pendingButton = -1; this.pendingBoard = false; this.postponeGuide();
     this.resize(this.width, this.height, this.ratio, this.resizeMetrics.safeTop, this.resizeMetrics.safeBottom, this.resizeMetrics.headerCenterY);
     if (this.needsLesson()) this.overlay = 'lesson';
     this.announce(this.levelDefinition ? `第${this.levelDefinition.number}关，${this.difficultyLabel()}。${this.levelDefinition.description}` : '已从空棋盘重新开始无限挑战。'); this.invalidate();
@@ -1380,6 +1401,7 @@ export class GameApp {
   }
   private drawTray(now: number) {
     const c = this.ctx;
+    if ((this.slots.length === 4) !== (this.state.mode === 'level' && !this.state.tutorial)) this.layoutSlots();
     const labelY = this.board.y + this.board.h + 14;
     const hasBlocked = this.state.pieces.some((_, i) => this.blocked(i));
     const label = this.state.tutorial ? '选出能填满空位的一块' : this.rotationMode ? '点选试转 · 拖入放置' : hasBlocked ? '灰块暂不可放' : '';
@@ -1389,10 +1411,11 @@ export class GameApp {
       const offset = this.rejected.index === i && elapsed < 280 ? Math.sin(elapsed / 23) * 3 * (1 - elapsed / 280) : 0;
       const slot = { ...originalSlot, x: originalSlot.x + offset };
       const piece = this.state.pieces[i];
+      if (i === 3) this.drawExtraSlot(slot, !piece);
       if (this.state.tutorial && !piece) return;
       const blocked = this.blocked(i);
       if (!piece) return;
-      const bounds = getPieceBounds(piece); const size = Math.min(30, 108 / bounds.width, (slot.h - 6) / bounds.height);
+      const bounds = getPieceBounds(piece); const size = Math.min(30, (slot.w - 14) / bounds.width, (slot.h - 6) / bounds.height);
       const returning = this.returnFx?.index === i && now - this.returnFx.at < 230;
       const pieceX = slot.x + (slot.w - bounds.width * size) / 2, pieceY = slot.y + (slot.h - bounds.height * size) / 2 - 1;
       this.piece(piece, pieceX, pieceY, size, this.drag?.index === i && this.drag.moved || returning ? .2 : blocked ? .65 : 1, blocked);
@@ -1408,13 +1431,27 @@ export class GameApp {
       }
     });
   }
+  /** The 4th slot: a gold frame; while locked, a video badge and "+1格". */
+  private drawExtraSlot(slot: Rect, locked: boolean) {
+    const c = this.ctx, r = { x: slot.x + 3, y: slot.y + 2, w: slot.w - 6, h: slot.h - 4 };
+    c.save();
+    if (this.pendingButton === 65) { const cx = r.x + r.w / 2, cy = r.y + r.h / 2; c.translate(cx, cy); c.scale(.95, .95); c.translate(-cx, -cy); }
+    this.panel(r, locked ? '#ffd2591f' : '#ffd25912', 12);
+    c.setLineDash(locked ? [5, 4] : []); c.lineWidth = 1.5; c.strokeStyle = '#ffd259aa';
+    this.rounded(r.x, r.y, r.w, r.h, 12); c.stroke(); c.setLineDash([]);
+    if (locked) {
+      this.pageArt.fit(c, 'icon_video', r.x + r.w / 2, r.y + r.h * .36, 34, 28);
+      this.outlined(this.rewardBusy ? '加载中…' : '+1格', r.x + r.w / 2, r.y + r.h * .7, 16, '#ffe38a');
+    } else this.text('额外', r.x + r.w / 2, r.y + 9, 10, '#ffd77ccc', 'center', 700);
+    c.restore();
+  }
   private drawReturn(now: number) {
     const effect = this.returnFx;
     if (!effect) return;
     const elapsed = now - effect.at;
     if (elapsed >= 230 || !this.slots[effect.index]) { this.returnFx = null; return; }
     const slot = this.slots[effect.index], bounds = getPieceBounds(effect.piece);
-    const targetSize = Math.min(30, 108 / bounds.width, (slot.h - 6) / bounds.height);
+    const targetSize = Math.min(30, (slot.w - 14) / bounds.width, (slot.h - 6) / bounds.height);
     const t = 1 - Math.pow(1 - elapsed / 230, 3);
     const x = slot.x + (slot.w - bounds.width * targetSize) / 2;
     const y = slot.y + (slot.h - bounds.height * targetSize) / 2 - 1;
@@ -2132,7 +2169,8 @@ export class GameApp {
     if (now - this.toast.at > 2300 || !this.toast.text) return;
     const c = this.ctx;
     c.save(); c.globalAlpha = Math.min(1, (2300 - (now - this.toast.at)) / 220);
-    const tw = Math.min(350, this.toast.text.length * 14 + 40), ty = this.logicalH - this.safeBottom - 64;
+    // On the home screen the bottom row holds the round shortcuts, so the toast sits under the resource chips.
+    const tw = Math.min(350, this.toast.text.length * 14 + 40), ty = this.screen === 'home' && !this.overlay ? this.safeTop + 40 : this.logicalH - this.safeBottom - 64;
     this.panel({ x: (390 - tw) / 2, y: ty, w: tw, h: 36 }, '#061848f0', 18, '#4fb4ff'); this.text(this.toast.text, 195, ty + 18, 14, '#edf7ff', 'center', 700);
     c.restore();
   }
