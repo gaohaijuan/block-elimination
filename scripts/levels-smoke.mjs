@@ -293,7 +293,8 @@ try {
     assert.equal((await d.read()).overlay, null, 'a completed teaching level stays acknowledged');
     const layout = await page.evaluate(() => {
       const g = window.__game, canvas = document.querySelector('canvas').getBoundingClientRect(), labels = [], original = g.ctx.fillText;
-      g.ctx.fillText = function (value, x, y, ...rest) { labels.push({ text: String(value), x, y }); return original.call(this, value, x, y, ...rest); };
+      // Labels are drawn on an alphabetic baseline with their ink centred on the target y; record that centre.
+      g.ctx.fillText = function (value, x, y, ...rest) { labels.push({ text: String(value), x, y: this.textBaseline === 'alphabetic' ? (m => y - (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2)(this.measureText(String(value))) : y }); return original.call(this, value, x, y, ...rest); };
       try { g.draw(); } finally { g.ctx.fillText = original; }
       return { labels, board: g.board, slots: g.slots, tools: g.dockButtons(),
         titleCenter: labels.find(label => /^第\s*\d+\s*关$/.test(label.text))?.y * g.scale,

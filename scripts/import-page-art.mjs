@@ -129,6 +129,8 @@ const SPRITES = [
   ['art_lesson_steel', 'mech/art_lesson_steel.png', 270, 170, null],
   ['art_lesson_combo', 'mech/art_lesson_combo.png', 270, 170, null],
   ['slot_extra_locked', 'mech/slot_extra_locked.png', 90, 94, [181, 181, 181, 181]],
+  ['slot_extra_frame', 'mech/slot_extra_frame.png', 90, 94, null],
+  ['tag_extra', 'mech/tag_extra.png', 56, 24, null],
 ];
 
 // The Codex cut-outs carry a thin dark rim (keyed off dark backgrounds, plus the sticker-style edge)
@@ -171,6 +173,9 @@ for (const [name, rel, dw, dh, insets] of SPRITES) {
   let img = sharp(src).resize(w, h, { kernel: 'lanczos3' });
   if (opaque) img = img.flatten({ background: '#0b1f5c' }).jpeg({ quality: 82, mozjpeg: true });
   else {
+    // Tool badges read too bright against the dock; tone them down a step.
+    // Darker but not greyer: desaturating the gold plus turned it muddy.
+    if (/^badge_(count|plus)$/.test(name)) img = sharp(await img.png().toBuffer()).modulate(name === 'badge_plus' ? { brightness: .84 } : { brightness: .8, saturation: .88 });
     const raw = await img.ensureAlpha().raw().toBuffer();
     defringe(raw, w, h, /^(icon_|medal_|btn_plus|badge_)/.test(name) ? 2 : 0);
     img = sharp(raw, { raw: { width: w, height: h, channels: 4 } }).png({ palette: true, quality: 92, effort: 10 });

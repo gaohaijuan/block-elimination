@@ -44,7 +44,8 @@ try {
   const readLayout = targetPage => targetPage.evaluate(() => {
     const g = window.__game;
     const labels = [], original = g.ctx.fillText;
-    g.ctx.fillText = function (value, x, y, ...rest) { labels.push({ text: String(value), x, y }); return original.call(this, value, x, y, ...rest); };
+    // Labels are drawn on an alphabetic baseline with their ink centred on the target y; record that centre.
+      g.ctx.fillText = function (value, x, y, ...rest) { labels.push({ text: String(value), x, y: this.textBaseline === 'alphabetic' ? (m => y - (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2)(this.measureText(String(value))) : y }); return original.call(this, value, x, y, ...rest); };
     try { g.draw(); } finally { g.ctx.fillText = original; }
     const title = labels.find(label => /^(初次体验|无限挑战|第\s*\d+\s*关)$/.test(label.text));
     return {

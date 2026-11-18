@@ -192,14 +192,18 @@ try {
   assert.equal(after.economy.inventory.bomb, 1, 'stock is committed at impact');
   await capture('bomb-launch'); await page.clock.runFor(200);
   const flight = await page.evaluate(() => {
-    const g = window.__game, points = [], original = g.icon;
+    const g = window.__game, points = [], original = g.icon, originalFit = g.pageArt.fit;
+    const record = (ctx, w) => { const m = ctx.getTransform(); points.push({ x: (m.e / g.ratio - g.offsetX) / g.scale, y: m.f / g.ratio / g.scale, w }); };
     g.icon = function (id, cx, cy, w, h) {
-      if (id === 'icon_bomb' && cx === 0 && cy === 0) {
-        const m = this.ctx.getTransform(); points.push({ x: (m.e / this.ratio - this.offsetX) / this.scale, y: m.f / this.ratio / this.scale, w });
-      }
+      if (id === 'icon_bomb' && cx === 0 && cy === 0) record(this.ctx, w);
       return original.call(this, id, cx, cy, w, h);
     };
-    try { g.draw(); } finally { g.icon = original; }
+    // With page art loaded the flying bomb is the black tool_bomb sprite.
+    g.pageArt.fit = function (ctx, name, cx, cy, w, h) {
+      if (name === 'tool_bomb' && cx === 0 && cy === 0) record(ctx, w);
+      return originalFit.call(this, ctx, name, cx, cy, w, h);
+    };
+    try { g.draw(); } finally { g.icon = original; g.pageArt.fit = originalFit; }
     const r = g.dockButtons()[3], cells = g.pendingDestruction.effect.area;
     return { point: points[0], start: { x: r.x + r.w / 2, y: r.y + r.h / 2 },
       end: { x: g.board.x + cells.reduce((n, c) => n + c.x + .5, 0) / cells.length * g.cell,

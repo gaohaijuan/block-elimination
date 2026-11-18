@@ -114,5 +114,7 @@ export const PAGE_SPRITES = {
   art_lesson_steel: { file: 'art_lesson_steel.png', w: 1421, h: 510 },
   art_lesson_combo: { file: 'art_lesson_combo.png', w: 1362, h: 510 },
   slot_extra_locked: { file: 'slot_extra_locked.png', w: 270, h: 282, insets: [49, 49, 49, 49] },
+  slot_extra_frame: { file: 'slot_extra_frame.png', w: 270, h: 282 },
+  tag_extra: { file: 'tag_extra.png', w: 168, h: 72 },
 } as const;
 export type PageSprite = keyof typeof PAGE_SPRITES;

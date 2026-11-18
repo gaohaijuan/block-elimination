@@ -1067,7 +1067,20 @@ export class GameApp {
       !enabled ? '#a3bbdb' : style === 'primary' ? '#073f3d' : style === 'gold' ? '#5c3809' : '#f2f7ff', 'center', 700);
   }
   private text(text: string, x: number, y: number, size = 14, color = C.ink, align: CanvasTextAlign = 'left', weight = 400) {
-    const c = this.ctx; c.font = `${weight} ${size}px ${FONT}`; c.textAlign = align; c.textBaseline = 'middle'; c.fillStyle = color; c.fillText(text, x, y);
+    const c = this.ctx; c.font = `${weight} ${size}px ${FONT}`; c.textAlign = align; c.fillStyle = color; c.fillText(text, x, this.inkY(text, y));
+  }
+  /**
+   * Sets the baseline so the glyphs' ink is vertically centred on y. Canvas 'middle' centres the font's em box instead,
+   * which Windows fonts (Microsoft YaHei) place high, so labels looked lifted inside buttons. Falls back to 'middle'.
+   */
+  private inkY(text: string, y: number) {
+    const c = this.ctx;
+    c.textBaseline = 'alphabetic';
+    const m = typeof c.measureText === 'function' ? c.measureText(text) : null;
+    if (m && Number.isFinite(m.actualBoundingBoxAscent) && Number.isFinite(m.actualBoundingBoxDescent) && m.actualBoundingBoxAscent + m.actualBoundingBoxDescent > 0)
+      return y + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+    c.textBaseline = 'middle';
+    return y;
   }
   private line(x1: number, y1: number, x2: number, y2: number, color: string, width = 1) {
     const c = this.ctx; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.strokeStyle = color; c.lineWidth = width; c.stroke();
@@ -1525,8 +1538,8 @@ export class GameApp {
     const c = this.ctx, r = { x: slot.x + 3, y: slot.y + 2, w: slot.w - 6, h: slot.h - 4 };
     c.save();
     if (this.pendingButton === 65) { const cx = r.x + r.w / 2, cy = r.y + r.h / 2; c.translate(cx, cy); c.scale(.95, .95); c.translate(-cx, -cy); }
-    // Locked: the warm gold card invites the video. Open: only a faint gold outline, so the slot stays quiet for the rest of the level.
-    if (!locked || !this.pageArt.draw(c, 'slot_extra_locked', r.x, r.y, r.w, r.h)) {
+    // Locked: the warm gold card invites the video. Open: a glossy gold frame with a clear centre and an "额外" tag on its top edge.
+    if (!this.pageArt.draw(c, locked ? 'slot_extra_locked' : 'slot_extra_frame', r.x, r.y, r.w, r.h)) {
       this.panel(r, locked ? '#ffd2591f' : '#ffd25912', 12);
       c.setLineDash(locked ? [5, 4] : []); c.lineWidth = 1.5; c.strokeStyle = '#ffd259aa';
       this.rounded(r.x, r.y, r.w, r.h, 12); c.stroke(); c.setLineDash([]);
@@ -1536,7 +1549,8 @@ export class GameApp {
       const label = this.rewardBusy ? '加载中…' : '+1格';
       if (this.pageArt.has('slot_extra_locked')) this.text(label, r.x + r.w / 2, r.y + r.h * .7, 17, '#e86a10', 'center', 850);
       else this.outlined(label, r.x + r.w / 2, r.y + r.h * .7, 16, '#ffe38a');
-    } else this.text('额外', r.x + r.w / 2, r.y + 9, 10, '#ffd77ccc', 'center', 700);
+    } else if (this.pageArt.has('tag_extra')) this.pageArt.fit(c, 'tag_extra', r.x + r.w / 2, r.y + 1, 52, 22);
+    else this.text('额外', r.x + r.w / 2, r.y + 9, 10, '#ffd77ccc', 'center', 700);
     c.restore();
   }
   private drawReturn(now: number) {
@@ -2202,7 +2216,7 @@ export class GameApp {
   private outlined(text: string, x: number, y: number, size: number, color = '#ffffff', align: CanvasTextAlign = 'center', maxWidth?: number) {
     const c = this.ctx;
     c.save();
-    c.font = `800 ${size}px ${FONT}`; c.textAlign = align; c.textBaseline = 'middle';
+    c.font = `800 ${size}px ${FONT}`; c.textAlign = align; y = this.inkY(text, y);
     c.shadowColor = '#04185066'; c.shadowBlur = Math.max(2, size * .12); c.shadowOffsetY = Math.max(1, size * .06);
     c.fillStyle = color;
     if (maxWidth) c.fillText(text, x, y, maxWidth); else c.fillText(text, x, y);
