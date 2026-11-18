@@ -13,7 +13,9 @@ const server = serve(0);
 await once(server, 'listening');
 const localChrome = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || (existsSync(localChrome) ? localChrome : undefined);
-const definition = LEVELS.find(level => level.mechanic === 'dual');
+// A two-goal level with stars and a colour only (no crates, steel or bombs) keeps the tool checks about tools.
+const definition = LEVELS.find(level => level.goals.length === 2 && level.goals.every(goal => goal.kind === 'gems' || goal.kind === 'color') &&
+  !level.bombs && level.board.every(row => row.every(value => value <= 5)));
 assert.ok(definition);
 let browser;
 try {
@@ -144,7 +146,9 @@ try {
   const endlessLabels = await texts();
   assert.ok(endlessLabels.includes('炸弹') && endlessLabels.includes('推土机'));
   await page.evaluate(() => window.__game.openLevels());
-  for (let i = 0; i < Math.floor((definition.number - 1) / 15); i++) await click('levelPageButtons', 1);
+  // The map opens on the next unfinished level's page; page with the real pager from there.
+  const targetPage = Math.floor((definition.number - 1) / 15);
+  for (let page0 = await page.evaluate(() => window.__game.levelPage); page0 !== targetPage; page0 += page0 < targetPage ? 1 : -1) await click('levelPageButtons', page0 < targetPage ? 1 : 0);
   await click('levelButtons', (definition.number - 1) % 15);
   if ((await read()).overlay === 'lesson') await click('lessonButton');
   assert.equal((await read()).state.level.id, definition.id);

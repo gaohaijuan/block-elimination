@@ -2,9 +2,10 @@
 export type CampaignProgress = { version: 1; completed: string[]; lessonsSeen: string[] };
 
 export const CAMPAIGN_STORAGE_KEY = 'wood-blocks.campaign.v1';
-export const CAMPAIGN_LEVEL_IDS: readonly string[] = Array.from({ length: 30 }, (_, index) => `level-${String(index + 1).padStart(2, '0')}`);
-const LESSON_UPDATES = ['level-07:colors-v1', 'level-10:colors-stars-v1'];
-const lessonIds = (ids: readonly string[]) => [...ids, ...LESSON_UPDATES.filter(key => ids.includes(key.split(':')[0]))];
+/** 100 campaign levels (docs/CAMPAIGN.md); level-01 … level-99, level-100. */
+export const CAMPAIGN_LEVEL_COUNT = 100;
+export const CAMPAIGN_LEVEL_IDS: readonly string[] = Array.from({ length: CAMPAIGN_LEVEL_COUNT }, (_, index) => `level-${String(index + 1).padStart(2, '0')}`);
+const lessonIds = (ids: readonly string[]) => ids;
 
 /** Unknown versions and damaged saves start clean; valid entries remain in level order. */
 export function sanitizeCampaign(value: unknown, ids: readonly string[] = CAMPAIGN_LEVEL_IDS): CampaignProgress {

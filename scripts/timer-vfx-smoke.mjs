@@ -9,7 +9,7 @@ import { LEVELS } from '../src/core/levels.ts';
 import { advanceLevelTime, createLevel, getLevelTimeBonus, getLevelTimeRemaining } from '../src/core/game.ts';
 
 // The npm entry keeps its old name, but the shipped campaign is now unlimited.
-assert.equal(LEVELS.length, 30);
+assert.equal(LEVELS.length, 100);
 for (const definition of LEVELS) {
   assert.equal(definition.timeLimitSeconds, null, `${definition.id}: every campaign level is unlimited`);
   const state = createLevel(definition.id);
@@ -91,8 +91,7 @@ try {
     return { labels, sprites, board: g.board, scale: g.scale, modal: g.modalRect(), buttons: g.modalButtons(),
       safeTop: g.safeTop, safeBottom: g.logicalH - g.safeBottom };
   }, modal);
-  const definitions = [1, 2, 3].map(count => LEVELS.find(level => level.goals.length === count &&
-    (count !== 3 || level.goals.some(goal => goal.kind === 'lines'))));
+  const definitions = [1, 2, 3].map(count => LEVELS.find(level => level.goals.length === count));
   for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 414, height: 896 }]) {
     await page.setViewportSize(viewport);
     await page.evaluate(({ width, height }) => window.__game.resize(width, height, 2, width === 320 ? 44 : 12,
@@ -105,7 +104,7 @@ try {
       assert.ok(!tasks.some(label => /倒计时|自由规划|不限时|时间|\d+:\d\d/.test(label.text)));
       const captions = tasks.filter(label => !/^\d+\/\d+$/.test(label.text)).sort((a, b) => a.x - b.x);
       const progress = tasks.filter(label => /^\d+\/\d+$/.test(label.text)).sort((a, b) => a.left - b.left);
-      const icons = result.sprites.filter(sprite => sprite.top < result.board.y && /^(tile_|goal_star_outline|goal_lines)/.test(sprite.id)).sort((a, b) => a.left - b.left);
+      const icons = result.sprites.filter(sprite => sprite.top < result.board.y && /^(tile_|goal_star_outline|goal_lines|goal_crate|goal_bomb|goal_combo)/.test(sprite.id)).sort((a, b) => a.left - b.left);
       assert.equal(captions.length, count); assert.equal(progress.length, count); assert.equal(icons.length, count);
       for (let i = 0; i < count; i++) {
         assert.ok(Math.abs(captions[i].x - (21 + 348 * (i + .5) / count)) < .01, 'goal groups spread evenly over the full strip');
@@ -266,5 +265,5 @@ try {
   await page.clock.runFor(2000); assert.deepEqual(await read(), before); assert.ok(before.timer == null); assert.equal(before.frame, null);
   assert.deepEqual(errors, []);
   await writeFile('.local/qa/timer-vfx/results.json', JSON.stringify({ protocol: 'unlimited-campaign-ui-v1', headers, wins, samples, flight, bulldozer, swept, errors }, null, 2) + '\n');
-  console.log('Unlimited/VFX UI smoke passed: all thirty levels untimed, no clock before/after real input, evenly spread one/two/three goals at 320/390/414, unclipped native settlements, no time score bonus, bomb arc/impact, progressive three-column bulldozer and reset/destroy guards.');
+  console.log('Unlimited/VFX UI smoke passed: all one hundred levels untimed, no clock before/after real input, evenly spread one/two/three goals at 320/390/414, unclipped native settlements, no time score bonus, bomb arc/impact, progressive three-column bulldozer and reset/destroy guards.');
 } finally { await browser?.close(); await new Promise(resolve => server.close(resolve)); }

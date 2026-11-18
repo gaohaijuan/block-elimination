@@ -77,7 +77,7 @@ try {
     assert.ok(!values.some(value => /12340|56780/.test(value.replaceAll(',', ''))), 'hidden score and balance are not drawn as bare numbers');
   };
   await assertGameplay(true); await capture('endless-playing');
-  for (const mechanic of ['lines', 'gems', 'colors', 'dual']) {
+  for (const mechanic of ['lines', 'bombs', 'crates', 'gems', 'steel', 'colors', 'combo', 'mixed']) {
     const definition = LEVELS.find(level => level.mechanic === mechanic);
     await start(definition); await assertGameplay(); await capture(`campaign-${mechanic}`);
     await page.evaluate(() => { const g = window.__game; g.overlay = 'lesson'; g.draw(); });

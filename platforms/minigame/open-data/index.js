@@ -9,7 +9,7 @@ function background(width, height) { context.clearRect(0, 0, width, height); con
 wx.onMessage(message => {
   if (message?.type !== 'leaderboard:render' || !Number.isFinite(message.width) || !Number.isFinite(message.height)) return;
   const width = Math.min(1600, Math.max(100, Math.round(message.width))), height = Math.min(2000, Math.max(100, Math.round(message.height)));
-  const key = message.levelId === 'overall' || /^level-(0[1-9]|[12]\d|30)$/.test(message.levelId) ? message.levelId : null;
+  const key = message.levelId === 'overall' || /^level-(0[1-9]|[1-9]\d|100)$/.test(message.levelId) ? message.levelId : null;
   if (!key) return;
   const version = ++requestVersion;
   canvas.width = width; canvas.height = height; background(width, height);

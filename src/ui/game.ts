@@ -341,11 +341,10 @@ export class GameApp {
     this.economy = economy;
     try { this.options.onEconomyChange?.(economy); } catch { /* Keep in-memory rewards and inventory usable. */ }
   }
-  private lessonKey() {
-    return this.levelDefinition?.mechanic === 'colors' ? 'level-07:colors-v1' : this.levelDefinition?.mechanic === 'dual' ? 'level-10:colors-stars-v1' : this.levelDefinition?.id ?? '';
-  }
+  private lessonKey() { return this.levelDefinition?.id ?? ''; }
+  /** The first level of each mechanic (its learning level) explains it once. */
   private needsLesson() {
-    return !!this.levelDefinition && (this.levelDefinition.learning || this.levelDefinition.mechanic === 'colors' || this.levelDefinition.mechanic === 'dual') && !this.campaignProgress.lessonsSeen.includes(this.lessonKey());
+    return !!this.levelDefinition && this.levelDefinition.learning && !this.campaignProgress.lessonsSeen.includes(this.lessonKey());
   }
   private finishCampaignVictory() {
     if (!this.levelDefinition || this.state.status !== 'won' || this.levelDefinition.lab) return;
@@ -447,7 +446,7 @@ export class GameApp {
     this.stopRotation(); this.pointerCancel(); this.overlay = 'levels'; this.toast.at = 0; this.postponeGuide(); this.invalidate();
     const current = this.state.status === 'playing' ? LEVELS.findIndex(level => level.id === this.state.level?.id) : -1;
     this.levelPage = this.levelDefinition?.lab && this.labEnabled ? LEVEL_PAGES : Math.floor((current >= 0 ? current : getNextLevelIndex(this.campaignProgress)) / LEVELS_PER_PAGE);
-    this.announce(`闯关模式，共30关，已完成${this.campaignProgress.completed.length}关。消线、星星、颜色与组合目标交替，完成前关解锁下一关。`);
+    this.announce(`闯关模式，共${LEVELS.length}关，已完成${this.campaignProgress.completed.length}关。炸弹、木箱、星星、铁块、颜色与连消轮流登场再混合，完成前关解锁下一关。`);
   }
   private startLevel(id: string) {
     const index = LEVELS.findIndex(level => level.id === id), lab = LAB_LEVELS.some(level => level.id === id);
@@ -1843,7 +1842,7 @@ export class GameApp {
     this.outlined(`${this.levelPage + 1}/${this.levelPages}`, 195, pager[0].y + pager[0].h / 2, 20);
     const resume = this.state.mode === 'level' && this.state.status === 'playing';
     this.pageButton(null, 'btn_green', this.levelMenuButtons()[0],
-      resume ? `继续 ${this.levelLabel()}` : completed === LEVELS.length ? '重玩 第30关' : `继续 第${next + 1}关`, 24);
+      resume ? `继续 ${this.levelLabel()}` : completed === LEVELS.length ? `重玩 第${LEVELS.length}关` : `继续 第${next + 1}关`, 24);
     const message = Date.now() - this.toast.at < 2300 ? this.toast.text : '';
     if (message) this.drawPageToast(Date.now());
   }
@@ -2002,7 +2001,7 @@ export class GameApp {
       const goals = getLevelGoals(this.state), buttons = this.modalButtons();
       if (won) {
         const all = this.campaignProgress.completed.length === LEVELS.length;
-        this.text(level.lab ? `${this.levelLabel(level)} 完成` : all ? '30 关全部完成' : `第 ${level.number} 关完成`, 195, b.y + 31, 24, '#fff8e7', 'center', 750);
+        this.text(level.lab ? `${this.levelLabel(level)} 完成` : all ? `${LEVELS.length} 关全部完成` : `第 ${level.number} 关完成`, 195, b.y + 31, 24, '#fff8e7', 'center', 750);
         const stars = this.settlement?.stars ?? 1;
         for (let i = 0; i < 3; i++) this.icon(i < stars ? 'rating_star_gold' : 'rating_star_dim', 133 + i * 62, b.y + 87, i === 1 ? 54 : 48);
         this.text(`${this.state.score} 分`, 195, b.y + 135, 27, '#fff7d6', 'center', 700);

@@ -52,7 +52,7 @@ test('configured cloud requests use the current level and never send a caller id
 test('invalid scores, unsupported SDKs and cloud failures return explicit empty states', async () => {
   let requests = 0;
   const gateway = createWechatLeaderboard({ cloud: { init() {}, async callFunction() { requests++; throw new Error('offline'); } } }, enabled);
-  for (const value of [{ ...score, levelId: 'level-31' }, { ...score, score: 1.5 }, { ...score, score: 21 }, { ...score, stars: 4 }]) {
+  for (const value of [{ ...score, levelId: 'level-101' }, { ...score, score: 1.5 }, { ...score, score: 21 }, { ...score, stars: 4 }]) {
     assert.equal((await gateway.submit(value)).status, 'error');
   }
   assert.equal(requests, 0);
@@ -235,7 +235,7 @@ test('cloud score validation derives stars from the deployment thresholds rather
   assert.equal(validateSubmission(score, limits), true);
   assert.equal(validateSubmission({ ...score, score: 100, stars: 3 }, limits), false);
   assert.equal(validateSubmission({ ...score, score: 50_000 }, limits), false);
-  assert.equal(validateSubmission({ ...score, levelId: 'level-31' }, limits), false);
+  assert.equal(validateSubmission({ ...score, levelId: 'level-101' }, limits), false);
 });
 
 test('cloud score bounds include a configured countdown bonus while legacy limits default to zero', () => {
@@ -249,7 +249,7 @@ test('cloud score bounds include a configured countdown bonus while legacy limit
   }
 });
 
-test('the deployment star thresholds match the current thirty authored levels', () => {
+test('the deployment star thresholds match the current one hundred authored levels', () => {
   const deployed = JSON.parse(readFileSync(new URL('../cloudfunctions/leaderboard/levels.json', import.meta.url), 'utf8'));
   assert.deepEqual(deployed, Object.fromEntries(LEVELS.map(level => [level.id, { maxMoves: level.maxMoves, starScores: level.starScores,
     maxTimeBonus: typeof level.timeLimitSeconds === 'number' ? Math.ceil(level.timeLimitSeconds) * 10 : 0 }])));

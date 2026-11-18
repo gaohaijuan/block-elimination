@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { createGame, createLevel, placePiece } from '../src/core/game.ts';
+import { createGame, createLevel, findHint, placePiece } from '../src/core/game.ts';
 import { LEVELS } from '../src/core/levels.ts';
 import { COLOR_COUNT } from '../src/core/colors.ts';
 import { chooseBlindMove, firstTrayBranches, legalMoves, previewMove, runBlind } from '../scripts/pacing-bench.mjs';
@@ -14,6 +14,10 @@ const colorIndependent = (state: ReturnType<typeof createGame>) => ({ ...state,
   board: state.board.map(row => row.map(value => Number(value !== 0))),
   pieces: state.pieces.map(piece => piece && Object.fromEntries(Object.entries(piece).filter(([key]) => key !== 'color'))),
 });
+// The pacing bench's independent model knows lines, stars and colours only; crates, steel, bombs and combo goals use the runtime.
+const usesLabRules = (definition: (typeof LEVELS)[number]) => !!definition.bombs || definition.goals.some(goal => ['crates', 'bombs', 'combo'].includes(goal.kind)) ||
+  definition.board.some(row => row.some(value => value > COLOR_COUNT));
+const CLASSIC = LEVELS.filter(definition => !usesLabRules(definition));
 function verifyPalette(state: ReturnType<typeof createGame>) {
   assert.ok(state.board.flat().every(value => Number.isInteger(value) && value >= 0 && value <= COLOR_COUNT));
   assert.ok(state.pieces.every(piece => !piece || Number.isInteger(piece.color) && piece.color! >= 0 && piece.color! < COLOR_COUNT));
@@ -39,7 +43,7 @@ test('five-color endless preserves accepted occupancy, shapes, RNG and scoring o
 });
 
 test('the independent visible-tray model agrees with actual clears and newly placed stars', () => {
-  for (const definition of LEVELS) {
+  for (const definition of CLASSIC) {
     let state = createLevel(definition.id);
     for (let step = 0; step < 12 && state.status === 'playing'; step++) {
       const move = chooseBlindMove(state, definition, 19, 'tray-beam');
@@ -57,14 +61,15 @@ test('all campaign starts offer many complete first-tray routes rather than one 
   for (const definition of LEVELS) {
     assert.ok(definition.flow, `${definition.id}: runtime supply follows the played board`);
     const state = createLevel(definition.id), branches = firstTrayBranches(state);
-    assert.ok(state.board.flat().filter(Boolean).length <= 22, `${definition.id}: initial board retains ample room`);
+    assert.ok(state.board.flat().filter(value => value >= 1 && value <= COLOR_COUNT).length <= 22, `${definition.id}: initial board retains ample room`);
+    assert.ok(state.board.flat().filter(Boolean).length <= 34, `${definition.id}: with crates and steel the board starts at most about half full`);
     assert.ok(branches.fullTrayFirstMoves >= 12, `${definition.id}: at least twelve distinct first actions permit all three blocks (${branches.fullTrayFirstMoves}/${branches.legalFirstMoves})`);
     assert.ok(branches.distinctOrigins >= 8, `${definition.id}: choices use several board positions`);
   }
 });
 
 test('visible-board policies can start differently, clear early and survive the next tray', () => {
-  for (const definition of LEVELS) {
+  for (const definition of CLASSIC) {
     const runs = [19, 120, 221].map(seed => runBlind({ createLevel, placePiece }, definition, seed, 'tray-beam', 12));
     assert.ok(runs.every(run => run.survivedFirstTray), `${definition.id}: reasonable policies use the first group`);
     assert.ok(runs.filter(run => run.survivedSecondTray).length >= 2, `${definition.id}: more than one independent choice survives a refill`);
@@ -89,7 +94,7 @@ test('campaign runtime ignores reference batches and route data after three diff
       for (const first of firstMoves) {
         let state = placePiece(initial, first.index, first.x, first.y)!.state;
         while (state.status === 'playing' && state.moves < 6) {
-          const move = chooseBlindMove(state, definition, 19, 'tray-beam');
+          const move = usesLabRules(definition) ? findHint(state) : chooseBlindMove(state, definition, 19, 'tray-beam');
           assert.ok(move, `${definition.id}: alternate opening keeps a legal visible choice`);
           state = placePiece(state, move.index, move.x, move.y)!.state;
         }

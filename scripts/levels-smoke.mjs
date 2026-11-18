@@ -15,7 +15,7 @@ await once(server, 'listening');
 const url = `http://127.0.0.1:${server.address().port}/?debug=1&home=0&stamina=free`;
 const localChrome = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || (existsSync(localChrome) ? localChrome : undefined);
-const lessonIds = [...LEVELS.filter(level => level.learning).map(level => level.id), 'level-07:colors-v1', 'level-10:colors-stars-v1'];
+const lessonIds = LEVELS.filter(level => level.learning).map(level => level.id);
 const errors = [];
 const startedAt = Date.now();
 let browser;
@@ -179,10 +179,10 @@ try {
       snapshot = await d.read();
       assert.deepEqual(snapshot.state, initial, `${definition.id}: restart restores an untimed challenge normally`);
     }
-    if ([1, 4, 7, 10, 14, 18, 25, 29, 30].includes(definition.number)) {
+    if ([1, 3, 9, 15, 19, 29, 39, 49, 64, 100].includes(definition.number)) {
       await page.waitForTimeout(40); await page.screenshot({ path: `.local/qa/campaign-${definition.id}-start.png` });
     }
-    if ([4, 10].includes(definition.number)) {
+    if ([19, 25].includes(definition.number)) {
       assert.ok(snapshot.state.pieces.some(piece => piece?.star), `${definition.id}: an incoming star is visible in the tray`);
       assert.ok(snapshot.state.level.gems.length > 0, `${definition.id}: placed and incoming stars can be compared`);
       await page.screenshot({ path: `.local/qa/campaign-${definition.id}-candidate-stars.png` });
@@ -209,7 +209,7 @@ try {
     assert.equal(snapshot.best, 10, 'campaign scores never write the endless personal best');
     assert.equal(snapshot.savedBest, '10');
 
-    if ([1, 10, 14, 18, 29, 30].includes(definition.number)) {
+    if ([1, 3, 9, 14, 49, 100].includes(definition.number)) {
       await page.waitForTimeout(650); await page.screenshot({ path: `.local/qa/campaign-${definition.id}-won.png` });
     }
     if ([1, 14].includes(definition.number)) {
@@ -242,20 +242,20 @@ try {
       await page.reload(); await page.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));
       snapshot = await d.read(); reloadEndless = structuredClone(snapshot);
       assert.deepEqual(snapshot.progress.completed, completedIds, 'completion survives re-opening');
-      assert.deepEqual(snapshot.progress.lessonsSeen, lessonIds);
+      assert.deepEqual(snapshot.progress.lessonsSeen, lessonIds.filter(id => completedIds.includes(id)), 'lessons seen so far survive re-opening');
       assert.equal(snapshot.state.mode, 'endless');
       await d.openMap(); await d.click('levelMenuButtons', 0);
       assert.equal((await d.read()).state.level.id, LEVELS[index + 1].id, 'reload continues at level eleven');
     } else {
       await d.click('modalButtons', 0);
       if (index < LEVELS.length - 1) assert.equal((await d.read()).state.level.id, LEVELS[index + 1].id);
-      else assert.equal((await d.read()).overlay, 'levels', 'all thirty levels return to the completed map');
+      else assert.equal((await d.read()).overlay, 'levels', 'all one hundred levels return to the completed map');
     }
   }
-  assert.equal(lessonCount, 4);
+  assert.equal(lessonCount, lessonIds.length, 'every mechanic explains itself once, on its first level');
   assert.deepEqual((await d.read()).progress.lessonsSeen, lessonIds);
   await d.click('levelMenuButtons', 0);
-  assert.equal((await d.read()).state.level.id, LEVELS[29].id, 'the finished campaign has a valid replay destination');
+  assert.equal((await d.read()).state.level.id, LEVELS[LEVELS.length - 1].id, 'the finished campaign has a valid replay destination');
   assert.equal((await d.read()).overlay, null);
 
   // This isolated blocked fixture checks that stale clock data cannot disable revival;
@@ -283,7 +283,7 @@ try {
 
   // The dual-goal HUD is the tightest phone layout. Real map input selects a
   // previously completed dual level after native capsule metrics are applied.
-  const dualIndex = LEVELS.findIndex(level => level.mechanic === 'dual' && level.goals.length === 3);
+  const dualIndex = LEVELS.findIndex(level => level.goals.length === 3);
   assert.ok(dualIndex >= 0, 'the maximum three-target HUD is checked on compact phones');
   for (const native of [false, true]) {
     await page.setViewportSize({ width: 320, height: 568 });
@@ -302,7 +302,7 @@ try {
     });
     assert.ok(!layout.labels.some(label => /分数|金币|最高分|三星进度/.test(label.text)), 'gameplay has no score, rating progress or coin balance');
     assert.ok(!layout.labels.some(label => /倒计时|限时|自由规划|剩余时间|时间奖励/.test(label.text)), 'gameplay has no timing text');
-    const names = LEVELS[dualIndex].goals.map(goal => goal.kind === 'lines' ? '消除行列' : goal.kind === 'gems' ? '收集星星' : `${COLOR_NAMES[goal.color]}方块`);
+    const names = LEVELS[dualIndex].goals.map(goal => ({ lines: '消除行列', gems: '收集星星', crates: '打碎木箱', bombs: '引爆炸弹', combo: '打出连消' })[goal.kind] ?? `${COLOR_NAMES[goal.color]}方块`);
     const taskLabels = layout.labels.filter(label => label.y < layout.board.y && names.includes(label.text));
     assert.deepEqual(taskLabels.map(label => label.text), names, 'the task strip contains only the active objectives');
     taskLabels.forEach((label, i) => {
@@ -357,18 +357,17 @@ try {
   await migrationPage.goto(url); await migrationPage.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));
   const migrated = driver(migrationPage);
   const oldWins = (await migrated.read()).progress.completed;
-  for (const [index, token] of [[6, 'level-07:colors-v1'], [9, 'level-10:colors-stars-v1']]) {
+  // A save that already saw the lessons never shows them again, and opening levels never clears wins.
+  for (const index of [2, 8]) {
     await migrated.choose(index);
-    assert.equal((await migrated.read()).overlay, 'lesson');
-    await migrated.click('lessonButton');
-    assert.ok((await migrated.read()).progress.lessonsSeen.includes(token));
-    assert.deepEqual((await migrated.read()).progress.completed, oldWins, 'updating a lesson never clears completed levels');
+    assert.equal((await migrated.read()).overlay, null, 'an acknowledged lesson stays acknowledged');
+    assert.deepEqual((await migrated.read()).progress.completed, oldWins);
   }
   await migrationPage.reload(); await migrationPage.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));
-  for (const index of [6, 9]) { await migrated.choose(index); assert.equal((await migrated.read()).overlay, null); }
+  assert.deepEqual((await migrated.read()).progress.completed, oldWins, 'wins survive a reload');
   await migrationContext.close();
   assert.deepEqual(errors, []);
-  console.log(`Campaign UI smoke passed: thirty real-pointer wins (${totalMoves} moves, ${((Date.now() - startedAt) / 1000).toFixed(1)} seconds), no countdown or hidden move limit, pure-score stars, four one-time lessons, sequential locks, three-page map, replay/continue/reload, stale-clock revival, distributed compact/native multi-goal layouts, best-score isolation and unavailable-storage recovery.`);
+  console.log(`Campaign UI smoke passed: one hundred real-pointer wins (${totalMoves} moves, ${((Date.now() - startedAt) / 1000).toFixed(1)} seconds), no countdown or hidden move limit, pure-score stars, seven one-time lessons, sequential locks, seven-page map, replay/continue/reload, stale-clock revival, distributed compact/native multi-goal layouts, best-score isolation and unavailable-storage recovery.`);
 } finally {
   await browser?.close();
   await new Promise(resolve => server.close(resolve));

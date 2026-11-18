@@ -22,7 +22,7 @@ export interface LeaderboardGateway {
 }
 
 const REQUEST_TIMEOUT_MS = 12_000;
-const validLevel = (id: unknown): id is string => typeof id === 'string' && /^level-(0[1-9]|[12]\d|30)$/.test(id);
+const validLevel = (id: unknown): id is string => typeof id === 'string' && /^level-(0[1-9]|[1-9]\d|100)$/.test(id);
 const validScore = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) >= 0 && Number(value) <= 50_000;
 const empty = (status: LeaderboardResult['status'], message: string): LeaderboardResult => ({ status, entries: [], message });
 

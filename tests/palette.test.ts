@@ -13,7 +13,8 @@ test('gameplay color indices, labels and ordinary/starred art share five distinc
   assert.deepEqual(STAR_TILE_IDS, TILE_IDS.map(id => `${id}_star`));
   assert.equal(new Set(COLOR_BASES).size, COLOR_COUNT);
   for (const definition of LEVELS) {
-    assert.ok(definition.board.every(row => row.every(value => Number.isInteger(value) && value >= 0 && value <= COLOR_COUNT)));
+    // 1–5 are the five colours; 6 (steel) and 7 (crate) are special cells, not colours.
+    assert.ok(definition.board.every(row => row.every(value => Number.isInteger(value) && value >= 0 && value <= COLOR_COUNT + 2)));
     assert.ok(definition.batches.every(batch => batch.every(piece => Number.isInteger(piece.color) && piece.color! >= 0 && piece.color! < COLOR_COUNT)));
     const colors = definition.goals.filter(goal => goal.kind === 'color').map(goal => goal.color);
     assert.ok(colors.every(color => Number.isInteger(color) && color! >= 0 && color! < COLOR_COUNT));
@@ -58,9 +59,9 @@ test('the legacy seven-color mapping is explicit and never treats invalid data a
 });
 
 test('five-color definitions retain v1 completion, lesson, score and claimed economy records', () => {
-  const campaign = sanitizeCampaign({ version: 1, completed: ['level-01', 'level-07'], lessonsSeen: ['level-01', 'level-07:colors-v1'] });
+  const campaign = sanitizeCampaign({ version: 1, completed: ['level-01', 'level-07'], lessonsSeen: ['level-01', 'level-07'] });
   assert.deepEqual(campaign.completed, ['level-01', 'level-07']);
-  assert.deepEqual(campaign.lessonsSeen, ['level-01', 'level-07:colors-v1']);
+  assert.deepEqual(campaign.lessonsSeen, ['level-01', 'level-07']);
   const economy = sanitizeEconomy({ version: 1, coins: 15,
     inventory: { hint: 2, rotate: 1, refresh: 0, bomb: 1, bulldozer: 0 },
     levels: { 'level-07': { bestScore: 470, stars: 2, rewardStars: 2 } },

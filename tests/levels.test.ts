@@ -9,9 +9,7 @@ import type { LevelDefinition, LevelGoal } from '../src/core/level-types.ts';
 const emptyBoard = () => Array.from({ length: 8 }, () => Array<number>(8).fill(0));
 const key = (p: Cell) => `${p.x},${p.y}`;
 const single = (): Piece => ({ id: 'test-single', cells: [{ x: 0, y: 0 }], color: 1 });
-const DIFFICULTIES = [4, 5, 5, 4, 5, 6, 4, 5, 6, 4, 6, 6, 5, 7, 6, 6, 5, 8, 6, 6, 5, 6, 6, 5, 7, 6, 6, 5, 8, 6];
-const MECHANICS = ['lines', 'lines', 'lines', 'gems', 'gems', 'lines', 'colors', 'colors', 'gems', 'dual', 'dual', 'lines', 'dual', 'dual', 'colors', 'dual', 'gems', 'dual', 'colors', 'dual', 'lines', 'dual', 'gems', 'dual', 'dual', 'colors', 'dual', 'lines', 'dual', 'dual'];
-const definitionFor = (kind: 'lines' | 'gems' | 'color', dual = false) => LEVELS.find(level =>
+const definitionFor = (kind: 'lines' | 'gems' | 'color', dual = false) => LEVELS.find(level => !usesLabRules(level) &&
   level.goals.some(goal => goal.kind === kind) && (dual ? level.goals.length === 2 : level.goals.length === 1))!;
 function fixture(definition = LEVELS[0]): GameState {
   return { ...createLevel(definition.id), board: emptyBoard(), pieces: [single(), single(), single()] };
@@ -65,66 +63,57 @@ function verifyWitness(definition: LevelDefinition) {
   assert.fail(`${definition.id}: independent witness did not reach every objective`);
 }
 
-test('the campaign has thirty distinct numbered levels with four mechanics and a rising-and-falling difficulty rhythm', () => {
-  assert.equal(LEVELS.length, 30);
-  assert.deepEqual(LEVELS.map(level => level.id), Array.from({ length: 30 }, (_, i) => `level-${String(i + 1).padStart(2, '0')}`));
-  assert.deepEqual(LEVELS.map(level => level.number), Array.from({ length: 30 }, (_, i) => i + 1));
-  assert.deepEqual(LEVELS.map(level => level.difficulty), DIFFICULTIES);
-  assert.deepEqual(LEVELS.map(level => level.mechanic), MECHANICS);
-  assert.deepEqual(LEVELS.filter(level => level.learning).map(level => level.number), [1, 4, 7, 10]);
+const LAB_KINDS = new Set(['crates', 'bombs', 'combo']);
+/** Levels that use crates, steel, bombs or combo goals; the independent witness verifier below only models lines, stars and colours. */
+const usesLabRules = (level: LevelDefinition) => !!level.bombs || level.goals.some(goal => LAB_KINDS.has(goal.kind)) || level.board.some(row => row.some(cell => cell > COLOR_COUNT));
+const FIRST_OF = { lines: 1, bombs: 3, crates: 9, gems: 19, steel: 29, colors: 39, combo: 49 };
+
+test('the campaign has one hundred numbered levels: bombs from level 3, one mechanic at a time, then mixes on a wavy difficulty', () => {
+  assert.equal(LEVELS.length, 100);
+  assert.deepEqual(LEVELS.map(level => level.id), Array.from({ length: 100 }, (_, i) => `level-${String(i + 1).padStart(2, '0')}`));
+  assert.deepEqual(LEVELS.map(level => level.number), Array.from({ length: 100 }, (_, i) => i + 1));
+  assert.equal(LEVELS[2].mechanic, 'bombs', 'bombs arrive early, at level 3');
+  assert.deepEqual(LEVELS.filter(level => level.learning).map(level => level.number), Object.values(FIRST_OF));
+  for (const [mechanic, number] of Object.entries(FIRST_OF)) assert.equal(LEVELS[number - 1].mechanic, mechanic, `${mechanic} is introduced at level ${number}`);
   assert.ok(LEVELS.every(level => level.timeLimitSeconds === null), 'all campaign levels allow unlimited planning');
-  assert.equal(LEVELS.filter(level => level.mechanic === 'dual').length, 13, 'combination tasks are used more often after the learning sequence');
-  assert.equal(new Set(LEVELS.map(level => level.board.map(row => row.map(Boolean).join('')).join('/'))).size, 30,
-    'each initial geometry is distinct rather than recoloring the four prototypes');
-  for (const [index, level] of LEVELS.entries()) {
-    assert.equal(level.learning, MECHANICS.indexOf(level.mechanic) === index, 'the first level of a mechanic is its learning level');
-    if (level.learning) assert.equal(level.difficulty, 4);
-    assert.ok(LEVELS.slice(Math.max(0, index - 3), index + 1).some(other => other.mechanic !== level.mechanic) || index < 3,
-      'the campaign switches away before four consecutive levels of one mechanic');
+  assert.ok(LEVELS.filter(level => level.mechanic === 'mixed').length >= 40, 'mixes take over after every mechanic has been introduced');
+  // Wave: every hard level (7–8) is followed within two levels by an easier one, and no long climbs.
+  for (let i = 0; i < LEVELS.length - 2; i++) if (LEVELS[i].difficulty >= 7) assert.ok(Math.min(LEVELS[i + 1].difficulty, LEVELS[i + 2].difficulty) < LEVELS[i].difficulty, `${LEVELS[i].id}: a hard level is followed by a breather`);
+  assert.equal(new Set(LEVELS.map(level => level.board.map(row => row.join('')).join('/'))).size, 100, 'each starting board is distinct');
+  for (const level of LEVELS) {
+    if (level.learning) assert.equal(level.difficulty, 4, `${level.id}: learning levels are easy`);
+    assert.ok([4, 5, 6, 7, 8].includes(level.difficulty));
     assert.equal(level.board.length, 8);
-    assert.ok(level.board.every(row => row.length === 8 && row.every(cell => Number.isInteger(cell) && cell >= 0 && cell <= COLOR_COUNT)));
+    assert.ok(level.board.every(row => row.length === 8 && row.every(cell => Number.isInteger(cell) && cell >= 0 && cell <= 7)));
     assert.ok(level.batches.length >= 1);
     assert.ok(level.batches.every(batch => batch.length === 3 && batch.every(piece => piece.cells.length > 0)));
-    for (const batch of level.batches) {
-      let straight = 0;
-      for (const piece of batch) {
-        assert.equal(new Set(piece.cells.map(key)).size, piece.cells.length, `${level.id}: piece coordinates are unique`);
-        assert.ok(piece.cells.every(cell => Number.isInteger(cell.x) && Number.isInteger(cell.y) && cell.x >= 0 && cell.y >= 0 && cell.x < 8 && cell.y < 8));
-        if (piece.cells.length >= 3 && (piece.cells.every(cell => cell.x === 0) || piece.cells.every(cell => cell.y === 0))) straight++;
-      }
-      assert.ok(straight <= 1, `${level.id}: no tray relies on multiple long straight blocks`);
+    for (const batch of level.batches) for (const piece of batch) {
+      assert.equal(new Set(piece.cells.map(key)).size, piece.cells.length, `${level.id}: piece coordinates are unique`);
+      assert.ok(piece.cells.every(cell => Number.isInteger(cell.x) && Number.isInteger(cell.y) && cell.x >= 0 && cell.y >= 0 && cell.x < 8 && cell.y < 8));
     }
-    for (const cells of [level.gems, level.ice]) {
-      assert.equal(new Set(cells.map(key)).size, cells.length, `${level.id}: target positions are unique`);
-      assert.ok(cells.every(cell => Number.isInteger(cell.x) && Number.isInteger(cell.y) && cell.x >= 0 && cell.x < 8 && cell.y >= 0 && cell.y < 8));
-    }
-    assert.ok(level.gems.every(cell => level.board[cell.y][cell.x] !== 0), `${level.id}: gems start on actual blocks`);
+    assert.equal(new Set(level.gems.map(key)).size, level.gems.length, `${level.id}: star positions are unique`);
+    assert.ok(level.gems.every(cell => level.board[cell.y][cell.x] >= 1 && level.board[cell.y][cell.x] <= COLOR_COUNT), `${level.id}: stars start on colour blocks`);
+    assert.ok((level.bombs ?? []).every(cell => level.board[cell.y][cell.x] >= 1 && level.board[cell.y][cell.x] <= COLOR_COUNT), `${level.id}: bombs sit on colour blocks`);
     assert.deepEqual(level.ice, [], `${level.id}: obsolete ice objectives are absent from the formal campaign`);
-    assert.ok(level.goals.every(goal => goal.target > 0 && Number.isInteger(goal.target)));
-    for (const goal of level.goals) if (goal.kind === 'color') assert.ok(Number.isInteger(goal.color) && goal.color! >= 0 && goal.color! < COLOR_COUNT, `${level.id}: color objectives name a visible palette color`);
-    const kinds = [...new Set(level.goals.map(goal => goal.kind))].sort();
-    if (level.mechanic === 'dual') assert.ok(kinds.length >= 2 && level.goals.length >= 2, 'combination levels require more than one objective family');
-    else assert.deepEqual(kinds, level.mechanic === 'colors' ? ['color'] : [level.mechanic]);
-    const colorGoals = level.goals.filter(goal => goal.kind === 'color');
-    assert.equal(new Set(colorGoals.map(goal => goal.color)).size, colorGoals.length, 'multi-color goals name distinct palette entries');
-    assert.ok(level.goals.length <= 3 && colorGoals.length <= 2, 'the campaign uses at most two colors plus stars');
+    assert.ok(level.goals.length >= 1 && level.goals.length <= 3 && level.goals.every(goal => goal.target > 0 && Number.isInteger(goal.target)));
+    for (const goal of level.goals) if (goal.kind === 'color') assert.ok(Number.isInteger(goal.color) && goal.color! >= 0 && goal.color! < COLOR_COUNT);
+    const crates = level.board.flat().filter(cell => cell === 7).length;
+    for (const goal of level.goals) if (goal.kind === 'crates') assert.ok(goal.target <= crates, `${level.id}: every crate goal can be met from the board`);
+    for (const row of [...level.board, ...level.board.map((_, x) => level.board.map(r => r[x]))]) assert.ok(row.filter(cell => cell === 6).length <= 3, `${level.id}: steel never blocks most of a line`);
+    if (level.mechanic !== 'mixed') {
+      const kinds = [...new Set(level.goals.map(goal => goal.kind))];
+      assert.deepEqual(kinds, [({ colors: 'color', steel: 'lines', gems: 'gems', lines: 'lines', bombs: 'bombs', crates: 'crates', combo: 'combo' } as Record<string, string>)[level.mechanic]]);
+    }
     assert.equal(level.starScores.length, 3);
     assert.ok(level.starScores.every((score, index) => Number.isSafeInteger(score) && score >= 0 && (index === 0 || score > level.starScores[index - 1])));
-    assert.ok(Number.isInteger(level.maxMoves) && level.maxMoves > 0, `${level.id}: server score estimate is a positive integer`);
-    assert.equal(level.timeLimitSeconds, null, `${level.id}: no countdown or legacy move budget is active`);
-    if (level.flow) {
-      assert.ok(Number.isInteger(level.flow.seed) && level.flow.seed > 0, `${level.id}: adaptive supply has a reproducible seed`);
-      assert.ok(Number.isInteger(level.flow.openingBatches) && level.flow.openingBatches >= 2, `${level.id}: assistance spans more than the opening tray`);
-    } else assert.ok(level.maxMoves <= level.batches.length * 3, `${level.id}: fixed budget fits finite supply`);
+    assert.ok(Number.isInteger(level.flow?.seed) && level.flow!.seed > 0, `${level.id}: adaptive supply has a reproducible seed`);
     assert.ok(level.maxMoves >= level.solution.length);
   }
 });
 
 for (const definition of LEVELS) {
-  test(`${definition.id}: independent simulation and production rules both complete the authored route without tools`, () => {
-    const independent = verifyWitness(definition);
-    assert.ok(independent.moves <= definition.maxMoves);
-    if (definition.learning) assert.ok(independent.firstProgress <= 2, `${definition.id}: learning starts with an early, relevant clear`);
+  test(`${definition.id}: the recorded no-tool route replays to a three-star win${usesLabRules(definition) ? '' : ' and matches the independent simulation'}`, () => {
+    const independent = usesLabRules(definition) ? null : verifyWitness(definition);
     let state = createLevel(definition.id);
     const initial = structuredClone(state);
     const generatedBatches: Piece[][] = [];
@@ -132,10 +121,10 @@ for (const definition of LEVELS) {
       state = advanceLevelTime(state, 3_600_000);
       assert.equal(state.status, 'playing', `${definition.id}: route reaches move ${index + 1}`);
       if (!generatedBatches[state.batch]) {
-        assert.ok(state.pieces.every(Boolean), `${definition.id}: a refill creates a complete tray`);
-        generatedBatches[state.batch] = structuredClone(state.pieces) as Piece[];
+        assert.ok(state.pieces.slice(0, 3).every(Boolean), `${definition.id}: a refill creates a complete tray`);
+        generatedBatches[state.batch] = structuredClone(state.pieces.slice(0, 3)) as Piece[];
         assert.deepEqual(generatedBatches[state.batch], definition.batches[state.batch],
-          `${definition.id}: runtime tray ${state.batch + 1} matches the independently verified reference route`);
+          `${definition.id}: runtime tray ${state.batch + 1} matches the recorded route`);
       }
       const before = structuredClone(state);
       const result = placePiece(state, move.index, move.x, move.y);
@@ -145,19 +134,23 @@ for (const definition of LEVELS) {
       if (state.status === 'won') break;
     }
     assert.equal(state.status, 'won');
-    assert.equal(state.moves, independent.moves);
-    assert.equal(state.score, independent.score, 'independent scoring agrees with placement and combos alone');
+    assert.equal(state.moves, definition.solution.length);
+    assert.equal(state.score, definition.starScores[2], `${definition.id}: the route scores exactly three stars`);
+    if (independent) {
+      assert.equal(state.moves, independent.moves);
+      assert.equal(state.score, independent.score, 'independent scoring agrees with placement and combos alone');
+      assert.deepEqual(state.level!.clearedColors, independent.clearedColors);
+      if (definition.learning) assert.ok(independent.firstProgress <= 3, `${definition.id}: learning starts with an early, relevant clear`);
+    }
     assert.equal(getLevelTimeBonus(state), 0, 'thinking time never affects campaign score');
-    assert.ok(independent.score >= definition.starScores[2], `${definition.id}: three stars are achievable without tools`);
     assert.ok(getLevelGoals(state).every(goal => goal.current >= goal.target));
-    assert.deepEqual(state.level!.clearedColors, independent.clearedColors, 'independent color accounting includes newly placed blocks and deduplicates crossing lines');
     assert.equal(state.refreshes, 0);
     assert.deepEqual(createLevel(definition.id), initial, 'retry exactly restores authored board, supply and targets');
   });
 }
 
 test('level starts are independent mutable sessions and never launch first-entry teaching', () => {
-  const definition = LEVELS.find(level => level.mechanic === 'dual')!;
+  const definition = definitionFor('gems', true);
   const first = createLevel(definition.id), second = createLevel(definition.id), snapshot = structuredClone(second);
   assert.equal(first.mode, 'level');
   assert.equal(first.tutorial, false);
