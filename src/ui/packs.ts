@@ -10,8 +10,8 @@ export type ArtPack = 'main' | 'art' | 'fx';
 export const SUBPACKAGES: readonly Exclude<ArtPack, 'main'>[] = ['art', 'fx'];
 
 const MAIN = new Set(['bg', 'title_logo']);
-// Lesson pictures, the home hero, new-mechanic art and effects; praise word art also lives here.
-const FX = /^(hero_home|art_lesson_|card_lesson|title_lesson|tile_crate|tile_steel|mark_bomb|fx_|goal_(crate|bomb|combo)|icon_combo_shield|slot_extra_)/;
+// Lesson pictures, the home hero, new-mechanic art, result popups and effects; praise word art also lives here.
+const FX = /^(hero_home|art_lesson_|card_lesson|title_lesson|tile_crate|tile_steel|mark_bomb|fx_|goal_(crate|bomb|combo)|icon_combo_shield|slot_extra_|ribbon_(win|lose)|star_(on|off)|plate_score|card_reward|row_goal|art_lose)/;
 
 export function pagePack(name: string): ArtPack {
   return MAIN.has(name) ? 'main' : FX.test(name) ? 'fx' : 'art';

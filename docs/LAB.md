@@ -31,7 +31,7 @@
 用户试玩反馈连消太难,已加连消保护和补牌偏向(数据见上)。这些数字只说明“都能过、不会卡死”,好不好玩以用户试玩为准。
 
 ## 美术(0.2.8 接入)
-来源 `/home/dev/block-art/mech/`(Codex 任务 block-mech-art)。棋盘:`tile_crate`、`tile_crate_cracked`、`tile_steel`、炸弹贴纸 `mark_bomb`;特效:`fx_blast`(爆炸火球,叠加混合)、`fx_chip_0..3`(从 fx_crate_chips 切出的木屑,木箱每挨一次打击飞 3 片);目标图标 `goal_crate`、`goal_bomb`、`goal_combo`;连消保护还在时目标栏标签前有小盾牌 `icon_combo_shield`;新玩法弹窗插画 `art_lesson_crates/bombs/steel/combo`(混合关仍用代码拼图)。额外格:未开启用 `slot_extra_locked` 金色卡片 + 橙字“+1格”;开启后只留淡金细框(Codex 的 slot_extra_open 奶油整卡太抢眼,未导入)。素材没加载时都退回代码画法。
+来源 `/home/dev/block-art/mech/`(Codex 任务 block-mech-art)。棋盘:`tile_crate`、`tile_crate_cracked`、`tile_steel`、炸弹贴纸 `mark_bomb`;特效:`fx_blast`(爆炸火球,叠加混合)、`fx_chip_0..3`(从 fx_crate_chips 切出的木屑,木箱每挨一次打击飞 3 片);目标图标 `goal_crate`、`goal_bomb`、`goal_combo`;连消保护还在时目标栏标签前有小盾牌 `icon_combo_shield`;新玩法弹窗插画 `art_lesson_crates/bombs/steel/combo`(混合关仍用代码拼图)。额外格(0.3.1 起):开启前后都用 block-extra-slot-art 的金色亮面框 `slot_extra_frame`(九宫格),框比格子高(上 13、下 7,矮屏 10/4),开启后“额外”角标 `tag_extra` 骑在框顶、不压方块;未开启时框里放视频图标 + 金字“+1格”。原来的奶油金虚线卡 `slot_extra_locked` 用户嫌质感差,已不导入。素材没加载时都退回代码画法。
 
 ## 已编进正式关卡(2026-11-18)
 用户试玩认可四种玩法(连消加了辅助),已编进 100 关正式闯关,炸弹放在第 3 关,见 docs/CAMPAIGN.md。测试关仍保留在测试版选关页最后一页,方便单独试玩。

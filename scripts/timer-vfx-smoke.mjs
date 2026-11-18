@@ -88,7 +88,9 @@ try {
     };
     if (modal) g.drawModal = function () { recording = true; try { return drawModal.call(this); } finally { recording = false; } };
     try { g.draw(); } finally { g.ctx.fillText = original; g.assets.draw = draw; g.drawModal = drawModal; g.pageArt.fit = fit; }
-    return { labels, sprites, board: g.board, scale: g.scale, modal: g.modalRect(), buttons: g.modalButtons(),
+    // Level results draw at full size and scale as a whole (resultLayout), so labels are compared with the unscaled sheet.
+    const layout = g.levelDefinition ? g.resultLayout() : { b: g.modalRect(), k: 1 };
+    return { labels, sprites, board: g.board, scale: g.scale, modal: layout.b, sheet: { top: layout.b.y - 41 * layout.k, bottom: layout.b.y + layout.b.h * layout.k }, buttons: g.modalButtons(),
       safeTop: g.safeTop, safeBottom: g.logicalH - g.safeBottom };
   }, modal);
   const definitions = [1, 2, 3].map(count => LEVELS.find(level => level.goals.length === count));
@@ -134,6 +136,7 @@ try {
         assert.ok(win.labels.every(label => !/时间奖励|倒计时|剩余.*秒/.test(label.text)), 'settlement has no time bonus text');
         assert.ok(win.labels.every(label => label.left >= 0 && label.right <= 390 && label.top >= win.modal.y && label.bottom <= win.modal.y + win.modal.h), 'multi-goal settlement text is not clipped');
         assert.ok(win.buttons.every(r => r.y >= win.safeTop && r.y + r.h <= win.safeBottom), 'settlement actions remain inside native safe areas');
+        assert.ok(win.sheet.top >= win.safeTop && win.sheet.bottom <= win.safeBottom, 'scaled settlement sheet and ribbon stay inside native safe areas');
         await page.screenshot({ path: `.local/qa/timer-vfx/unlimited-win-${count}-goals-320.png` }); wins.push({ count, ...win });
       }
     }

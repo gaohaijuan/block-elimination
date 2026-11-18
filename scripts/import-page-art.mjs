@@ -96,7 +96,7 @@ const SPRITES = [
   ['tool_refresh', 'tools-r3/icon_tool_refresh_A.png', 48, 48, null],
   ['tool_bomb', 'mech/mark_bomb.png', 48, 48, null],
   ['tool_bulldozer', 'r2/game/icon_tool_bulldozer.png', 48, 48, null],
-  ['goal_lines', 'r2/game/icon_goal_lines.png', 40, 16, null],
+  ['goal_lines', 'r2/game/icon_goal_lines.png', 46, 20, null],
   ['row_toggle', 'r2/pause/row_toggle.png', 278, 58, [108, 108, 108, 108]],
   ['toggle_on', 'r2/pause/toggle_on.png', 76, 36, null],
   ['toggle_off', 'r2/pause/toggle_off.png', 76, 36, null],
@@ -128,9 +128,18 @@ const SPRITES = [
   ['art_lesson_bombs', 'mech/art_lesson_bombs.png', 270, 170, null],
   ['art_lesson_steel', 'mech/art_lesson_steel.png', 270, 170, null],
   ['art_lesson_combo', 'mech/art_lesson_combo.png', 270, 170, null],
-  ['slot_extra_locked', 'mech/slot_extra_locked.png', 90, 94, [181, 181, 181, 181]],
-  ['slot_extra_frame', 'mech/slot_extra_frame.png', 90, 94, null],
+  ['slot_extra_frame', 'mech/slot_extra_frame.png', 90, 94, [84, 88, 84, 88]],
   ['tag_extra', 'mech/tag_extra.png', 56, 24, null],
+  // Level result popups (block-result-art).
+  ['ribbon_win', 'result/ribbon_win.png', 270, 80, null],
+  ['ribbon_lose', 'result/ribbon_lose.png', 270, 80, null],
+  ['star_on', 'result/star_on.png', 72, 68, null],
+  ['star_off', 'result/star_off.png', 72, 68, null],
+  ['fx_star_rays', 'result/fx_star_rays.png', 300, 176, null],
+  ['plate_score', 'result/plate_score.png', 213, 52, [289, 74, 289, 74]],
+  ['card_reward', 'result/card_reward.png', 286, 92, [132, 130, 132, 130]],
+  ['row_goal', 'result/row_goal.png', 284, 34, [138, 18, 138, 18]],
+  ['art_lose', 'result/art_lose.png', 230, 145, null],
 ];
 
 // The Codex cut-outs carry a thin dark rim (keyed off dark backgrounds, plus the sticker-style edge)

@@ -155,7 +155,7 @@ try {
   await start(definition); await lost(); await capture('campaign-loss-blocked');
   if (!process.argv.includes('--overlays-only')) {
     const labels = await text();
-    assert.ok(labels.includes('无处可放'), 'campaign failure comes from blocked placement');
+    assert.ok(labels.includes('剩余方块都没有可放位置'), 'campaign failure comes from blocked placement');
     assert.ok(!labels.some(label => /时间|倒计时|步数已用尽/.test(label)), 'failure has no time or move-budget exhaustion message');
   }
   await lost(); await page.evaluate(() => { window.__game.powerUses.revive = 1; }); await capture('campaign-loss-revive-used');
