@@ -1436,7 +1436,9 @@ export class GameApp {
       this.rounded(x + 2, y + 2, w - 4, h - 4, 7); c.stroke();
       c.globalAlpha = 1; c.translate(bx, by); c.rotate(-.35 + t * 1.1);
       c.shadowColor = '#ffcb64'; c.shadowBlur = 12;
-      this.icon('icon_bomb', 0, 0, 46 * (1 - t * .12)); c.restore();
+      const d = 46 * (1 - t * .12);
+      if (!this.pageArt.has('tool_bomb')) this.icon('icon_bomb', 0, 0, d); else this.pageArt.fit(c, 'tool_bomb', 0, 0, d, d);
+      c.restore();
       return;
     }
     const t = fx.kind === 'bomb' ? (age - 460) / 660 : age / 1100;
@@ -2217,7 +2219,8 @@ export class GameApp {
     if (id) this.hit(id, r);
     c.save(); if (id) this.pressScale(id, r);
     if (!this.pageArt.nine(c, sprite, r.x, r.y, r.w, r.h)) this.panel(r, '#2d86ef', r.h / 2);
-    const cy = r.y + r.h / 2 - r.h * .04;
+    // The big green/blue pills carry a thick lower lip, so their face centre sits a little high; the btn-r2 gold/grey pills are even.
+    const cy = r.y + r.h / 2 + (sprite === 'btn_gold' || sprite === 'btn_gray' ? r.h * .03 : -r.h * .04);
     if (icon) {
       c.font = `800 ${size}px ${FONT}`;
       const iw = size * 1.4, room = r.w - iw - 36;
@@ -2402,14 +2405,15 @@ export class GameApp {
     this.pageBg();
     this.backButton();
     if (!this.pageArt.has('title_shop')) this.outlined('道具商城', 195, top + 18, 30);
-    this.pageArt.fit(c, 'title_shop', 195, top + 18, 200, 62);
+    // As large as fits centred between the back button and the capsule (capsule starts near x 296).
+    this.pageArt.fit(c, 'title_shop', 195, top + 20, 194, 76);
     // Coin balance sits under the title's right end, clear of the capsule; icon and number stay together.
-    const coin = { x: 264, y: top + 58, w: 112, h: 32 };
+    const coin = { x: 264, y: top + 64, w: 112, h: 32 };
     if (!this.pageArt.nine(c, 'chip', coin.x, coin.y, coin.w, coin.h)) this.panel(coin, '#0b2a78', 16);
     this.pageArt.fit(c, 'icon_coin', coin.x + 18, coin.y + 16, 28, 24);
     this.outlined(String(this.economy.coins), coin.x + 38, coin.y + 16, 18, '#ffffff', 'left', coin.w - 48);
     // Cards only (no section labels); content shrinks uniformly on short screens, nothing scrolls.
-    const gap = 12, y0 = top + 104, need = 2 * 140 + gap + 4 * gap + 80 + 110 + 110, k = Math.min(1, (bottom - y0 - 8) / need);
+    const gap = 12, y0 = top + 110, need = 2 * 140 + gap + 4 * gap + 80 + 110 + 110, k = Math.min(1, (bottom - y0 - 8) / need);
     let y = y0;
     const items: InventoryKind[] = ['hint', 'rotate', 'refresh', 'bomb'];
     const cw = 176, chh = 140 * k;
@@ -2429,7 +2433,7 @@ export class GameApp {
     this.hit('buy:bulldozer', wide);
     c.save(); this.pressScale('buy:bulldozer', wide);
     this.pageArt.nine(c, 'card_wide', wide.x, wide.y, wide.w, wide.h);
-    this.pageArt.fit(c, 'icon_bulldozer', wide.x + 56, wide.y + wide.h / 2, 70 * k, 52 * k);
+    this.pageArt.fit(c, 'icon_bulldozer', wide.x + 74, wide.y + wide.h / 2, 70 * k, 52 * k);
     this.outlined(`${TOOL_NAMES.bulldozer} ×1`, wide.x + 170, wide.y + wide.h / 2, 20);
     this.priceTag({ x: wide.x + wide.w - 136, y: wide.y + (wide.h - 38 * k) / 2, w: 120, h: 38 * k }, TOOL_PRICES.bulldozer);
     c.restore();
@@ -2464,8 +2468,13 @@ export class GameApp {
   private priceTag(r: Rect, price: number) {
     const c = this.ctx;
     if (!this.pageArt.nine(c, 'btn_price', r.x, r.y, r.w, r.h)) this.panel(r, '#2d86ef', r.h / 2);
-    this.pageArt.fit(c, 'icon_coin', r.x + r.w * .32, r.y + r.h / 2 - 1, r.h * .8, r.h * .7);
-    this.outlined(String(price), r.x + r.w * .45, r.y + r.h / 2 - 1, Math.min(20, r.h * .62), '#ffffff', 'left');
+    // Coin + number centred as one group on the pill's face (its glossy lip sits under the middle, so nudge down).
+    const size = Math.min(20, r.h * .62), label = String(price), iw = r.h * .8, gap = 4, cy = r.y + r.h / 2 + r.h * .04;
+    c.font = `800 ${size}px ${FONT}`;
+    const tw = typeof c.measureText === 'function' ? c.measureText(label).width : label.length * size * .6;
+    const left = r.x + (r.w - iw - gap - tw) / 2;
+    this.pageArt.fit(c, 'icon_coin', left + iw / 2, cy, iw, r.h * .7);
+    this.outlined(label, left + iw + gap, cy + size * .04, size, '#ffffff', 'left');
   }
   private star(x: number, y: number, r: number, color = '#ffd77c') {
     const c = this.ctx; c.beginPath();
