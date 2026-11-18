@@ -333,11 +333,11 @@ export class GameApp {
     const shift = this.overlay === 'settings' || this.overlay === 'acquire' ? -12 : 0;
     return { x: 28, y: this.safeTop + (this.logicalH - this.safeTop - this.safeBottom - h) / 2 + shift, w: 334, h };
   }
-  /** [0] sound | vibration row, [1] continue, [2] restart, [3] home, [4] close. */
+  /** [0] both switch rows (sound on top, vibration below), [1] continue, [2] restart, [3] home, [4] close. */
   private settingsButtons(): Rect[] {
-    const b = this.sheetRect(372);
-    return [{ x: b.x + 24, y: b.y + 74, w: b.w - 48, h: 54 },
-      ...[0, 1, 2].map(i => ({ x: b.x + 30, y: b.y + 146 + i * 64, w: b.w - 60, h: 54 })),
+    const b = this.sheetRect(436);
+    return [{ x: b.x + 20, y: b.y + 60, w: b.w - 40, h: 126 },
+      ...[0, 1, 2].map(i => ({ x: b.x + 30, y: b.y + 204 + i * 66, w: b.w - 60, h: 56 })),
       { x: b.x + b.w - 40, y: b.y - 10, w: 48, h: 48 }];
   }
   private acquireButtons(): Rect[] {
@@ -535,7 +535,7 @@ export class GameApp {
       const index = (this.overlay === 'settings' ? this.settingsButtons() : this.acquireButtons()).findIndex(r => within(p, r));
       const active = this.overlay; const pending = this.pendingButton; this.pendingButton = -1;
       if (index >= 0 && index === pending) {
-        if (active === 'settings' && index === 0 && p.x < this.settingsButtons()[0].x + this.settingsButtons()[0].w / 2) this.toggleSound();
+        if (active === 'settings' && index === 0 && p.y < this.settingsButtons()[0].y + this.settingsButtons()[0].h / 2) this.toggleSound();
         else if (active === 'settings') this.settingsAction(index); else void this.acquireAction(index);
       }
       return;
@@ -1023,7 +1023,9 @@ export class GameApp {
   private drawRotateGlyph(x: number, y: number, size: number, now: number) {
     const angle = Math.max(0, now - this.rotationGuideAt) / 1200 * Math.PI * 2;
     this.ctx.save(); this.ctx.translate(x, y); this.ctx.rotate(angle);
-    this.icon('icon_rotate', 0, 0, size); this.ctx.restore();
+    // Same glyph as the dock's rotate tool, so the spinning hint reads as that tool.
+    if (this.pageArt.has('tool_rotate')) this.pageArt.fit(this.ctx, 'tool_rotate', 0, 0, size, size); else this.icon('icon_rotate', 0, 0, size);
+    this.ctx.restore();
   }
   private button(r: Rect, label: string, style: 'primary' | 'secondary' | 'gold' = 'primary', enabled = true, textSize = 14) {
     this.skin(r, 'ui_button_' + (enabled ? style : 'disabled'));
@@ -1189,8 +1191,9 @@ export class GameApp {
   }
   private drawHeader(now: number) {
     const c = this.ctx, top = this.safeTop, settings = this.settingsButton();
-    this.skin(settings, 'ui_icon_button');
-    this.icon('icon_settings', settings.x + settings.w / 2, settings.y + settings.h / 2, 32);
+    if (!this.pageArt.fit(c, 'btn_settings', settings.x + settings.w / 2, settings.y + settings.h / 2, 42, 42).w || !this.pageArt.has('btn_settings')) {
+      this.skin(settings, 'ui_icon_button'); this.icon('icon_settings', settings.x + settings.w / 2, settings.y + settings.h / 2, 32);
+    }
     this.text(this.state.tutorial ? '初次体验' : this.levelDefinition ? (this.levelDefinition.lab ? `测试${this.levelDefinition.number} · ${this.levelDefinition.title}` : '第 ' + this.levelDefinition.number + ' 关') : '无限挑战',
       195, top + 18, 22, '#f2f6ff', 'center', 750);
     const y = top + 42, h = this.headerScale < 1 ? 60 : 67, valueY = y + h * .68;
@@ -1213,7 +1216,7 @@ export class GameApp {
           ? `当前×${this.state.combo} · ${this.state.level?.comboMisses ? '下一步要消' : '可空1步'}` : '';
         this.text(comboLabel || this.goalName(goal.kind, goal.color), x + width / 2, y + 17, 13, comboLabel ? '#ffd77c' : '#d2e5ff', 'center', 600);
         const center = x + width / 2;
-        const progress = goal.current + '/' + goal.target, iconWidth = goal.kind === 'gems' ? 28 : 24, gap = 4;
+        const progress = goal.current + '/' + goal.target, iconWidth = goal.kind === 'gems' ? 28 : goal.kind === 'lines' ? 30 : 24, gap = 4;
         c.font = `750 ${countSize}px ${FONT}`;
         const progressWidth = done ? 19 : typeof c.measureText === 'function' ? c.measureText(progress).width : progress.length * countSize * .58;
         const left = center - (iconWidth + gap + progressWidth) / 2;
@@ -1258,7 +1261,7 @@ export class GameApp {
   private goalIcon(kind: LevelGoalKind, x: number, y: number, color = 0) {
     if (kind === 'gems') this.icon('goal_star_outline', x, y, 28);
     else if (kind === 'color') this.tile(x - 12, y - 12, 24, color);
-    else if (kind === 'lines') this.icon('goal_lines', x, y, 24);
+    else if (kind === 'lines') { if (this.pageArt.has('goal_lines')) this.pageArt.fit(this.ctx, 'goal_lines', x, y, 30, 22); else this.icon('goal_lines', x, y, 24); }
     else if (kind === 'crates') this.special(x - 12, y - 12, 24, CRATE - 1);
     else if (kind === 'bombs') this.icon('icon_bomb', x, y, 26);
     else if (kind === 'combo') this.text('连', x, y + 1, 19, '#ffd477', 'center', 900);
@@ -1591,14 +1594,18 @@ export class GameApp {
       c.save(); c.globalAlpha = this.state.tutorial ? .44 : 1;
       c.save(); c.translate(cx, r.y + 30); c.scale(1 + pop * .12, 1 + pop * .12);
       if (active) { c.shadowColor = '#83ffe2'; c.shadowBlur = 12; }
-      this.skin({ x: -28, y: -25, w: 56, h: 56 }, 'ui_icon_button');
-      this.toolIcon(kind, 0, 2, 1.65); c.restore();
-      this.text(TOOL_NAMES[kind], cx, r.y + r.h - 15, 13, '#f1f6ff', 'center', 700);
-      const count = this.economy.inventory[kind];
+      if (this.pageArt.has('slot_tool') && this.pageArt.has(`tool_${kind}` as PageSprite)) {
+        this.pageArt.fit(c, 'slot_tool', 0, 2, 62, 62);
+        this.pageArt.fit(c, `tool_${kind}` as PageSprite, 0, 2, 44, 44);
+      } else { this.skin({ x: -28, y: -25, w: 56, h: 56 }, 'ui_icon_button'); this.toolIcon(kind, 0, 2, 1.65); }
+      c.restore();
+      this.outlined(TOOL_NAMES[kind], cx, r.y + r.h - 13, 13);
+      // Count badge; at zero a gold "+" says the tool can be fetched (ad or coins).
+      const count = this.economy.inventory[kind], bx = r.x + r.w - 4, by = r.y + 6;
       if (count > 0) {
-        this.icon('ui_count_badge', r.x + r.w - 3, r.y + 7, 24);
-        this.text(count > 99 ? '99+' : String(count), r.x + r.w - 3, r.y + 7, count > 99 ? 8 : 12, '#164c45', 'center', 800);
-      }
+        if (!this.pageArt.fit(c, 'badge_count', bx, by, 24, 24).w || !this.pageArt.has('badge_count')) this.icon('ui_count_badge', bx, by, 24);
+        this.text(count > 99 ? '99+' : String(count), bx, by + .5, count > 99 ? 8 : 12, '#ffffff', 'center', 800);
+      } else if (!this.state.tutorial) this.pageArt.fit(c, 'badge_plus', bx, by, 24, 24);
       c.restore();
     });
   }
@@ -1615,24 +1622,24 @@ export class GameApp {
     this.skin({ x: rect.x - padX, y: rect.y - padY, w: rect.w + padX * 2, h: rect.h + padY * 2 });
   }
   private drawSettings() {
-    const c = this.ctx, b = this.sheetRect(372), [row, resume, restart, home, close] = this.settingsButtons();
+    const c = this.ctx, b = this.sheetRect(436), [rows, resume, restart, home, close] = this.settingsButtons();
     c.fillStyle = '#020a2399'; c.fillRect(-this.offsetX / this.scale, 0, this.width / this.scale, this.logicalH);
     if (!this.pageArt.nine(c, 'panel_dialog', b.x, b.y, b.w, b.h)) this.panel(b, '#0b2a78', 24, '#4fb4ff');
-    this.outlined('设置', 195, b.y + 38, 28);
+    if (!this.pageArt.has('title_settings')) this.outlined('设置', 195, b.y + 8, 28);
+    this.pageArt.fit(c, 'title_settings', 195, b.y + 4, 250, 74);
     this.pageArt.fit(c, 'btn_close', close.x + 24, close.y + 24, 44, 44);
-    // One card, two switches: sound on the left half, vibration on the right half.
-    if (!this.pageArt.nine(c, 'card_wide', row.x, row.y, row.w, row.h)) this.panel(row, '#0b2a78', 14, '#4fb4ff');
-    const half = row.w / 2, cy = row.y + row.h / 2;
-    this.line(row.x + half, row.y + 12, row.x + half, row.y + row.h - 12, '#ffffff33');
-    this.outlined('音效', row.x + 20, cy, 18, '#ffffff', 'left');
-    this.icon(this.sound.enabled ? 'ui_toggle_on' : 'ui_toggle_off', row.x + half - 38, cy, 50, 27);
-    this.outlined('震动', row.x + half + 20, cy, 18, '#ffffff', 'left');
-    this.icon(this.feedbackEnabled ? 'ui_toggle_on' : 'ui_toggle_off', row.x + row.w - 38, cy, 50, 27);
+    ([['icon_sound', '音效', this.sound.enabled], ['icon_vibrate', '震动', this.feedbackEnabled]] as const).forEach(([icon, label, on], i) => {
+      const row = { x: rows.x, y: rows.y + i * 68, w: rows.w, h: 58 }, cy = row.y + row.h / 2;
+      if (!this.pageArt.nine(c, 'row_toggle', row.x, row.y, row.w, row.h)) this.panel(row, '#1d5bc4', 18, '#4fb4ff');
+      this.pageArt.fit(c, icon, row.x + 32, cy, 32, 30);
+      this.outlined(label, row.x + 60, cy, 20, '#ffffff', 'left');
+      if (!this.pageArt.fit(c, on ? 'toggle_on' : 'toggle_off', row.x + row.w - 50, cy, 70, 34).w) this.icon(on ? 'ui_toggle_on' : 'ui_toggle_off', row.x + row.w - 50, cy, 50, 27);
+    });
     const pressed = (r: Rect, i: number) => { c.save(); if (this.pendingButton === i) { const x = r.x + r.w / 2, y = r.y + r.h / 2; c.translate(x, y); c.scale(.95, .95); c.translate(-x, -y); } };
-    pressed(resume, 1); this.pageButton(null, 'btn_green', resume, '继续游戏', 22); c.restore();
-    pressed(restart, 2); this.pageButton(null, 'btn_blue', restart, '重新开始', 22); c.restore();
-    pressed(home, 3); this.pageButton(null, 'btn_blue', home, '返回主页', 22); c.restore();
-    if (this.options.version) this.text(`版本 ${this.options.version}`, 195, b.y + b.h - 18, 12, '#b9cdee', 'center', 600);
+    pressed(resume, 1); this.pageButton(null, 'btn_green', resume, '继续游戏', 22, 'icon_play'); c.restore();
+    pressed(restart, 2); this.pageButton(null, 'btn_blue', restart, '重新开始', 22, 'icon_restart'); c.restore();
+    pressed(home, 3); this.pageButton(null, 'btn_blue', home, '返回主页', 22, 'icon_home'); c.restore();
+    if (this.options.version) this.text(`版本 ${this.options.version}`, 195, b.y + b.h - 20, 12, '#b9cdee', 'center', 600);
   }
   private drawAcquire() {
     const kind = this.acquireKind; if (!kind) return;
@@ -1739,52 +1746,45 @@ export class GameApp {
     const message = Date.now() - this.toast.at < 2300 ? this.toast.text : '';
     if (message) this.drawPageToast(Date.now());
   }
-  private lessonRect(): Rect { return this.sheetRect(330); }
-  private lessonButton(): Rect { const b = this.lessonRect(); return { x: b.x + 32, y: b.y + b.h - 58, w: b.w - 64, h: 42 }; }
+  private lessonRect(): Rect { return this.sheetRect(420); }
+  private lessonButton(): Rect { const b = this.lessonRect(); return { x: b.x + 28, y: b.y + b.h - 78, w: b.w - 56, h: 60 }; }
+  /** New-mechanic popup: ribbon, mechanic name, one picture card and one line of text (user: less text). */
   private drawLesson() {
-    const level = this.levelDefinition!, b = this.lessonRect(); this.drawSheet(b);
+    const c = this.ctx, level = this.levelDefinition!, b = this.lessonRect();
+    c.fillStyle = '#020a2399'; c.fillRect(-this.offsetX / this.scale, 0, this.width / this.scale, this.logicalH);
+    if (!this.pageArt.nine(c, 'panel_dialog', b.x, b.y, b.w, b.h)) this.panel(b, '#0b2a78', 24, '#4fb4ff');
+    if (!this.pageArt.has('title_lesson')) this.outlined('新玩法', 195, b.y + 8, 28);
+    this.pageArt.fit(c, 'title_lesson', 195, b.y + 4, 250, 74);
     const names: Record<LevelDefinition['mechanic'], string> = { lines: '消线', gems: '星星收集', colors: '颜色消除', ice: '破冰', dual: '组合目标',
       crates: '木箱', bombs: '炸弹块', steel: '铁块', combo: '连消挑战', mixed: '混合' };
-    this.text(`新玩法 · ${names[level.mechanic]}`, 195, b.y + 31, 23, '#fff8e7', 'center', 750);
+    const lines: Record<LevelDefinition['mechanic'], string> = { lines: '填满一行或一列就能消除', gems: '消除带星方块，收集星星', colors: '消除指定颜色的方块',
+      ice: '铺满行列，清除薄冰', dual: '同时完成所有目标', crates: '木箱消两次才碎', bombs: '消掉炸弹方块，炸开周围一圈',
+      steel: '铁块不会消失，能帮你凑满行列', combo: '连着消除涨连消，空一步也不断', mixed: '铁块、木箱和炸弹一起上' };
+    this.outlined(names[level.mechanic], 195, b.y + 70, 30);
+    const card = { x: b.x + 22, y: b.y + 98, w: b.w - 44, h: 170 };
+    if (!this.pageArt.nine(c, 'card_lesson', card.x, card.y, card.w, card.h)) this.panel(card, '#0a2366', 18, '#4fb4ff');
+    const art = `art_lesson_${level.mechanic}` as PageSprite;
+    if (this.pageArt.has(art)) this.pageArt.fit(c, art, 195, card.y + card.h / 2, card.w - 16, card.h - 16);
+    else this.lessonPicture(level, card.y + card.h / 2);
+    this.outlined(lines[level.mechanic], 195, card.y + card.h + 26, 17, '#ffffff', 'center', b.w - 30);
+    const button = this.lessonButton();
+    c.save(); if (this.pendingButton === 0) { const x = button.x + button.w / 2, y = button.y + button.h / 2; c.translate(x, y); c.scale(.95, .95); c.translate(-x, -y); }
+    this.pageButton(null, 'btn_green', button, '开始挑战', 24); c.restore();
+  }
+  /** Code-drawn pictures for mechanics whose lesson art has not arrived yet. */
+  private lessonPicture(level: LevelDefinition, cy: number) {
+    const top = cy - 28;
     const color = level.goals.find(goal => goal.kind === 'color')?.color ?? 2;
-    if (level.mechanic === 'gems') this.icon(STAR_TILE_IDS[2], 195, b.y + 108, 70);
-    else if (level.mechanic === 'dual') {
-      level.goals.forEach((goal, i) => {
-        const x = 195 + (i - (level.goals.length - 1) / 2) * 62;
-        if (goal.kind === 'gems') this.icon(STAR_TILE_IDS[2], x, b.y + 108, 55);
-        else if (goal.kind === 'color') this.icon(TILE_IDS[goal.color ?? 0], x, b.y + 108, 55);
-        else { [0, 1, 3].forEach((tone, j) => this.tile(x - 26 + j * 18, b.y + 99, 18, tone)); this.icon('fx_line_clear', x, b.y + 108, 56, 16); }
-      });
-    } else if (level.mechanic === 'colors') {
-      const colors = level.goals.filter(goal => goal.kind === 'color').map(goal => goal.color ?? 0);
-      colors.forEach((tone, i) => this.icon(TILE_IDS[tone], 195 + (i - (colors.length - 1) / 2) * 61, b.y + 108, 57));
-    } else if (level.mechanic === 'ice') this.goalIcon('ice', 195, b.y + 108);
-    else if (level.mechanic === 'crates' || level.mechanic === 'mixed') {
-      this.special(195 - 70, b.y + 80, 56, CRATE - 1); this.text('→', 195, b.y + 108, 26, '#ffffff', 'center', 800); this.special(195 + 14, b.y + 80, 56, CRATE_CRACKED - 1);
+    if (level.mechanic === 'crates' || level.mechanic === 'mixed') {
+      this.special(195 - 70, top, 56, CRATE - 1); this.text('→', 195, cy, 26, '#ffffff', 'center', 800); this.special(195 + 14, top, 56, CRATE_CRACKED - 1);
     } else if (level.mechanic === 'bombs') {
-      for (let i = 0; i < 9; i++) if (i !== 4) this.tile(195 - 42 + (i % 3) * 28, b.y + 66 + Math.floor(i / 3) * 28, 28, i % 5);
-      this.tile(195 - 14, b.y + 94, 28, 3); this.bombMark(195, b.y + 108, 28);
-    } else if (level.mechanic === 'steel') [0, 1, 2].forEach(i => this.special(195 - 84 + i * 56, b.y + 80, 56, STEEL - 1));
-    else if (level.mechanic === 'combo') this.text('连消 ×3', 195, b.y + 108, 34, '#ffd477', 'center', 900);
-    else {
-      [0, 1, 3].forEach((tone, i) => this.icon(TILE_IDS[tone], 146 + i * 49, b.y + 108, 47));
-      this.icon('fx_line_clear', 195, b.y + 108, 180, 24);
-    }
-    const rules = {
-      lines: ['把方块放入空格，填满整行或整列。', '消除一行或一列，目标进度就会增加。', '三块用完再补牌，先看好落子顺序。'],
-      gems: ['棋盘和新方块上都可能带五角星。', '填满它所在的行或列，就能收集星星。', '带星方块会继续出现，不用单独点击。'],
-      colors: ['操作和消线相同，填满整行或整列。', '消除时，指定颜色的方块计入目标。', '相邻同色不用配对，看准颜色数量就好。'],
-      ice: ['浅蓝色描边的格子覆盖着薄冰。', '空冰格可以放块；铺满所在行或列，', '消除方块时就会一起清除薄冰。'],
-      dual: ['同时完成任务栏中的所有目标。', '消线、星星与颜色数量可以叠加。', '一次消除可以同时推进多项目标。'],
-      crates: ['木箱占着格子，放不了方块。', '它所在的行或列消除一次会裂开，', '再消一次就碎了。'],
-      bombs: ['带炸弹的方块被消除时会爆炸，', '炸掉周围 3×3 的方块和木箱；', '炸到别的炸弹还会连环爆。'],
-      steel: ['铁块永远不会消失，也放不了方块，', '但它能帮你凑满所在的行和列。', ''],
-      combo: ['连续几步都有消除，连消就会往上涨；', '中间空一步也不会断，连空两步才从头算。', '补的方块会尽量帮你接着消。'],
-      mixed: ['铁块、木箱和炸弹都会出现，', '爆炸也能打裂木箱。', ''],
-    };
-    rules[level.mechanic].forEach((text, i) => this.text(text, 195, b.y + 174 + i * 23, 12, '#eef4ff', 'center', 500));
-    this.text('完成全部目标 · 可以免费重试', 195, b.y + 248, 11, '#a9c8eb', 'center');
-    this.button(this.lessonButton(), '开始挑战', 'primary', true, 18);
+      for (let i = 0; i < 9; i++) if (i !== 4) this.tile(195 - 42 + (i % 3) * 28, cy - 42 + Math.floor(i / 3) * 28, 28, i % 5);
+      this.tile(195 - 14, cy - 14, 28, 3); this.bombMark(195, cy, 28);
+    } else if (level.mechanic === 'steel') [0, 1, 2].forEach(i => this.special(195 - 84 + i * 56, top, 56, STEEL - 1));
+    else if (level.mechanic === 'combo') this.outlined('连消 ×3', 195, cy, 34, '#ffd477');
+    else if (level.mechanic === 'ice') this.goalIcon('ice', 195, cy);
+    else if (level.mechanic === 'colors') this.icon(TILE_IDS[color], 195, cy, 57);
+    else [0, 1, 3].forEach((tone, i) => this.icon(TILE_IDS[tone], 146 + i * 49, cy, 47));
   }
   /** [0] = 全国榜 (users), [1] = 好友榜 (friends); friends sits on the left as in the approved art. */
   private rankingTabs(): Rect[] {
@@ -2278,7 +2278,7 @@ export class GameApp {
     this.refreshMeta();
     this.dim();
     const r = this.dialogRect(340, 432);
-    this.dialogFrame(r, 'title_stamina', '体力不足');
+    this.dialogFrame(r, this.meta.stamina > 0 ? 'title_stamina' : 'title_stamina_low', this.meta.stamina > 0 ? '体力' : '体力不足');
     this.pageArt.fit(c, 'icon_heart_big', 195, r.y + 112, 118, 100);
     this.outlined(`${this.meta.stamina}/${STAMINA_MAX}`, 195, r.y + 194, 40);
     const wait = staminaWaitMs(this.meta, now), mm = Math.floor(wait / 60000), ss = Math.floor(wait / 1000) % 60;

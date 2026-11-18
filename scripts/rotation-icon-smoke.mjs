@@ -53,8 +53,10 @@ try {
     const glyphs = await page.evaluate(source => {
       const g = window.__game, calls = [], original = g.ctx.drawImage;
       g.ctx.drawImage = function (image, ...args) {
-        const [sx, sy, sw, sh, x, y, w, h] = args;
-        if (String(image.src).endsWith('/icons.png') && sx === source.x && sy === source.y && sw === source.w && sh === source.h) {
+        // The rotate glyph is page art (4-argument draw) once loaded, the atlas icon (8-argument) before.
+        const pageGlyph = String(image.src).endsWith('/pages/tool_rotate.png') && args.length === 4;
+        const [sx, sy, sw, sh, x, y, w, h] = pageGlyph ? [0, 0, 0, 0, ...args] : args;
+        if (pageGlyph || String(image.src).endsWith('/icons.png') && sx === source.x && sy === source.y && sw === source.w && sh === source.h) {
           const m = this.getTransform(), cx = x + w / 2, cy = y + h / 2;
           const px = ((m.a * cx + m.c * cy + m.e) / g.ratio - g.offsetX) / g.scale;
           const py = (m.b * cx + m.d * cy + m.f) / g.ratio / g.scale;

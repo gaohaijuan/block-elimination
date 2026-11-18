@@ -79,8 +79,15 @@ try {
       if (recording) sprites.push({ id, left: x, right: x + w, top: y, bottom: y + h });
       return draw.call(this, ctx, id, x, y, w, h, ...rest);
     };
+    // Page-art goal icons (e.g. goal_lines) are drawn through PageArt.fit.
+    const fit = g.pageArt.fit;
+    g.pageArt.fit = function (ctx, id, cx, cy, w, h) {
+      const size = fit.call(this, ctx, id, cx, cy, w, h);
+      if (recording) sprites.push({ id, left: cx - size.w / 2, right: cx + size.w / 2, top: cy - size.h / 2, bottom: cy + size.h / 2 });
+      return size;
+    };
     if (modal) g.drawModal = function () { recording = true; try { return drawModal.call(this); } finally { recording = false; } };
-    try { g.draw(); } finally { g.ctx.fillText = original; g.assets.draw = draw; g.drawModal = drawModal; }
+    try { g.draw(); } finally { g.ctx.fillText = original; g.assets.draw = draw; g.drawModal = drawModal; g.pageArt.fit = fit; }
     return { labels, sprites, board: g.board, scale: g.scale, modal: g.modalRect(), buttons: g.modalButtons(),
       safeTop: g.safeTop, safeBottom: g.logicalH - g.safeBottom };
   }, modal);
