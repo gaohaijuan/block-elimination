@@ -1,5 +1,5 @@
 import { APP_VERSION, readWechatMeta, readWechatSound, wechatAudio, wechatFeedback, wechatShare, writeWechatMeta, writeWechatSound } from './wechat-shared';
-import { GameApp } from '../ui/game';
+import { GameApp, type AssetPacks } from '../ui/game';
 import { createWechatRewarded } from '../services/rewarded';
 import { REWARDED_AD_UNITS } from '../config/ads';
 import { CAMPAIGN_STORAGE_KEY, sanitizeCampaign, type CampaignProgress } from '../services/campaign';
@@ -71,12 +71,26 @@ function metrics() {
   };
 }
 
+/** Page art and word art live in the subpackages art/ and fx/ (game.json); the loading screen fetches them. */
+function wechatPacks(): AssetPacks {
+  return {
+    load: (name, onProgress) => new Promise<boolean>(resolve => {
+      // Base libraries without loadSubpackage ship every package up front.
+      if (typeof wx.loadSubpackage !== 'function') { resolve(true); return; }
+      const task = wx.loadSubpackage({ name, success: () => resolve(true), fail: () => resolve(false) });
+      task?.onProgressUpdate?.((update: any) => onProgress((Number(update?.progress) || 0) / 100));
+    }),
+    base: name => `${name}/`,
+  };
+}
+
 export function mountWechatGame() {
   const canvas = wx.createCanvas();
   const game = new GameApp({
     canvas,
     imageFactory: typeof wx.createImage === 'function' ? () => wx.createImage() : undefined,
     assetBasePath: 'assets/ui/',
+    assetPacks: wechatPacks(),
     ...metrics(),
     initialBest: readBest(),
     onBest: writeBest,

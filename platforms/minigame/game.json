@@ -1,5 +1,15 @@
 {
   "deviceOrientation": "portrait",
   "showStatusBar": false,
-  "openDataContext": "open-data"
+  "openDataContext": "open-data",
+  "subpackages": [
+    {
+      "name": "art",
+      "root": "art/"
+    },
+    {
+      "name": "fx",
+      "root": "fx/"
+    }
+  ]
 }

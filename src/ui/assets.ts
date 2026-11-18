@@ -40,6 +40,8 @@ export class UiAssets {
   }
 
   get ready(): boolean { return !this.disposed && this.loaded.size === IMAGE_FILES.length; }
+  /** Every atlas image has loaded or failed. */
+  get settled(): boolean { return this.loaded.size + this.errors.size >= IMAGE_FILES.length; }
   get failed(): boolean { return this.errors.size > 0; }
 
   draw(ctx: CanvasRenderingContext2D, id: string, x: number, y: number, w: number, h: number, nineSlice = false): boolean {

@@ -78,7 +78,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   const page = await context.newPage(); page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true'));
-  await page.goto(url); await page.waitForFunction(() => window.__game?.assets?.ready);
+  await page.goto(url); await page.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));
   const d = driver(page);
   assert.deepEqual((await d.read()).economy.inventory, { hint: 3, rotate: 3, refresh: 3, bomb: 0, bulldozer: 0 });
   assert.equal((await d.read()).economy.coins, 0);
@@ -216,7 +216,7 @@ try {
   assert.equal(snapshot.economy.inventory.hint, 0, 'a separate click uses the newly acquired hint exactly once');
   assert.ok(snapshot.hint); assert.equal(snapshot.state.moves, before.state.moves);
   const savedEconomy = snapshot.economy;
-  await page.reload(); await page.waitForFunction(() => window.__game?.assets?.ready);
+  await page.reload(); await page.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));
   assert.deepEqual((await d.read()).economy, savedEconomy, 'currency, stock and best stars survive reload');
 
   await d.map(); await d.click('rankButton');
@@ -230,14 +230,14 @@ try {
   const unlockedContext = await browser.newContext({ viewport: { width: 375, height: 667 } });
   const unlockedPage = await unlockedContext.newPage(); unlockedPage.on('pageerror', error => errors.push(`unlock: ${error.message}`));
   await unlockedPage.addInitScript(() => localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true'));
-  await unlockedPage.goto(`${url}&unlock=all`); await unlockedPage.waitForFunction(() => window.__game?.assets?.ready);
+  await unlockedPage.goto(`${url}&unlock=all`); await unlockedPage.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));
   const u = driver(unlockedPage);
   assert.deepEqual((await u.read()).progress.completed, []); assert.equal((await u.read()).economy.coins, 0);
   await u.choose(29); await u.play(LEVELS[29]);
   assert.deepEqual((await u.read()).progress.completed, [LEVELS[29].id], 'test unlock records only the actually completed level');
   assert.deepEqual(Object.keys((await u.read()).economy.levels), [LEVELS[29].id]);
   assert.equal((await u.read()).economy.coins, 40, 'test unlock never grants the skipped levels\' rewards');
-  await unlockedPage.goto(url); await unlockedPage.waitForFunction(() => window.__game?.assets?.ready);
+  await unlockedPage.goto(url); await unlockedPage.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));
   await u.choose(1);
   assert.equal((await u.read()).overlay, 'levels', 'ordinary entry still requires missing earlier wins');
   await unlockedContext.close();

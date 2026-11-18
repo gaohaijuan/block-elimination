@@ -29,7 +29,7 @@ try {
     localStorage.setItem('wood-blocks.campaign.v1', JSON.stringify({ version: 1, completed: ids, lessonsSeen: [lesson] }));
   }, { ids: LEVELS.slice(0, definition.number - 1).map(level => level.id), lesson: definition.id });
   await page.goto(`http://127.0.0.1:${server.address().port}/?debug=1&home=0&stamina=free&test=off`);
-  await page.waitForFunction(() => window.__game?.assets?.ready);
+  await page.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));
   const read = () => page.evaluate(() => {
     const g = window.__game;
     const state = structuredClone(g.state); if (state.level) delete state.level.timeRemainingMs;

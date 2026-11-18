@@ -202,8 +202,10 @@ test('小程序发布bundle启动、真实绘制、落子、后台恢复和卸�
   assert.equal(h.page._game, null);
 });
 
-test('小游戏发布bundle无需DOM即可启动绘制，触摸落子及后台恢复', () => {
+test('小游戏发布bundle无需DOM即可启动绘制，触摸落子及后台恢复', async () => {
   const h = boot('minigame');
+  // The loading screen waits for the art/fx subpackages; this wx has no loadSubpackage, so they settle in a few microtasks.
+  for (let i = 0; i < 6; i++) await Promise.resolve();
   h.tick();
   assert.ok(h.texts.includes('初次体验'));
   assert.equal(h.textPositions.find(item => item.text === '初次体验')?.y, 64, 'Mini Game title shares the capsule vertical center');

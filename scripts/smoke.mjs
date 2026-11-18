@@ -28,7 +28,7 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(`http://127.0.0.1:${port}/?debug=1&home=0&stamina=free`);
-  await page.waitForFunction(() => window.__game?.assets?.ready);
+  await page.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));
   await page.screenshot({ path: '.local/qa/first-level.png' });
 
   const read = () => page.evaluate(() => {
@@ -180,7 +180,7 @@ try {
   await page.screenshot({ path: '.local/qa/empty-restart.png' });
   assert.ok((await read()).best >= finalScore, 'restarting preserves the best score');
   await page.reload();
-  await page.waitForFunction(() => window.__game?.assets?.ready);
+  await page.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));
   assert.equal((await read()).state.moves, 0);
   assert.equal((await read()).state.tutorial, false, 'reopening remembers that the tutorial was already seen');
   assert.ok((await read()).state.board.flat().every(cell => cell === 0));
@@ -209,7 +209,7 @@ try {
   safePage.on('pageerror', error => errors.push(`safe-area: ${error.message}`));
   await safePage.addInitScript(() => { window.ResizeObserver = class { observe() {} disconnect() {} }; });
   await safePage.goto(`http://127.0.0.1:${port}/?debug=1&home=0&stamina=free`);
-  await safePage.waitForFunction(() => window.__game?.assets?.ready);
+  await safePage.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));
   await safePage.evaluate(() => window.__game.resize(320, 568, 2, 84, 34));
   const safeMetrics = await readLayout(safePage);
   assert.ok(safeMetrics.top >= 84);
@@ -240,7 +240,7 @@ try {
   const touchPage = await touchContext.newPage();
   touchPage.on('pageerror', error => errors.push(`touch: ${error.message}`));
   await touchPage.goto(`http://127.0.0.1:${port}/?debug=1&home=0&stamina=free`);
-  await touchPage.waitForFunction(() => window.__game?.assets?.ready);
+  await touchPage.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));
   const touchPoints = await touchPage.evaluate(() => {
     const g = window.__game, h = { index: 1, x: 3, y: 3 }, slot = g.slots[h.index], p = g.state.pieces[h.index];
     const rect = document.querySelector('canvas').getBoundingClientRect();

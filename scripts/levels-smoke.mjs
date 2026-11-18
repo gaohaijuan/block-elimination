@@ -102,7 +102,7 @@ try {
     localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true');
     if (localStorage.getItem('wood-blocks.best.v1') === null) localStorage.setItem('wood-blocks.best.v1', '1');
   });
-  await page.goto(url); await page.waitForFunction(() => window.__game?.assets?.ready);
+  await page.goto(url); await page.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));
   const d = driver(page);
   const original = await d.read();
   let legalMove;
@@ -239,7 +239,7 @@ try {
       await d.openMap(); await d.click('levelMenuButtons', 0);
       assert.equal((await d.read()).state.level.id, LEVELS[index + 1].id, 'continue starts the next unfinished level');
     } else if (index === 9) {
-      await page.reload(); await page.waitForFunction(() => window.__game?.assets?.ready);
+      await page.reload(); await page.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));
       snapshot = await d.read(); reloadEndless = structuredClone(snapshot);
       assert.deepEqual(snapshot.progress.completed, completedIds, 'completion survives re-opening');
       assert.deepEqual(snapshot.progress.lessonsSeen, lessonIds);
@@ -329,7 +329,7 @@ try {
     Storage.prototype.getItem = function () { throw new Error('Storage disabled'); };
     Storage.prototype.setItem = function () { throw new Error('Storage disabled'); };
   });
-  await blockedPage.goto(`${url}&play=levels`); await blockedPage.waitForFunction(() => window.__game?.assets?.ready);
+  await blockedPage.goto(`${url}&play=levels`); await blockedPage.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));
   const blocked = driver(blockedPage);
   assert.equal((await blocked.read()).overlay, 'levels');
   await blocked.choose(0); await blocked.dismissLesson(LEVELS[0]);
@@ -353,7 +353,7 @@ try {
     localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true');
     if (!localStorage.getItem('wood-blocks.campaign.v1')) localStorage.setItem('wood-blocks.campaign.v1', JSON.stringify({ version: 1, completed, lessonsSeen: lessons }));
   }, { completed: LEVELS.slice(0, 10).map(level => level.id), lessons: LEVELS.filter(level => level.learning).map(level => level.id) });
-  await migrationPage.goto(url); await migrationPage.waitForFunction(() => window.__game?.assets?.ready);
+  await migrationPage.goto(url); await migrationPage.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));
   const migrated = driver(migrationPage);
   const oldWins = (await migrated.read()).progress.completed;
   for (const [index, token] of [[6, 'level-07:colors-v1'], [9, 'level-10:colors-stars-v1']]) {
@@ -363,7 +363,7 @@ try {
     assert.ok((await migrated.read()).progress.lessonsSeen.includes(token));
     assert.deepEqual((await migrated.read()).progress.completed, oldWins, 'updating a lesson never clears completed levels');
   }
-  await migrationPage.reload(); await migrationPage.waitForFunction(() => window.__game?.assets?.ready);
+  await migrationPage.reload(); await migrationPage.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));
   for (const index of [6, 9]) { await migrated.choose(index); assert.equal((await migrated.read()).overlay, null); }
   await migrationContext.close();
   assert.deepEqual(errors, []);

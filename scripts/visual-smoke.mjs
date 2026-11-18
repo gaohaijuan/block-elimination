@@ -22,7 +22,7 @@ try {
   await page.addInitScript(() => localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true'));
   await page.goto(`http://127.0.0.1:${server.address().port}/?debug=1&home=0&stamina=free`);
   await page.waitForLoadState('networkidle');
-  await page.waitForFunction(() => window.__game?.assets?.ready);
+  await page.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));
   await page.clock.runFor(32);
   const read = () => page.evaluate(() => ({ state: window.__game.state, frame: window.__game.frame, particles: window.__game.particles.length, overlay: window.__game.overlay }));
   const fixture = async (board, pieces, combo = 0) => {

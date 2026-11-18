@@ -1,4 +1,5 @@
 import { PAGE_SPRITES, type PageSprite } from './pages-data.ts';
+import { pagePack, type ArtPack } from './packs.ts';
 
 type ImageHandle = { src: string; onload: (() => void) | null; onerror: (() => void) | null };
 type Sprite = { file: string; w: number; h: number; insets?: readonly number[] };
@@ -9,20 +10,33 @@ const DENSITY = 3;
 export class PageArt {
   private images = new Map<PageSprite, ImageHandle>();
   private loaded = new Set<PageSprite>();
+  private requested = 0;
+  private settled = 0;
 
-  constructor(imageFactory: (() => any) | undefined, basePath = 'assets/pages/', onReady: () => void = () => {}) {
-    if (!imageFactory) return;
+  /** `packs` limits the first load (mini game: only the main package); the rest arrive through load(). */
+  constructor(private imageFactory: (() => any) | undefined, basePath = 'assets/pages/', private onReady: () => void = () => {}, packs?: readonly ArtPack[]) {
+    this.load(basePath, packs);
+  }
+
+  /** Requests the sprites of `packs` (all when omitted) from `basePath`. */
+  load(basePath: string, packs?: readonly ArtPack[]) {
+    if (!this.imageFactory) return;
     const base = `${basePath.replace(/\/+$/, '')}/`;
     for (const name of Object.keys(PAGE_SPRITES) as PageSprite[]) {
+      if (this.images.has(name) || (packs && !packs.includes(pagePack(name)))) continue;
       try {
-        const image = imageFactory() as ImageHandle;
-        image.onload = () => { this.loaded.add(name); image.onload = image.onerror = null; onReady(); };
-        image.onerror = () => { image.onload = image.onerror = null; };
+        const image = this.imageFactory() as ImageHandle;
+        this.requested++;
+        image.onload = () => { this.loaded.add(name); this.settled++; image.onload = image.onerror = null; this.onReady(); };
+        image.onerror = () => { this.settled++; image.onload = image.onerror = null; this.onReady(); };
         image.src = base + PAGE_SPRITES[name].file;
         this.images.set(name, image);
       } catch { /* Missing art leaves a plain fallback. */ }
     }
   }
+  /** Images requested but not yet loaded or failed. */
+  get pending() { return this.requested - this.settled; }
+  get progress() { return { done: this.settled, total: this.requested }; }
 
   has(name: PageSprite) { return this.loaded.has(name); }
   /** Natural logical size (image pixels / 3). */

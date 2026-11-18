@@ -20,7 +20,7 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(`http://127.0.0.1:${server.address().port}/?debug=1&home=0&stamina=free&test=off`);
-  await page.waitForFunction(() => window.__game?.powerButtons?.length === 2 && window.__game.assets?.ready);
+  await page.waitForFunction(() => window.__game?.powerButtons?.length === 2 && (window.__game?.assets?.ready && !window.__game.booting));
   await page.locator('canvas').focus();
   await page.evaluate(() => { window.__originalRewarded = window.__game.options.rewarded; });
 

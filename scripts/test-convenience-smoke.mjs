@@ -91,7 +91,7 @@ async function openPage(testOff = false) {
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true'));
   await page.goto(`${origin}/?play=levels&unlock=all&debug=1&home=0&stamina=free${testOff ? '&test=off' : ''}`);
-  await page.waitForFunction(() => window.__game?.assets?.ready);
+  await page.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));
   const d = driver(page); await d.chooseFirst();
   return { context, page, ...d };
 }

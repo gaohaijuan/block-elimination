@@ -6,20 +6,31 @@ type ImageHandle = { src: string; onload: (() => void) | null; onerror: (() => v
 export class PraiseArt {
   private images = new Map<PraiseSprite, ImageHandle>();
   private loaded = new Set<PraiseSprite>();
+  private requested = 0;
+  private settled = 0;
 
-  constructor(imageFactory: (() => any) | undefined, basePath = 'assets/praise/', onReady: () => void = () => {}) {
-    if (!imageFactory) return;
+  /** `deferred`: wait for load() (mini game: the art sits in a subpackage). */
+  constructor(private imageFactory: (() => any) | undefined, basePath = 'assets/praise/', private onReady: () => void = () => {}, deferred = false) {
+    if (!deferred) this.load(basePath);
+  }
+
+  load(basePath: string) {
+    if (!this.imageFactory) return;
     const base = `${basePath.replace(/\/+$/, '')}/`;
     for (const name of Object.keys(PRAISE_SPRITES) as PraiseSprite[]) {
+      if (this.images.has(name)) continue;
       try {
-        const image = imageFactory() as ImageHandle;
-        image.onload = () => { this.loaded.add(name); image.onload = image.onerror = null; onReady(); };
-        image.onerror = () => { image.onload = image.onerror = null; };
+        const image = this.imageFactory() as ImageHandle;
+        this.requested++;
+        image.onload = () => { this.loaded.add(name); this.settled++; image.onload = image.onerror = null; this.onReady(); };
+        image.onerror = () => { this.settled++; image.onload = image.onerror = null; this.onReady(); };
         image.src = `${base}${name}.png`;
         this.images.set(name, image);
       } catch { /* Missing art falls back to text. */ }
     }
   }
+  get pending() { return this.requested - this.settled; }
+  get progress() { return { done: this.settled, total: this.requested }; }
 
   has(...names: PraiseSprite[]) { return names.every(name => this.loaded.has(name)); }
 

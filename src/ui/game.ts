@@ -12,6 +12,7 @@ import { isLevelUntimed } from '../core/game';
 import { Sound } from './sound';
 import { PraiseArt, digitSprites, wordSprite } from './praise';
 import { PageArt } from './page-art';
+import { SUBPACKAGES, PRAISE_PACK, type ArtPack } from './packs';
 import type { PageSprite } from './pages-data';
 import {
   CHECKIN_REWARDS, FREE_COINS, PACK_CONTENTS, PACK_PRICE, STAMINA_MAX, STAMINA_REFILL_PRICE, addStamina, buyPack, checkinStatus,
@@ -53,7 +54,17 @@ type Options = {
   testConvenience?: boolean;
   imageFactory?: () => any;
   assetBasePath?: string;
+  /** Mini game subpackages (src/ui/packs.ts). Without it every image loads from assetBasePath at once. */
+  assetPacks?: AssetPacks;
 };
+export type AssetPacks = {
+  /** Downloads one subpackage; resolves false on failure. `onProgress` gets 0–1. */
+  load(name: Exclude<ArtPack, 'main'>, onProgress: (progress: number) => void): Promise<boolean>;
+  /** Folder holding that subpackage's files, e.g. 'art/'. */
+  base(name: Exclude<ArtPack, 'main'>): string;
+};
+/** The loading screen gives up waiting after this long and opens the game with whatever has arrived. */
+const BOOT_TIMEOUT_MS = 12000;
 const C = { bg: '#1c275b', ink: '#f4f7ff', muted: '#a8b9e3', line: '#526bb5', gold: '#ffd477', cream: '#263d79', green: '#62efcf', board: '#0b163b', empty: '#172b55' };
 const TONES = [
   { light: '#ffaaa2', base: '#f75e58', dark: '#b83132', edge: '#ffddd4' },
@@ -125,6 +136,11 @@ export class GameApp {
   private frame: number | null = null;
   private paused = false;
   private disposed = false;
+  /** Loading screen: true until the subpackages and their images have arrived (or BOOT_TIMEOUT_MS). */
+  private booting = false;
+  private bootAt = 0;
+  private bootTimer: ReturnType<typeof setTimeout> | null = null;
+  private packProgress = new Map<string, number>();
   private selected = -1;
   private ghost: Hint | null = null;
   private hint: Hint | null = null;
@@ -200,12 +216,27 @@ export class GameApp {
     this.bestScore = Number.isFinite(options.initialBest) ? Math.max(0, Math.floor(options.initialBest!)) : 0;
     this.bestAtRun = this.bestScore;
     this.sound = new Sound(options.audioFactory ?? (() => null));
-    this.praiseArt = new PraiseArt(options.imageFactory, (options.assetBasePath ?? 'assets/ui/').replace(/ui\/?$/, 'praise/'), () => this.invalidate());
-    this.pageArt = new PageArt(options.imageFactory, (options.assetBasePath ?? 'assets/ui/').replace(/ui\/?$/, 'pages/'), () => this.invalidate());
+    const packs = options.imageFactory ? options.assetPacks : undefined;
+    const arrived = () => { this.checkBoot(); this.invalidate(); };
+    this.praiseArt = new PraiseArt(options.imageFactory, (options.assetBasePath ?? 'assets/ui/').replace(/ui\/?$/, 'praise/'), arrived, Boolean(packs));
+    this.pageArt = new PageArt(options.imageFactory, (options.assetBasePath ?? 'assets/ui/').replace(/ui\/?$/, 'pages/'), arrived, packs ? ['main'] : undefined);
+    this.booting = Boolean(options.imageFactory); this.bootAt = Date.now();
+    if (this.booting) this.bootTimer = setTimeout(() => { this.bootTimer = null; if (this.booting) { this.booting = false; this.invalidate(); } }, BOOT_TIMEOUT_MS);
+    if (packs) for (const name of SUBPACKAGES) {
+      this.packProgress.set(name, 0);
+      packs.load(name, progress => { this.packProgress.set(name, Math.min(.99, progress)); this.invalidate(); }).catch(() => false).then(() => {
+        this.packProgress.set(name, 1);
+        if (this.disposed) return;
+        this.pageArt.load(packs.base(name) + 'pages/', [name]);
+        if (name === PRAISE_PACK) this.praiseArt.load(packs.base(name) + 'praise/');
+        arrived();
+      });
+    }
     this.meta = regenStamina(sanitizeMeta(options.initialMeta, Date.now()), Date.now());
     this.sound.enabled = options.initialSound !== false;
     this.ctx = options.canvas.getContext('2d');
-    this.assets = new UiAssets(options.imageFactory, options.assetBasePath, () => this.invalidate());
+    this.assets = new UiAssets(options.imageFactory, options.assetBasePath, arrived);
+    this.checkBoot();
     this.resize(options.width, options.height, options.pixelRatio, options.safeTop, options.safeBottom, options.headerCenterY);
     this.announce(this.state.tutorial ? '无限挑战。从三块中选出能填满空位的一块，学会消除后继续挑战最高分。' : '无限挑战。从空棋盘开始，填满整行或整列消除。');
     if (!this.state.tutorial && options.startScreen !== 'game') this.goHome();
@@ -257,7 +288,7 @@ export class GameApp {
   }
   pause() { this.sound.suspend(); this.updateLevelClock(); this.paused = true; this.stopLevelClock(); this.pointerCancel(); if (this.frame !== null) this.options.cancelFrame(this.frame); this.frame = null; }
   resume() { if (this.disposed) return; this.sound.resume(); this.paused = false; this.levelClockAt = null; this.postponeGuide(); this.invalidate(); }
-  destroy() { if (this.homeTimer !== null) clearTimeout(this.homeTimer); this.homeTimer = null; this.pause(); this.disposed = true; this.pendingDestruction = null; this.assets.dispose(); this.sessionVersion++; this.rankingVersion++; this.options.rewarded?.dispose(); this.leaderboard.dispose?.(); this.particles = []; this.clearFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; }
+  destroy() { if (this.homeTimer !== null) clearTimeout(this.homeTimer); this.homeTimer = null; if (this.bootTimer !== null) clearTimeout(this.bootTimer); this.bootTimer = null; this.pause(); this.disposed = true; this.pendingDestruction = null; this.assets.dispose(); this.sessionVersion++; this.rankingVersion++; this.options.rewarded?.dispose(); this.leaderboard.dispose?.(); this.particles = []; this.clearFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; }
   private stopLevelClock() {
     if (this.levelClockTimer !== null) clearTimeout(this.levelClockTimer);
     this.levelClockTimer = null; this.levelClockAt = null;
@@ -460,6 +491,7 @@ export class GameApp {
   }
 
   pointerDown(x: number, y: number, isTouch = false) {
+    if (this.booting) return;
     this.sound.unlock();
     this.pendingButton = -1;
     this.pointerDownInner(x, y, isTouch);
@@ -513,6 +545,7 @@ export class GameApp {
     }
   }
   pointerMove(x: number, y: number) {
+    if (this.booting) return;
     if (this.disposed || this.paused || this.overlay || this.state.status !== 'playing' || this.rewardBusy) return;
     const p = this.point(x, y);
     if (this.drag) {
@@ -527,6 +560,7 @@ export class GameApp {
     }
   }
   pointerUp(x: number, y: number) {
+    if (this.booting) return;
     if (this.disposed || this.paused || this.rewardBusy) return;
     if (this.pageMode) { this.pageUp(this.point(x, y)); return; }
     this.postponeGuide();
@@ -1135,6 +1169,7 @@ export class GameApp {
     c.fillStyle = '#10275e'; c.fillRect(0, 0, this.width, this.height);
     this.assets.background(c, 0, 0, this.width, this.height);
     c.translate(this.offsetX, this.offsetY); c.scale(this.scale, this.scale);
+    if (this.booting) { this.drawLoading(now); return; }
     if (this.state.status !== this.lastStatus) {
       if (this.state.status === 'lost') this.sound.over(); else if (this.state.status === 'won') this.sound.win();
       this.lastStatus = this.state.status;
@@ -1157,6 +1192,37 @@ export class GameApp {
     else if (this.overlay === 'homeSettings') this.drawHomeSettings();
     else if (this.screen === 'game' && this.state.status !== 'playing' && now - this.resultAt > 520) this.drawModal();
     if (this.overlay === 'checkin' || this.overlay === 'stamina' || this.overlay === 'shop' || this.overlay === 'homeSettings') this.drawPageToast(now);
+  }
+  /** Ends the loading screen once everything requested has loaded or failed (art callbacks, not frames, drive this). */
+  private checkBoot() {
+    // Art can report in synchronously while the constructor is still creating the loaders.
+    if (!this.booting || !this.pageArt || !this.praiseArt || !this.assets || this.bootProgress(Date.now()) < 1) return;
+    this.booting = false;
+    if (this.bootTimer !== null) clearTimeout(this.bootTimer);
+    this.bootTimer = null;
+  }
+  /** 0–1; 1 also once BOOT_TIMEOUT_MS has passed, so a failed download never blocks play. */
+  private bootProgress(now: number) {
+    if (now - this.bootAt > BOOT_TIMEOUT_MS) return 1;
+    const packs = [...this.packProgress.values()];
+    const images = [this.pageArt.progress, this.praiseArt.progress].reduce((sum, p) => ({ done: sum.done + p.done, total: sum.total + p.total }), { done: 0, total: 0 });
+    if (packs.every(p => p >= 1) && !this.pageArt.pending && !this.praiseArt.pending && this.assets.settled) return 1;
+    const download = packs.length ? packs.reduce((a, b) => a + b, 0) / packs.length : 1;
+    const decoded = images.total ? images.done / images.total : 0;
+    return Math.min(.99, packs.length ? download * .7 + decoded * .3 : decoded);
+  }
+  /** Start-up screen: page background, logo and a gold progress bar with "加载中 N%". */
+  private drawLoading(now: number) {
+    const c = this.ctx, progress = this.bootProgress(now), top = this.safeTop, bottom = this.logicalH - this.safeBottom;
+    this.pageBg();
+    if (this.pageArt.has('title_logo')) this.pageArt.fit(c, 'title_logo', 195, top + 150, 326, 108);
+    else this.outlined('方块消除', 195, top + 150, 44, '#ffd477');
+    const bar = { x: 70, y: bottom - 150, w: 250, h: 16 };
+    this.panel(bar, '#0a1d4fcc', 8, '#4fb4ff88');
+    // Never draw a sliver narrower than the bar's rounded ends.
+    if (progress > 0) this.panel({ x: bar.x + 2, y: bar.y + 2, w: Math.max(12, (bar.w - 4) * progress), h: bar.h - 4 }, '#ffc93a', 6);
+    this.text(`加载中 ${Math.floor(progress * 100)}%`, 195, bar.y + 38, 16, '#e6f1ff', 'center', 700);
+    this.text('首次打开需要下载资源，请稍候', 195, bar.y + 64, 12, '#a8c4ec', 'center', 400);
   }
   private drawGame(c: CanvasRenderingContext2D, now: number) {
     this.drawHeader(now); this.drawBoard(now); this.drawTray(now); this.drawPowers();

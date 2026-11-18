@@ -23,7 +23,7 @@ try {
   await page.clock.pauseAt(new Date('2026-11-16T12:00:01Z'));
   await page.goto(`http://127.0.0.1:${server.address().port}/?debug=1&home=0&stamina=free`);
   await page.waitForLoadState('networkidle');
-  await page.waitForFunction(() => window.__game?.guideVisible && window.__game.assets?.ready);
+  await page.waitForFunction(() => window.__game?.guideVisible && (window.__game?.assets?.ready && !window.__game.booting));
 
   const read = () => page.evaluate(() => {
     const g = window.__game;
@@ -129,7 +129,7 @@ try {
   assert.equal((await read()).visible, false);
   await page.reload();
   await page.waitForLoadState('networkidle');
-  await page.waitForFunction(() => window.__game?.assets?.ready);
+  await page.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));
   snapshot = await read();
   assert.equal(snapshot.tutorial, false, 'reopening skips a tutorial that has already been shown');
   assert.equal(snapshot.moves, 0);
