@@ -30,7 +30,9 @@
 
 用户试玩反馈连消太难,已加连消保护和补牌偏向(数据见上)。这些数字只说明“都能过、不会卡死”,好不好玩以用户试玩为准。
 
+## 美术(0.2.8 接入)
+来源 `/home/dev/block-art/mech/`(Codex 任务 block-mech-art)。棋盘:`tile_crate`、`tile_crate_cracked`、`tile_steel`、炸弹贴纸 `mark_bomb`;特效:`fx_blast`(爆炸火球,叠加混合)、`fx_chip_0..3`(从 fx_crate_chips 切出的木屑,木箱每挨一次打击飞 3 片);目标图标 `goal_crate`、`goal_bomb`、`goal_combo`;连消保护还在时目标栏标签前有小盾牌 `icon_combo_shield`;新玩法弹窗插画 `art_lesson_crates/bombs/steel/combo`(混合关仍用代码拼图)。额外格:未开启用 `slot_extra_locked` 金色卡片 + 橙字“+1格”;开启后只留淡金细框(Codex 的 slot_extra_open 奶油整卡太抢眼,未导入)。素材没加载时都退回代码画法。
+
 ## 待用户试玩后决定
 - 哪些玩法留下、编进正式关(按“每玩法 5 关递增 → 下一个 → 两两融合”的节奏)。
-- 木箱、铁块、炸弹现在是代码画的占位图,确定留下后再让 Codex 出正式美术。
 - 跑机器人试玩:`node scripts/lab-bench.mjs [局数]`。

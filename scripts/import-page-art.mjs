@@ -110,6 +110,25 @@ const SPRITES = [
   ['art_lesson_gems', 'r2/lesson/art_lesson_gems.png', 270, 170, null],
   ['art_lesson_colors', 'r2/lesson/art_lesson_colors.png', 270, 170, null],
   ['art_lesson_dual', 'r2/lesson/art_lesson_dual.png', 270, 170, null],
+  // New mechanics (block-mech-art): board tiles, bomb sticker, effects, goal icons, lesson art, 4th slot.
+  ['tile_crate', 'mech/tile_crate.png', 48, 48, null],
+  ['tile_crate_cracked', 'mech/tile_crate_cracked.png', 48, 48, null],
+  ['tile_steel', 'mech/tile_steel.png', 48, 48, null],
+  ['mark_bomb', 'mech/mark_bomb.png', 36, 40, null],
+  ['fx_blast', 'mech/fx_blast.png', 150, 150, null],
+  ['fx_chip_0', 'mech/chip_0.png', 20, 20, null],
+  ['fx_chip_1', 'mech/chip_1.png', 20, 20, null],
+  ['fx_chip_2', 'mech/chip_2.png', 20, 20, null],
+  ['fx_chip_3', 'mech/chip_3.png', 20, 20, null],
+  ['goal_crate', 'mech/goal_crate.png', 28, 28, null],
+  ['goal_bomb', 'mech/goal_bomb.png', 28, 28, null],
+  ['goal_combo', 'mech/goal_combo.png', 28, 28, null],
+  ['icon_combo_shield', 'mech/icon_combo_shield.png', 22, 22, null],
+  ['art_lesson_crates', 'mech/art_lesson_crates.png', 270, 170, null],
+  ['art_lesson_bombs', 'mech/art_lesson_bombs.png', 270, 170, null],
+  ['art_lesson_steel', 'mech/art_lesson_steel.png', 270, 170, null],
+  ['art_lesson_combo', 'mech/art_lesson_combo.png', 270, 170, null],
+  ['slot_extra_locked', 'mech/slot_extra_locked.png', 90, 94, [181, 181, 181, 181]],
 ];
 
 // The Codex cut-outs carry a thin dark rim (keyed off dark backgrounds, plus the sticker-style edge)

@@ -22,7 +22,7 @@ import type { PraiseSprite } from './praise-data';
 
 type Rect = { x: number; y: number; w: number; h: number };
 type Drag = { index: number; startX: number; startY: number; x: number; y: number; touch: boolean; moved: boolean; liftAt: number; lineKey: string };
-type Particle = { x: number; y: number; vx: number; vy: number; size: number; color: string; born: number; life: number; star?: boolean; dust?: boolean };
+type Particle = { x: number; y: number; vx: number; vy: number; size: number; color: string; born: number; life: number; star?: boolean; dust?: boolean; chip?: PageSprite };
 type FloatText = { text: string; x: number; y: number; at: number; color: string; size: number; dur: number; sprites?: PraiseSprite[] };
 type ColorCell = Cell & { tone: number };
 type ClearFx = { at: number; cells: ColorCell[]; rows: number[]; columns: number[]; combo: number; tone: number; cx: number; cy: number };
@@ -750,7 +750,7 @@ export class GameApp {
     const starGoal = getLevelGoals(this.state).findIndex((goal, i) => goal.kind === 'gems' && goal.current > previousGoals[i].current);
     if (starGoal >= 0 && this.gainFx) this.gainFx = { ...this.gainFx, star: true, goalIndex: starGoal };
     if (lines) this.burst(cleared, this.state.combo, cx, cy);
-    if (result.hits?.length) this.dust(result.hits);
+    if (result.hits?.length) { this.dust(result.hits); this.chips(result.hits); }
     if (!lines && this.state.combo > 0 && this.state.level?.comboMisses) this.notify(`连消保护：×${this.state.combo} 没断，下一步要消哦`);
     if (result.blasts?.length) {
       this.blastFx = { at: now, centers: result.blasts };
@@ -1046,8 +1046,10 @@ export class GameApp {
       this.panel({ x: x + 1, y: y + 1, w: size - 2, h: size - 2 }, muted ? '#526687' : TONES[color].base, size * .1);
     c.restore();
   }
-  /** Lab cells (placeholder drawing until art): tone 5 steel, 6 crate, 7 cracked crate. */
+  /** Lab cells: tone 5 steel, 6 crate, 7 cracked crate. Code drawing is the fallback until the art loads. */
   private special(x: number, y: number, size: number, tone: number) {
+    const art: PageSprite = tone === STEEL - 1 ? 'tile_steel' : tone === CRATE_CRACKED - 1 ? 'tile_crate_cracked' : 'tile_crate';
+    if (this.pageArt.draw(this.ctx, art, x + size * .03, y + size * .03, size * .94, size * .94)) return;
     const c = this.ctx, r = { x: x + 1.5, y: y + 1.5, w: size - 3, h: size - 3 }, lw = Math.max(1, size * .05);
     c.save();
     if (tone === STEEL - 1) {
@@ -1073,6 +1075,7 @@ export class GameApp {
     c.restore();
   }
   private bombMark(cx: number, cy: number, size: number) {
+    if (this.pageArt.has('mark_bomb')) { this.pageArt.fit(this.ctx, 'mark_bomb', cx, cy, size * .72, size * .72); return; }
     const c = this.ctx; c.save(); c.shadowColor = '#ff7a3a'; c.shadowBlur = size * .2;
     this.icon('icon_bomb', cx, cy, size * .74); c.restore();
   }
@@ -1214,7 +1217,12 @@ export class GameApp {
         // Combo goals also show the live streak and whether the one free miss is still available.
         const comboLabel = goal.kind === 'combo' && this.state.combo > 0
           ? `当前×${this.state.combo} · ${this.state.level?.comboMisses ? '下一步要消' : '可空1步'}` : '';
-        this.text(comboLabel || this.goalName(goal.kind, goal.color), x + width / 2, y + 17, 13, comboLabel ? '#ffd77c' : '#d2e5ff', 'center', 600);
+        const shield = comboLabel && !this.state.level?.comboMisses && this.pageArt.has('icon_combo_shield');
+        this.text(comboLabel || this.goalName(goal.kind, goal.color), x + width / 2 + (shield ? 9 : 0), y + 17, 13, comboLabel ? '#ffd77c' : '#d2e5ff', 'center', 600);
+        if (shield) {
+          const labelWidth = typeof c.measureText === 'function' ? c.measureText(comboLabel).width : comboLabel.length * 13;
+          this.pageArt.fit(c, 'icon_combo_shield', x + width / 2 + 9 - labelWidth / 2 - 11, y + 16, 16, 17);
+        }
         const center = x + width / 2;
         const progress = goal.current + '/' + goal.target, iconWidth = goal.kind === 'gems' ? 28 : goal.kind === 'lines' ? 30 : 24, gap = 4;
         c.font = `750 ${countSize}px ${FONT}`;
@@ -1262,9 +1270,9 @@ export class GameApp {
     if (kind === 'gems') this.icon('goal_star_outline', x, y, 28);
     else if (kind === 'color') this.tile(x - 12, y - 12, 24, color);
     else if (kind === 'lines') { if (this.pageArt.has('goal_lines')) this.pageArt.fit(this.ctx, 'goal_lines', x, y, 30, 22); else this.icon('goal_lines', x, y, 24); }
-    else if (kind === 'crates') this.special(x - 12, y - 12, 24, CRATE - 1);
-    else if (kind === 'bombs') this.icon('icon_bomb', x, y, 26);
-    else if (kind === 'combo') this.text('连', x, y + 1, 19, '#ffd477', 'center', 900);
+    else if (kind === 'crates') { if (!this.pageArt.has('goal_crate')) this.special(x - 12, y - 12, 24, CRATE - 1); else this.pageArt.fit(this.ctx, 'goal_crate', x, y, 26, 26); }
+    else if (kind === 'bombs') { if (!this.pageArt.has('goal_bomb')) this.icon('icon_bomb', x, y, 26); else this.pageArt.fit(this.ctx, 'goal_bomb', x, y, 26, 27); }
+    else if (kind === 'combo') { if (!this.pageArt.has('goal_combo')) this.text('连', x, y + 1, 19, '#ffd477', 'center', 900); else this.pageArt.fit(this.ctx, 'goal_combo', x, y, 24, 27); }
     else this.icon('goal_star_outline', x, y, 24);
   }
   private drawBoard(now: number) {
@@ -1329,7 +1337,13 @@ export class GameApp {
       const cx = this.board.x + (p.x + .5) * size, cy = this.board.y + (p.y + .5) * size;
       c.save();
       c.globalAlpha = Math.max(0, 1 - t * 1.6);
-      this.panel({ x: cx - size * 1.5, y: cy - size * 1.5, w: size * 3, h: size * 3 }, '#ffb347aa', size * .3);
+      if (this.pageArt.has('fx_blast')) {
+        // Additive, so the fading fireball brightens the board instead of turning muddy over the dark cells.
+        const d = size * 3.1 * (.55 + .5 * Math.min(1, t * 3));
+        c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = t < .3 ? 1 : Math.max(0, 1 - (t - .3) / .5);
+        this.pageArt.draw(c, 'fx_blast', cx - d / 2, cy - d / 2, d, d); c.restore();
+      }
+      else this.panel({ x: cx - size * 1.5, y: cy - size * 1.5, w: size * 3, h: size * 3 }, '#ffb347aa', size * .3);
       c.globalAlpha = 1 - t;
       c.shadowColor = '#ff9a3c'; c.shadowBlur = 24; c.strokeStyle = '#fff3c4'; c.lineWidth = 5 * (1 - t) + 1;
       c.beginPath(); c.arc(cx, cy, size * (.4 + 1.9 * Math.min(1, t * 1.8)), 0, Math.PI * 2); c.stroke();
@@ -1443,12 +1457,17 @@ export class GameApp {
     const c = this.ctx, r = { x: slot.x + 3, y: slot.y + 2, w: slot.w - 6, h: slot.h - 4 };
     c.save();
     if (this.pendingButton === 65) { const cx = r.x + r.w / 2, cy = r.y + r.h / 2; c.translate(cx, cy); c.scale(.95, .95); c.translate(-cx, -cy); }
-    this.panel(r, locked ? '#ffd2591f' : '#ffd25912', 12);
-    c.setLineDash(locked ? [5, 4] : []); c.lineWidth = 1.5; c.strokeStyle = '#ffd259aa';
-    this.rounded(r.x, r.y, r.w, r.h, 12); c.stroke(); c.setLineDash([]);
+    // Locked: the warm gold card invites the video. Open: only a faint gold outline, so the slot stays quiet for the rest of the level.
+    if (!locked || !this.pageArt.draw(c, 'slot_extra_locked', r.x, r.y, r.w, r.h)) {
+      this.panel(r, locked ? '#ffd2591f' : '#ffd25912', 12);
+      c.setLineDash(locked ? [5, 4] : []); c.lineWidth = 1.5; c.strokeStyle = '#ffd259aa';
+      this.rounded(r.x, r.y, r.w, r.h, 12); c.stroke(); c.setLineDash([]);
+    }
     if (locked) {
       this.pageArt.fit(c, 'icon_video', r.x + r.w / 2, r.y + r.h * .36, 34, 28);
-      this.outlined(this.rewardBusy ? '加载中…' : '+1格', r.x + r.w / 2, r.y + r.h * .7, 16, '#ffe38a');
+      const label = this.rewardBusy ? '加载中…' : '+1格';
+      if (this.pageArt.has('slot_extra_locked')) this.text(label, r.x + r.w / 2, r.y + r.h * .7, 17, '#e86a10', 'center', 850);
+      else this.outlined(label, r.x + r.w / 2, r.y + r.h * .7, 16, '#ffe38a');
     } else this.text('额外', r.x + r.w / 2, r.y + 9, 10, '#ffd77ccc', 'center', 700);
     c.restore();
   }
@@ -2402,6 +2421,16 @@ export class GameApp {
     }
     this.particles = this.particles.slice(-200);
   }
+  /** Crate hits throw a few wood chips that tumble and fall. */
+  private chips(cells: Cell[]) {
+    const now = Date.now();
+    for (const p of cells) for (let i = 0; i < 3; i++) {
+      const a = -Math.PI / 2 + (Math.random() - .5) * 2.4;
+      this.particles.push({ x: this.board.x + (p.x + .5) * this.cell, y: this.board.y + (p.y + .5) * this.cell, vx: Math.cos(a) * (60 + Math.random() * 80), vy: Math.sin(a) * (90 + Math.random() * 70),
+        size: 10 + Math.random() * 6, color: '#e9a24a', born: now, life: 520 + Math.random() * 200, chip: `fx_chip_${(i + p.x + p.y) % 4}` as PageSprite });
+    }
+    this.particles = this.particles.slice(-200);
+  }
   private drawFloats(now: number) {
     const c = this.ctx;
     this.floats = this.floats.filter(f => now - f.at < f.dur);
@@ -2445,6 +2474,13 @@ export class GameApp {
         const k = (now - p.born) / p.life, e = (now - p.born) / 1000;
         c.save(); c.globalAlpha = .5 * (1 - k); c.fillStyle = p.color;
         c.beginPath(); c.arc(p.x + p.vx * e, p.y + p.vy * e, p.size * (1 + k), 0, Math.PI * 2); c.fill(); c.restore();
+        continue;
+      }
+      if (p.chip && this.pageArt.has(p.chip)) {
+        const e = (now - p.born) / 1000;
+        c.save(); c.globalAlpha = Math.min(1, (p.life - (now - p.born)) / 180);
+        c.translate(p.x + p.vx * e, p.y + p.vy * e + 420 * e * e); c.rotate(e * (p.vx > 0 ? 7 : -7));
+        this.pageArt.fit(c, p.chip, 0, 0, p.size, p.size); c.restore();
         continue;
       }
       const elapsed = (now - p.born) / 1000; c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(1, (p.life - (now - p.born)) / 200); c.shadowColor = p.color; c.shadowBlur = p.star ? 8 : 3; c.translate(p.x + p.vx * elapsed, p.y + p.vy * elapsed + 150 * elapsed * elapsed); c.rotate(elapsed * 3); c.fillStyle = p.color; if (p.star) this.star(0, 0, p.size * 1.4, p.color); else c.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * .65); c.restore();
