@@ -53,10 +53,18 @@ export class PageArt {
     const [l, t, r, b] = s.insets;
     const k = Math.min(1 / DENSITY, w / (l + r), h / s.h);
     const sx = [0, l, s.w - r, s.w], sy = [0, t, s.h - b, s.h];
-    const dx = [x, x + l * k, x + w - r * k, x + w], dy = [y, y + t * k, y + h - b * k, y + h];
+    // Seams between the nine pieces must land on whole device pixels, or the anti-aliased edges let the
+    // background show through as thin dark lines. Inner pieces also overlap the next one by one device pixel.
+    const m = typeof ctx.getTransform === 'function' ? ctx.getTransform() : null;
+    const snapX = (v: number) => m && m.a ? (Math.round(m.a * v + m.e) - m.e) / m.a : v;
+    const snapY = (v: number) => m && m.d ? (Math.round(m.d * v + m.f) - m.f) / m.d : v;
+    const px = m && m.a ? 1 / m.a : .5, py = m && m.d ? 1 / m.d : .5;
+    const dx = [x, snapX(x + l * k), snapX(x + w - r * k), x + w], dy = [y, snapY(y + t * k), snapY(y + h - b * k), y + h];
     for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) {
       const sw = sx[col + 1] - sx[col], sh = sy[row + 1] - sy[row], dw = dx[col + 1] - dx[col], dh = dy[row + 1] - dy[row];
-      if (sw > 0 && sh > 0 && dw > 0 && dh > 0) ctx.drawImage(image, sx[col], sy[row], sw, sh, dx[col], dy[row], dw, dh);
+      if (sw > 0 && sh > 0 && dw > 0 && dh > 0) {
+        ctx.drawImage(image, sx[col], sy[row], sw, sh, dx[col], dy[row], dw + (col < 2 ? px : 0), dh + (row < 2 ? py : 0));
+      }
     }
     return true;
   }

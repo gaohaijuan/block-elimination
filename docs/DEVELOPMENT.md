@@ -28,6 +28,7 @@
 - `node scripts/import-page-art.mjs` 按游戏内最大显示尺寸 ×3 缩小、调色板压缩,输出 assets/pages/ 和 src/ui/pages-data.ts(尺寸、九宫格 insets)。换图或调尺寸只改脚本里的 SPRITES 表再跑一遍。
 - 导入时会把图标(icon_/medal_/btn_plus/badge_)边缘 2 像素内的暗圈换成内侧颜色:原图抠图边缘带深色,屏幕上看像一圈黑线。
 - 九宫格按钮比原图矮时,两端整体等比缩小(`PageArt.nine` 按原图高度算比例),药丸按钮在任何高度都保持圆头。
+- 九宫格拼缝对齐到整像素并互相多盖 1 个像素:否则 Windows Edge(显卡加速)上按钮和框体会出现细黑网格线。
 - 页面文字(`outlined`)不加描边,只用淡投影;用户规定所有页面文字不要黑色描边。
 - 浏览器参数:`?home=0` 直接进游戏页;`?stamina=free` 闯关不扣体力(测试脚本都带这两个)。
 

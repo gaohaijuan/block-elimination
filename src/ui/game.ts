@@ -2246,7 +2246,8 @@ export class GameApp {
       this.pageArt.fit(c, this.rewardIcon(reward), cell.x + cell.w / 2, cell.y + cell.h * .5, cell.w * .46, cell.h * .3);
       this.outlined(`×${amount}`, cell.x + cell.w / 2, cell.y + cell.h * .8, 18);
       c.restore();
-      if (claimed) this.pageArt.fit(c, 'stamp_claimed', cell.x + cell.w / 2, cell.y + cell.h - 13, 66, 22);
+      // The "已领" stamp sits over the reward icon so the amount below stays readable.
+      if (claimed) this.pageArt.fit(c, 'stamp_claimed', cell.x + cell.w / 2, cell.y + cell.h * .5, 66, 22);
     }
     y += ch * 2 + 20;
     const big = { x: gx, y, w: gw, h: 84 }, claimed7 = claimedCount >= 7, today7 = !status.claimedToday && status.index === 6;
