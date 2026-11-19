@@ -32,7 +32,11 @@ export type LevelDefinition = {
   /** Offline witness/server score estimate; only legacy levels with an omitted clock enforce it. */
   maxMoves: number;
   /** Runtime supply follows the board; batches/solution remain a verified example route. */
-  flow?: { seed: number; openingBatches: number };
+  /**
+   * `pressure` (0–1, campaign curve in docs/CAMPAIGN.md): how quickly supply stops rescuing the board as goals
+   * progress, so long levels fill up and mistakes cost more. Omitted = the older tier-based ramp (lab levels).
+   */
+  flow?: { seed: number; openingBatches: number; pressure?: number };
 };
 
 export type LevelProgress = {

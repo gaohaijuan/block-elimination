@@ -139,7 +139,7 @@ const SPRITES = [
   ['plate_score', 'result/plate_score.png', 213, 52, [289, 74, 289, 74]],
   ['card_reward', 'result/card_reward.png', 286, 92, [132, 130, 132, 130]],
   ['row_goal', 'result/row_goal.png', 284, 34, [138, 18, 138, 18]],
-  ['art_lose', 'result/art_lose.png', 230, 145, null],
+  ['arrow_left', 'result/arrow_left.png', 44, 32, null],
 ];
 
 // The Codex cut-outs carry a thin dark rim (keyed off dark backgrounds, plus the sticker-style edge)

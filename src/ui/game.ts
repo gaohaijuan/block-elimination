@@ -2066,6 +2066,25 @@ export class GameApp {
     this.text('关卡地图', 195, buttons[2].y + 13, 14, '#bbdcff', 'center', 650);
     this.line(164, buttons[2].y + 23, 226, buttons[2].y + 23, '#8abde8');
   }
+  /**
+   * The failure picture: a 3×3 board with exactly two empty cells and a three-cell piece that cannot go in,
+   * built from the real board tiles so the point reads at a glance.
+   */
+  private drawNoRoom(cy: number) {
+    const c = this.ctx, cell = 30, gap = 14, arrowW = 44, pieceW = 2 * cell;
+    const left = 195 - (3 * cell + gap + arrowW + gap + pieceW) / 2, top = cy - 1.5 * cell;
+    this.skin({ x: left - 7, y: top - 7, w: 3 * cell + 14, h: 3 * cell + 14 }, 'ui_icon_button');
+    this.panel({ x: left - 1, y: top - 1, w: 3 * cell + 2, h: 3 * cell + 2 }, '#071b45', 5);
+    const tones = [[0, -1, -1], [2, 3, 1], [4, 1, 0]];
+    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) {
+      this.assets.draw(c, 'ui_empty_cell', left + x * cell, top + y * cell, cell, cell);
+      if (tones[y][x] >= 0) this.tile(left + x * cell, top + y * cell, cell, tones[y][x]);
+    }
+    const arrowX = left + 3 * cell + gap + arrowW / 2;
+    if (this.pageArt.has('arrow_left')) this.pageArt.fit(c, 'arrow_left', arrowX, cy, arrowW, 32); else this.text('←', arrowX, cy, 26, '#9fdcff', 'center', 800);
+    const piece: Piece = { id: 'no-room', color: 4, cells: [{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }] };
+    this.piece(piece, left + 3 * cell + gap + arrowW + gap, cy - cell, cell);
+  }
   /** Campaign and lab results (block-result-art): ribbon, stars, score plate, goal rows, reward card and candy pills. */
   private drawLevelResult(won: boolean) {
     const c = this.ctx, level = this.levelDefinition!, goals = getLevelGoals(this.state), { b, k } = this.resultLayout();
@@ -2084,12 +2103,22 @@ export class GameApp {
       if (this.pendingButton === i) { const x = r.x + r.w / 2, y = r.y + r.h / 2; c.translate(x, y); c.scale(.95, .95); c.translate(-x, -y); }
       this.pageButton(null, sprite, r, label, size, icon); c.restore();
     };
+    // Icon, name, progress and tick sit as one group in the middle of the row, not pushed to its ends;
+    // the columns line up across rows (widest icon, name and progress set the group).
+    c.font = `700 15px ${FONT}`;
+    const measure = (text: string) => typeof c.measureText === 'function' ? c.measureText(text).width : text.length * 15;
+    const progressOf = (goal: ReturnType<typeof getLevelGoals>[number]) => `${Math.min(goal.current, goal.target)}/${goal.target}`;
+    const iconW = Math.max(...goals.map(goal => goal.kind === 'lines' ? 42 : 28));
+    const nameW = Math.max(...goals.map(goal => measure(this.goalName(goal.kind, goal.color))));
+    const progressW = Math.max(...goals.map(goal => measure(progressOf(goal))));
     const goalRow = (goal: ReturnType<typeof getLevelGoals>[number], r: Rect, done: boolean) => {
       if (!this.pageArt.nine(c, 'row_goal', r.x, r.y, r.w, r.h)) this.skin(r, 'ui_task_strip');
-      this.goalIcon(goal.kind, r.x + 30, r.y + r.h / 2, goal.color);
-      this.text(this.goalName(goal.kind, goal.color), r.x + 58, r.y + r.h / 2, 15, '#ffffff', 'left', 700);
-      this.text(`${Math.min(goal.current, goal.target)}/${goal.target}`, r.x + r.w - (done ? 50 : 20), r.y + r.h / 2, 15, done && !won ? '#8cf2d2' : '#ffffff', 'right', 700);
-      if (done && won) this.icon('icon_check', r.x + r.w - 27, r.y + r.h / 2, 22);
+      const tick = done && won, width = iconW + 10 + nameW + 28 + progressW + (won ? 32 : 0);
+      const left = r.x + (r.w - width) / 2, cy = r.y + r.h / 2;
+      this.goalIcon(goal.kind, left + iconW / 2, cy, goal.color);
+      this.text(this.goalName(goal.kind, goal.color), left + iconW + 10, cy, 15, '#ffffff', 'left', 700);
+      this.text(progressOf(goal), left + iconW + 10 + nameW + 28 + progressW, cy, 15, done && !won ? '#8cf2d2' : '#ffffff', 'right', 700);
+      if (tick) this.icon('icon_check', left + width - 11, cy, 22);
     };
     if (won) {
       const all = this.campaignProgress.completed.length === LEVELS.length, stars = this.settlement?.stars ?? 1;
@@ -2123,7 +2152,7 @@ export class GameApp {
       pill(2, 'btn_blue', '关卡地图', 19, undefined, this.rewardBusy);
       return;
     }
-    this.pageArt.fit(c, 'art_lose', 195, b.y + 108, 210, 133);
+    this.drawNoRoom(b.y + 106);
     this.outlined('剩余方块都没有可放位置', 195, b.y + 192, 18);
     goals.forEach((goal, i) => goalRow(goal, { x: b.x + 23, y: b.y + 210 + i * 38, w: 280, h: 33 }, goal.current >= goal.target));
     this.text(this.powerMessage || '腾出空间，继续本关', 195, bottom - 232, 15, this.powerMessage ? '#ffe0a0' : '#e3eeff', 'center', 700);
@@ -2134,10 +2163,11 @@ export class GameApp {
       const tool = kind as DestructivePower, r = buttons[i + 3], stock = this.economy.inventory[tool];
       const enabled = !this.rewardBusy && !!this.powerEffect(tool);
       pill(i + 3, 'btn_blue', '', 16, undefined, !enabled);
+      const cx = r.x + r.w / 2;
       c.save(); if (!enabled) c.globalAlpha = .6;
-      this.pageArt.fit(c, `icon_${tool}`, r.x + 34, r.y + r.h / 2 - 2, 40, 38);
-      this.outlined(TOOL_NAMES[tool], r.x + 94, r.y + 16, 16);
-      this.outlined(stock > 0 ? `使用 ×${stock}` : '获取', r.x + 94, r.y + 32, 12, '#d9ecff');
+      this.pageArt.fit(c, `icon_${tool}`, cx - 28, r.y + r.h / 2 - 2, 40, 38);
+      this.outlined(TOOL_NAMES[tool], cx + 22, r.y + 16, 16);
+      this.outlined(stock > 0 ? `使用 ×${stock}` : '获取', cx + 22, r.y + 32, 12, '#d9ecff');
       c.restore();
     }
     pill(1, 'btn_blue', '免费重试', 22, undefined, this.rewardBusy);

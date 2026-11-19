@@ -13,551 +13,11 @@
     "starScores": [
       0,
       360,
-      520
+      510
     ],
     "maxTimeBonus": 0
   },
   "level-03": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      220,
-      320
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-04": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      410,
-      580
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-05": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      350,
-      500
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-06": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      610,
-      870
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-07": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      420,
-      600
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-08": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      600,
-      860
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-09": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      420,
-      600
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-10": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      690,
-      980
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-11": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      800,
-      1140
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-12": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      670,
-      950
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-13": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      560,
-      800
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-14": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      600,
-      850
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-15": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      580,
-      830
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-16": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      750,
-      1070
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-17": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      480,
-      680
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-18": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      660,
-      940
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-19": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      190,
-      270
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-20": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      270,
-      390
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-21": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      320,
-      460
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-22": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      390,
-      560
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-23": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      320,
-      450
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-24": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      450,
-      650
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-25": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      410,
-      590
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-26": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      570,
-      820
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-27": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      340,
-      490
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-28": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      770,
-      1100
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-29": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      240,
-      340
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-30": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      360,
-      520
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-31": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      370,
-      530
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-32": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      500,
-      710
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-33": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      350,
-      500
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-34": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      600,
-      850
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-35": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      620,
-      890
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-36": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      720,
-      1030
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-37": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      290,
-      410
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-38": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      830,
-      1180
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-39": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      220,
-      310
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-40": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      300,
-      430
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-41": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      270,
-      380
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-42": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      340,
-      490
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-43": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      330,
-      470
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-44": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      450,
-      650
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-45": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      350,
-      500
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-46": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      760,
-      1080
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-47": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      290,
-      410
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-48": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      430,
-      610
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-49": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      190,
-      270
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-50": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      400,
-      570
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-51": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      420,
-      600
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-52": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      500,
-      710
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-53": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      240,
-      340
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-54": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      1770,
-      2530
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-55": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      320,
-      450
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-56": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      260,
-      370
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-57": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      390,
-      560
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-58": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      790,
-      1130
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-59": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      500,
-      720
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-60": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      370,
-      530
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-61": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      390,
-      560
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-62": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      550,
-      790
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-63": {
     "maxMoves": 300,
     "starScores": [
       0,
@@ -566,133 +26,16 @@
     ],
     "maxTimeBonus": 0
   },
-  "level-64": {
+  "level-04": {
     "maxMoves": 300,
     "starScores": [
       0,
-      880,
-      1260
+      610,
+      870
     ],
     "maxTimeBonus": 0
   },
-  "level-65": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      270,
-      380
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-66": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      490,
-      700
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-67": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      710,
-      1020
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-68": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      500,
-      710
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-69": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      340,
-      480
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-70": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      870,
-      1240
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-71": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      400,
-      570
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-72": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      550,
-      780
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-73": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      160,
-      230
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-74": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      1200,
-      1720
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-75": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      590,
-      840
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-76": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      760,
-      1080
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-77": {
-    "maxMoves": 300,
-    "starScores": [
-      0,
-      340,
-      490
-    ],
-    "maxTimeBonus": 0
-  },
-  "level-78": {
+  "level-05": {
     "maxMoves": 300,
     "starScores": [
       0,
@@ -701,160 +44,196 @@
     ],
     "maxTimeBonus": 0
   },
-  "level-79": {
+  "level-06": {
     "maxMoves": 300,
     "starScores": [
       0,
-      410,
-      590
+      640,
+      910
     ],
     "maxTimeBonus": 0
   },
-  "level-80": {
+  "level-07": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      640,
+      920
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-08": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      880,
+      1260
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-09": {
     "maxMoves": 300,
     "starScores": [
       0,
       450,
-      650
+      640
     ],
     "maxTimeBonus": 0
   },
-  "level-81": {
+  "level-10": {
     "maxMoves": 300,
     "starScores": [
       0,
-      810,
-      1150
+      600,
+      860
     ],
     "maxTimeBonus": 0
   },
-  "level-82": {
+  "level-11": {
     "maxMoves": 300,
     "starScores": [
       0,
-      1350,
-      1930
+      640,
+      920
     ],
     "maxTimeBonus": 0
   },
-  "level-83": {
+  "level-12": {
     "maxMoves": 300,
     "starScores": [
       0,
-      270,
-      390
+      600,
+      860
     ],
     "maxTimeBonus": 0
   },
-  "level-84": {
+  "level-13": {
     "maxMoves": 300,
     "starScores": [
       0,
-      580,
-      830
+      950,
+      1360
     ],
     "maxTimeBonus": 0
   },
-  "level-85": {
+  "level-14": {
     "maxMoves": 300,
     "starScores": [
       0,
-      230,
-      330
+      920,
+      1310
     ],
     "maxTimeBonus": 0
   },
-  "level-86": {
+  "level-15": {
     "maxMoves": 300,
     "starScores": [
       0,
-      1530,
-      2180
+      550,
+      780
     ],
     "maxTimeBonus": 0
   },
-  "level-87": {
+  "level-16": {
     "maxMoves": 300,
     "starScores": [
       0,
-      540,
-      770
+      740,
+      1050
     ],
     "maxTimeBonus": 0
   },
-  "level-88": {
+  "level-17": {
     "maxMoves": 300,
     "starScores": [
       0,
-      970,
-      1390
+      880,
+      1250
     ],
     "maxTimeBonus": 0
   },
-  "level-89": {
+  "level-18": {
     "maxMoves": 300,
     "starScores": [
       0,
-      460,
-      660
+      850,
+      1220
     ],
     "maxTimeBonus": 0
   },
-  "level-90": {
+  "level-19": {
     "maxMoves": 300,
     "starScores": [
       0,
-      370,
-      530
+      340,
+      490
     ],
     "maxTimeBonus": 0
   },
-  "level-91": {
+  "level-20": {
     "maxMoves": 300,
     "starScores": [
       0,
-      1180,
-      1680
+      520,
+      740
     ],
     "maxTimeBonus": 0
   },
-  "level-92": {
+  "level-21": {
     "maxMoves": 300,
     "starScores": [
       0,
-      1520,
-      2170
+      550,
+      780
     ],
     "maxTimeBonus": 0
   },
-  "level-93": {
+  "level-22": {
     "maxMoves": 300,
     "starScores": [
       0,
-      430,
-      620
+      500,
+      710
     ],
     "maxTimeBonus": 0
   },
-  "level-94": {
+  "level-23": {
     "maxMoves": 300,
     "starScores": [
       0,
-      760,
-      1090
+      500,
+      710
     ],
     "maxTimeBonus": 0
   },
-  "level-95": {
+  "level-24": {
     "maxMoves": 300,
     "starScores": [
       0,
-      670,
-      950
+      640,
+      920
     ],
     "maxTimeBonus": 0
   },
-  "level-96": {
+  "level-25": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      640,
+      910
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-26": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      740,
+      1060
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-27": {
     "maxMoves": 300,
     "starScores": [
       0,
@@ -863,16 +242,358 @@
     ],
     "maxTimeBonus": 0
   },
-  "level-97": {
+  "level-28": {
     "maxMoves": 300,
     "starScores": [
       0,
-      320,
-      460
+      970,
+      1390
     ],
     "maxTimeBonus": 0
   },
-  "level-98": {
+  "level-29": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      360,
+      510
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-30": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      510,
+      730
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-31": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      630,
+      900
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-32": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      490,
+      700
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-33": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      670,
+      950
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-34": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      890,
+      1270
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-35": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      870,
+      1240
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-36": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      570,
+      810
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-37": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      690,
+      990
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-38": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      1000,
+      1430
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-39": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      310,
+      440
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-40": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      510,
+      730
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-41": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      770,
+      1100
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-42": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      480,
+      680
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-43": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      630,
+      900
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-44": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      820,
+      1170
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-45": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      450,
+      650
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-46": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      670,
+      950
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-47": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      710,
+      1010
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-48": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      810,
+      1150
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-49": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      360,
+      520
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-50": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      480,
+      680
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-51": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      340,
+      480
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-52": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      330,
+      470
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-53": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      870,
+      1240
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-54": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      800,
+      1140
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-55": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      930,
+      1330
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-56": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      970,
+      1390
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-57": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      1130,
+      1620
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-58": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      870,
+      1240
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-59": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      610,
+      870
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-60": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      860,
+      1230
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-61": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      620,
+      890
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-62": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      830,
+      1190
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-63": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      1400,
+      2000
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-64": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      770,
+      1100
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-65": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      780,
+      1120
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-66": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      960,
+      1370
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-67": {
     "maxMoves": 300,
     "starScores": [
       0,
@@ -881,12 +602,291 @@
     ],
     "maxTimeBonus": 0
   },
+  "level-68": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      1090,
+      1550
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-69": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      1420,
+      2030
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-70": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      580,
+      830
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-71": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      760,
+      1080
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-72": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      1680,
+      2400
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-73": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      1230,
+      1760
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-74": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      1370,
+      1950
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-75": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      1370,
+      1960
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-76": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      750,
+      1070
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-77": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      670,
+      950
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-78": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      880,
+      1250
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-79": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      900,
+      1290
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-80": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      1230,
+      1760
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-81": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      1470,
+      2100
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-82": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      600,
+      850
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-83": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      600,
+      850
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-84": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      800,
+      1140
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-85": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      750,
+      1070
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-86": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      990,
+      1420
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-87": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      950,
+      1360
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-88": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      510,
+      730
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-89": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      740,
+      1060
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-90": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      950,
+      1360
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-91": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      950,
+      1360
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-92": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      1280,
+      1830
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-93": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      1650,
+      2360
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-94": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      750,
+      1070
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-95": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      1370,
+      1960
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-96": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      1270,
+      1820
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-97": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      720,
+      1030
+    ],
+    "maxTimeBonus": 0
+  },
+  "level-98": {
+    "maxMoves": 300,
+    "starScores": [
+      0,
+      580,
+      830
+    ],
+    "maxTimeBonus": 0
+  },
   "level-99": {
     "maxMoves": 300,
     "starScores": [
       0,
-      570,
-      820
+      1340,
+      1910
     ],
     "maxTimeBonus": 0
   },
@@ -894,8 +894,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      830,
-      1190
+      1300,
+      1860
     ],
     "maxTimeBonus": 0
   }

@@ -123,6 +123,6 @@ export const PAGE_SPRITES = {
   plate_score: { file: 'plate_score.png', w: 641, h: 156, insets: [87, 22, 87, 22] },
   card_reward: { file: 'card_reward.png', w: 945, h: 276, insets: [58, 58, 58, 58] },
   row_goal: { file: 'row_goal.png', w: 840, h: 102, insets: [54, 7, 54, 7] },
-  art_lose: { file: 'art_lose.png', w: 690, h: 435 },
+  arrow_left: { file: 'arrow_left.png', w: 135, h: 96 },
 } as const;
 export type PageSprite = keyof typeof PAGE_SPRITES;

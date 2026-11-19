@@ -1,11 +1,12 @@
 /**
  * Authors the 100-level campaign (docs/CAMPAIGN.md) and writes src/core/levels.ts.
  *
- * Each level comes from the PLAN below: which mechanics it uses and a difficulty tier (4 easy … 8 hard).
- * A seeded layout (starter rows, crates, steel, bombs, stars) is built for it, then the built-in hint bot
- * (no tools) plays it on many supply seeds. Targets are scaled until the bot's win rate and move count
- * fit the tier, so difficulty rises and falls like a wave. One winning bot run is stored as the
- * witness (batches + solution); its score is the three-star line, 70% of it the two-star line.
+ * Each level comes from the PLAN below: which mechanics it uses and its role in the wave (learn … boss).
+ * A seeded layout (starter rows, crates, steel, bombs, stars) is built for it, then two bots play it on many
+ * supply seeds without tools: the expert (the in-game hint search) and a casual proxy (one-ply, noisy).
+ * Targets are scaled until the expert's move count fits the length curve, and supply pressure is moved until
+ * the casual win rate fits the curve (see `curve`). One winning expert run is stored as the witness
+ * (batches + solution); its score is the three-star line, 70% of it the two-star line.
  *
  *   node scripts/author-campaign.mjs            author all 100 and write src/core/levels.ts
  *   node scripts/author-campaign.mjs --only 3   author one level and print its metrics (no write)
@@ -23,31 +24,50 @@ const output = path.join(root, 'src/core/levels.ts');
 const STEEL = 6, CRATE = 7;
 
 // Mechanic codes: L lines · B bombs · C crates · G stars · S steel (obstacle; lines goal when alone) · K colour · X combo.
-// [codes, difficulty]. Single-mechanic runs of six with a wavy difficulty, then mixes; 59–100 rotate mixes with breathers.
+// Roles: learn · easy · normal · hard · boss. Rhythm (docs/CAMPAIGN.md): a new mechanic gets six levels on its own, then four
+// levels paired with an earlier one (same pair throughout, so it has time to sink in); from 59 the mixes run in six-level
+// arcs: one pair for four levels, a three-goal boss on top, then a single-mechanic breather before the next pair.
+const RUN = codes => [[codes, 'learn'], [codes, 'easy'], [codes, 'normal'], [codes, 'easy'], [codes, 'normal'], [codes, 'hard']];
+const PAIR = codes => [[codes, 'easy'], [codes, 'normal'], [codes, 'normal'], [codes, 'hard']];
+const ARC = (pair, boss, breather) => [...PAIR(pair), [boss, 'boss'], [breather, 'easy']];
 const PLAN = [
-  ['L', 4], ['L', 5],
-  ['B', 4], ['B', 5], ['B', 4], ['B', 6], ['B', 5], ['B', 7],
-  ['C', 4], ['C', 5], ['C', 5], ['C', 6], ['C', 5], ['C', 7],
-  ['BC', 5], ['BC', 6], ['BC', 5], ['BC', 7],
-  ['G', 4], ['G', 5], ['G', 5], ['G', 6], ['G', 5], ['G', 7],
-  ['GB', 5], ['GC', 6], ['GB', 5], ['GC', 7],
-  ['S', 4], ['S', 5], ['S', 5], ['S', 6], ['S', 5], ['S', 7],
-  ['SC', 5], ['SB', 6], ['SG', 5], ['SBC', 7],
-  ['K', 4], ['K', 5], ['K', 5], ['K', 6], ['K', 5], ['K', 7],
-  ['KB', 5], ['KC', 6], ['KS', 5], ['KG', 7],
-  ['X', 4], ['X', 5], ['X', 5], ['X', 6], ['X', 5], ['X', 7],
-  ['XB', 5], ['XS', 6], ['XC', 5], ['XG', 7],
-  ['BC', 5], ['GS', 6], ['B', 5], ['KC', 7], ['XS', 6], ['BCS', 8],
-  ['G', 5], ['KB', 6], ['CS', 5], ['XB', 7], ['GC', 6], ['BKS', 8],
-  ['C', 5], ['GB', 6], ['XK', 5], ['SC', 7], ['BG', 6], ['CGS', 8],
-  ['S', 5], ['KX', 6], ['BC', 5], ['GS', 7], ['XC', 6], ['BKC', 8],
-  ['K', 5], ['BS', 6], ['GX', 5], ['CK', 7], ['BG', 6], ['SCX', 8],
-  ['B', 5], ['GK', 6], ['CS', 5], ['XB', 7], ['KG', 6], ['BCG', 8],
-  ['C', 6], ['SB', 7], ['GX', 6], ['KC', 7], ['BS', 6], ['BCSG', 8],
+  ['L', 'learn'], ['L', 'easy'],
+  ...RUN('B'), ...RUN('C'), ...PAIR('BC'),
+  ...RUN('G'), ...PAIR('GB'),
+  ...RUN('S'), ...PAIR('SC'),
+  ...RUN('K'), ...PAIR('KG'),
+  ...RUN('X'), ...PAIR('XB'),
+  ...ARC('GC', 'BGC', 'B'), ...ARC('SB', 'SBC', 'G'), ...ARC('KC', 'KCB', 'S'),
+  ...ARC('XG', 'XGB', 'K'), ...ARC('GS', 'KGS', 'X'), ...ARC('KB', 'KBC', 'C'),
+  ['XC', 'easy'], ['XC', 'normal'], ['XC', 'hard'], ['L', 'easy'], ['BCG', 'hard'], ['BCSG', 'boss'],
 ];
+const TIER = { learn: 4, easy: 5, normal: 6, hard: 7, boss: 8 };
+
+/**
+ * The difficulty curve. Difficulty comes from how much there is to do, not from a narrow route: the opening stays
+ * open and friendly, and a longer level lets the board fill up so mistakes pile up late.
+ *   length  M(n) = (28 + 22·(1 − e^(−n/30))) × role factor   expert-bot moves; 29 at level 1, 42 at 30, 49 at 100
+ *   role factor   learn .6 · easy .85 · normal 1 · hard 1.2 · boss 1.3 (a boss tops out around 64 moves, ~4 min)
+ *   pressure P(n) = .3 + .5·(n/100)^.8 + role shift (−.2 … +.2)   how fast supply stops rescuing as goals progress
+ *   casual  W(n)  = .9 − .3·n/100 + role shift             win rate the casual proxy (one-ply, noisy) should land near
+ * The expert bot (the in-game hint search) must still win almost every seed: every level is passable by skill.
+ */
+const ROLE = {
+  learn: { length: .6, pressure: -.2, casual: .07, expert: .95 },
+  easy: { length: .85, pressure: -.1, casual: .04, expert: .9 },
+  normal: { length: 1, pressure: 0, casual: 0, expert: .9 },
+  hard: { length: 1.2, pressure: .1, casual: -.12, expert: .85 },
+  boss: { length: 1.3, pressure: .2, casual: -.2, expert: .8 },
+};
+const curve = (n, role) => ({
+  moves: (28 + 22 * (1 - Math.exp(-n / 30))) * ROLE[role].length,
+  pressure: Math.max(0, Math.min(1, .3 + .5 * (n / 100) ** .8 + ROLE[role].pressure)),
+  casual: Math.max(.35, Math.min(.97, .9 - .3 * n / 100 + ROLE[role].casual)),
+  expert: ROLE[role].expert,
+});
 
 const MECHANIC = { L: 'lines', B: 'bombs', C: 'crates', G: 'gems', S: 'steel', K: 'colors', X: 'combo' };
-// Full-strength targets for a single-mechanic level of each tier; mixes take a share of these.
+// Starting targets for a single-mechanic level of each tier (the author scales them to the curve); mixes take a share.
 const TARGET = {
   lines: { 4: 8, 5: 12, 6: 16, 7: 20, 8: 24 },
   bombs: { 4: 3, 5: 5, 6: 7, 7: 9, 8: 11 },
@@ -56,10 +76,10 @@ const TARGET = {
   color: { 4: 24, 5: 34, 6: 44, 7: 54, 8: 64 },
   combo: { 4: 3, 5: 4, 6: 5, 7: 6, 8: 6 },
 };
+const MAX_CRATES = 12;
 const STEEL_CELLS = { 4: 4, 5: 6, 6: 8, 7: 8, 8: 10 };
-// Bot acceptance per tier: minimum win rate over RUNS supply seeds and the mean-move window it should land in.
-const RUNS = 16;
-const BAND = { 4: { win: 1, moves: [8, 32] }, 5: { win: .94, moves: [16, 44] }, 6: { win: .87, moves: [24, 56] }, 7: { win: .75, moves: [30, 68] }, 8: { win: .62, moves: [36, 80] } };
+// Seeds per measurement: the expert is the slow 2-ply hint search, the casual proxy is cheap.
+const EXPERT_RUNS = 12, CASUAL_RUNS = 32;
 
 const NAMES = {
   L: ['初识消除', '交错成行', '整齐划一', '横平竖直'],
@@ -95,7 +115,9 @@ function random(seed) {
 
 /** Goals for a plan entry at a target scale (1 = the tier's full strength). */
 function goalsFor(codes, difficulty, scale, rng) {
-  const goalCodes = [...codes].filter(code => code !== 'S' || codes === 'S');
+  // Steel is an obstacle with a lines goal of its own; in a pair it keeps that lines goal (so a pair still has two
+  // goals that grow with the level), in a three-way boss it is only the obstacle.
+  const goalCodes = [...codes].filter(code => code !== 'S' || codes.length <= 2);
   const share = goalCodes.length === 1 ? 1 : goalCodes.length === 2 ? .62 : .48;
   const n = kind => Math.max(kind === 'combo' ? 2 : 1, Math.round(TARGET[kind][difficulty] * share * scale));
   const primary = Math.floor(rng() * COLOR_COUNT);
@@ -132,7 +154,9 @@ function layout(codes, difficulty, goals, rng, number) {
     }
   };
   const crates = goals.find(goal => goal.kind === 'crates');
-  if (crates) mirrored(crates.target, CRATE);
+  // Crates never start more than MAX_CRATES strong: a crowded opening is exactly the hard start the curve avoids.
+  // Steel shares the board with them, so steel levels hold fewer crates.
+  if (crates) mirrored(Math.min(codes.includes('S') ? 8 : MAX_CRATES, crates.target), CRATE);
   else if (codes.includes('C')) mirrored(2, CRATE);
   if (codes.includes('S')) {
     // Steel never fills more than three cells of one line, so every row and column can still be cleared.
@@ -193,7 +217,7 @@ function subtitleFor(codes) {
   return codes.length === 1 ? `${names[codes]}挑战` : [...codes].map(code => names[code]).join('＋');
 }
 
-function definition(index, codes, difficulty, scale, seed, title, learning) {
+function definition(index, codes, difficulty, scale, seed, title, learning, pressure) {
   const rng = random(seed), goals = goalsFor(codes, difficulty, scale, rng);
   const { board, bombs, gems } = layout(codes, difficulty, goals, rng, index + 1);
   const crateCount = board.flat().filter(v => v === CRATE).length;
@@ -202,7 +226,7 @@ function definition(index, codes, difficulty, scale, seed, title, learning) {
   return {
     id, number: index + 1, mechanic: codes.length === 1 ? MECHANIC[codes] : 'mixed', learning,
     title, subtitle: subtitleFor(codes), description: describe(codes, goals, learning), difficulty,
-    timeLimitSeconds: null, maxMoves: 300, flow: { seed, openingBatches: learning ? 4 : 3 },
+    timeLimitSeconds: null, maxMoves: 300, flow: { seed, openingBatches: learning ? 4 : 3, pressure: +pressure.toFixed(2) },
     starScores: [0, 10, 20], board, gems, ice: [], ...(bombs.length || goals.some(g => g.kind === 'bombs') ? { bombs } : {}),
     goals, batches: [], solution: [],
   };
@@ -232,37 +256,94 @@ function play(level, seed, record = false) {
 
 function measure(level) {
   const results = [];
-  for (let run = 0; run < RUNS; run++) {
+  for (let run = 0; run < EXPERT_RUNS; run++) {
     const { state } = play(level, level.flow.seed + 7919 * (run + 1));
-    results.push({ won: state.status === 'won', moves: state.moves, score: state.score });
+    results.push({ won: state.status === 'won', moves: state.moves });
   }
   const won = results.filter(r => r.won);
-  return { win: won.length / RUNS, moves: won.length ? won.reduce((a, r) => a + r.moves, 0) / won.length : 0 };
+  return { win: won.length / EXPERT_RUNS, moves: won.length ? won.reduce((a, r) => a + r.moves, 0) / won.length : 0 };
+}
+
+/**
+ * Casual proxy: looks one placement ahead, values clears, goal progress and tidy space, and misjudges with noise.
+ * It stands in for a player who plays by eye; it is far weaker than the expert, which is the point.
+ */
+function casualValue(before, after) {
+  const b = after.board;
+  let occupied = 0, trapped = 0, rough = 0;
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    if (b[y][x]) { occupied++; continue; }
+    const walls = Number(x === 0 || !!b[y][x - 1]) + Number(x === 7 || !!b[y][x + 1]) + Number(y === 0 || !!b[y - 1][x]) + Number(y === 7 || !!b[y + 1][x]);
+    if (walls === 4) trapped++; else if (walls === 3) rough++;
+  }
+  const goals = getLevelGoals(after), previous = getLevelGoals(before);
+  const gain = goals.reduce((sum, goal, i) => sum + Math.min(goal.target, goal.current) - Math.min(goal.target, previous[i].current), 0);
+  return (after.lines - before.lines) * 60 + gain * 40 - occupied * 3 - trapped * 28 - rough * 6;
+}
+const CASUAL_NOISE = 12;
+function casual(level, seed) {
+  const original = level.flow.seed, rng = random(seed);
+  const noise = () => Math.sqrt(-2 * Math.log(rng() + 1e-12)) * Math.cos(2 * Math.PI * rng()) * CASUAL_NOISE;
+  level.flow.seed = seed;
+  let state = createLevel(level.id);
+  while (state.status === 'playing' && state.moves < 200) {
+    let best = null, bestValue = -Infinity;
+    state.pieces.forEach((piece, index) => {
+      if (!piece) return;
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+        const result = placePiece(state, index, x, y);
+        if (!result) continue;
+        const value = result.state.status === 'won' ? Infinity : result.state.status === 'lost' ? -1e6 : casualValue(state, result.state) + noise();
+        if (value > bestValue) { bestValue = value; best = result.state; }
+      }
+    });
+    if (!best) break;
+    state = best;
+  }
+  level.flow.seed = original;
+  return state;
+}
+function measureCasual(level) {
+  let wins = 0, moves = 0;
+  for (let run = 0; run < CASUAL_RUNS; run++) {
+    const state = casual(level, level.flow.seed + 104729 * (run + 1));
+    if (state.status === 'won') { wins++; moves += state.moves; }
+  }
+  return { win: wins / CASUAL_RUNS, moves: wins ? moves / wins : 0 };
 }
 
 function author(index, counters) {
-  const [codes, difficulty] = PLAN[index];
-  const learning = codes.length === 1 && PLAN.findIndex(([c]) => c === codes) === index;
-  const title = titleFor(codes, counters), band = BAND[difficulty];
-  let scale = 1, best = null;
-  for (let attempt = 0; attempt < 14; attempt++) {
+  const [codes, role] = PLAN[index], difficulty = TIER[role], target = curve(index + 1, role);
+  const learning = role === 'learn';
+  const title = titleFor(codes, counters);
+  // Start the targets near the length curve (the tier tables were written for ~30-move levels).
+  let scale = target.moves / 30 / ROLE[role].length * (role === 'learn' ? .8 : 1), pressure = target.pressure, best = null;
+  for (let attempt = 0; attempt < 16; attempt++) {
     const seed = 810000 + index * 1009 + attempt * 137;
-    const level = definition(index, codes, difficulty, scale, seed, title, learning);
+    const level = definition(index, codes, difficulty, scale, seed, title, learning, pressure);
     LEVELS.splice(0, LEVELS.length, level);
     const witness = play(level, seed, true);
     const stats = measure(level);
-    const tooHard = stats.win < band.win || stats.moves > band.moves[1];
-    // A pure combo level is short by nature; only its win rate is checked.
-    // Combo targets do not scale, so a combo-only goal list is never "too easy" (raising the scale would change nothing).
-    const scalable = level.goals.some(goal => goal.kind !== 'combo');
-    const tooEasy = stats.win >= band.win && stats.moves < (scalable ? band.moves[0] : 6);
-    const candidate = { level, witness, stats, scale };
-    if (process.env.AUTHOR_DEBUG) console.error(index + 1, attempt, scale.toFixed(2), witness.state.status, witness.state.moves, JSON.stringify(stats), level.goals.map(goalText).join('/'));
-    if (witness.state.status === 'won' && !tooHard && !tooEasy) return candidate;
-    if (witness.state.status === 'won' && !tooHard && (!best || Math.abs(stats.moves - band.moves[0]) < Math.abs(best.stats.moves - band.moves[0]))) best = candidate;
-    // Too hard: ease the targets; too easy: raise them (combo targets move slowly, they are already short).
-    if (tooHard || witness.state.status !== 'won') scale *= .88;
-    else if (tooEasy) scale *= 1.12;
+    // Combo targets do not scale (a longer streak is a different game, not a longer one), so their length is not tuned.
+    // Crate goals stop growing at the crates on the board, so a level whose only growing goal is capped is as long as it gets.
+    const crateCount = level.board.flat().filter(v => v === CRATE).length;
+    const scalable = level.goals.some(goal => goal.kind !== 'combo' && !(goal.kind === 'crates' && goal.target >= crateCount));
+    const ratio = stats.moves / target.moves;
+    const fair = witness.state.status === 'won' && stats.win >= target.expert;
+    const short = scalable && ratio < .88, long = scalable && ratio > 1.12;
+    const casualStats = fair && !short && !long ? measureCasual(level) : null;
+    const candidate = { level, witness, stats, casual: casualStats, scale, pressure, target };
+    if (process.env.AUTHOR_DEBUG) console.error(index + 1, attempt, scale.toFixed(2), pressure.toFixed(2), JSON.stringify(stats), JSON.stringify(casualStats), level.goals.map(goalText).join('/'));
+    if (!fair) { scale *= .88; continue; }
+    if (short) { scale *= Math.min(1.35, Math.max(1.05, 1 / ratio)); continue; }
+    if (long) { scale *= Math.max(.75, Math.min(.95, 1 / ratio)); continue; }
+    const miss = casualStats.win - target.casual;
+    if (!best || Math.abs(miss) < Math.abs(best.casual.win - target.casual)) best = candidate;
+    if (Math.abs(miss) <= .1) return candidate;
+    // Too easy for the casual player: let the board fill up sooner (more pressure), or ask for a bit more.
+    if (miss > 0) { if (pressure < 1) pressure = Math.min(1, pressure + .2); else scale *= 1.08; }
+    else if (pressure > 0) pressure = Math.max(0, pressure - .2);
+    else scale *= .92;
   }
   if (best) return best;
   throw Error(`Cannot author ${index + 1} ${codes}`);
@@ -327,8 +408,9 @@ if (process.argv.includes('--verify')) {
     if (pick >= 0 && index !== pick) { titleFor(PLAN[index][0], counters); continue; }
     const authored = author(index, counters), level = finalize(authored);
     definitions.push(level);
-    const row = { id: level.id, codes: PLAN[index][0], difficulty: level.difficulty, scale: +authored.scale.toFixed(2),
-      win: authored.stats.win, moves: +authored.stats.moves.toFixed(1), witnessMoves: level.solution.length,
+    const row = { id: level.id, codes: PLAN[index][0], role: PLAN[index][1], scale: +authored.scale.toFixed(2),
+      pressure: level.flow.pressure, targetMoves: +authored.target.moves.toFixed(1), win: authored.stats.win, moves: +authored.stats.moves.toFixed(1),
+      targetCasual: +authored.target.casual.toFixed(2), casualWin: authored.casual?.win, casualMoves: +(authored.casual?.moves ?? 0).toFixed(1), witnessMoves: level.solution.length,
       goals: level.goals.map(goalText).join(' / '), stars: level.starScores.slice(1) };
     report.push(row);
     console.log(JSON.stringify(row));

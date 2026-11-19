@@ -68,6 +68,33 @@ const LAB_KINDS = new Set(['crates', 'bombs', 'combo']);
 const usesLabRules = (level: LevelDefinition) => !!level.bombs || level.goals.some(goal => LAB_KINDS.has(goal.kind)) || level.board.some(row => row.some(cell => cell > COLOR_COUNT));
 const FIRST_OF = { lines: 1, bombs: 3, crates: 9, gems: 19, steel: 29, colors: 39, combo: 49 };
 
+test('mechanics stay long enough to settle in but not so long they wear thin (docs/CAMPAIGN.md 节奏)', () => {
+  // Runs of the same goal mix (subtitle), ignoring one-off bosses and breathers.
+  const runs: { subtitle: string; length: number; first: number }[] = [];
+  for (const level of LEVELS) {
+    const last = runs[runs.length - 1];
+    if (last?.subtitle === level.subtitle) last.length++; else runs.push({ subtitle: level.subtitle, length: 1, first: level.number });
+  }
+  for (const run of runs) assert.ok(run.length <= 6, `${run.subtitle} from ${run.first}: no mix repeats more than six levels in a row`);
+  for (const run of runs.filter(run => LEVELS[run.first - 1].learning && run.first > 1)) assert.equal(run.length, 6, `${run.subtitle}: a new mechanic gets six levels on its own`);
+  // Once a mechanic has its own run, its first pairing stays for at least three levels before the next switch.
+  const singles = runs.filter(run => run.length === 1);
+  for (const run of singles) {
+    const level = LEVELS[run.first - 1];
+    assert.ok(level.difficulty === 8 || level.difficulty === 5 || run.first === 99, `level ${run.first}: one-level visits are only bosses, breathers or the final run-in`);
+  }
+});
+
+test('difficulty rises through longer levels and a filling board, not a hard opening', () => {
+  const mean = (from: number, to: number, f: (level: LevelDefinition) => number) => LEVELS.slice(from - 1, to).reduce((sum, level) => sum + f(level), 0) / (to - from + 1);
+  const pressure = (level: LevelDefinition) => level.flow?.pressure ?? 0;
+  assert.ok(LEVELS.every(level => pressure(level) >= 0 && pressure(level) <= 1), 'supply pressure is a 0–1 dial');
+  assert.ok(mean(81, 100, pressure) > mean(1, 20, pressure), 'late levels let the board fill up more');
+  assert.ok(mean(81, 100, level => level.solution.length) > mean(1, 20, level => level.solution.length) * 1.3, 'late levels ask for more work');
+  assert.ok(LEVELS.every(level => (level.flow?.openingBatches ?? 0) >= 3), 'every level opens with friendly supply');
+  for (const level of LEVELS) if (level.difficulty === 8) assert.ok(level.solution.length <= 80, `${level.id}: even a boss stays a few minutes long`);
+});
+
 test('the campaign has one hundred numbered levels: bombs from level 3, one mechanic at a time, then mixes on a wavy difficulty', () => {
   assert.equal(LEVELS.length, 100);
   assert.deepEqual(LEVELS.map(level => level.id), Array.from({ length: 100 }, (_, i) => `level-${String(i + 1).padStart(2, '0')}`));

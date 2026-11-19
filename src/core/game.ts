@@ -564,6 +564,20 @@ function flowSupplyProfile(state: GameState, level: LevelDefinition): SupplyProf
   // Keep assistance strong through the warmup. Later groups still have a full
   // legal route and small gap-fillers; pressure comes from the player's board.
   const pressure = stage === 'opening' ? 0 : Math.max(0, Math.min(1, (progress - .35) / .65));
+  const curve = level.flow?.pressure;
+  if (curve !== undefined) {
+    // Campaign curve: after the warmup, help fades with goal progress; a higher level pressure fades it further,
+    // so the board fills up over a long level instead of the first moves being hard.
+    const fade = stage === 'opening' ? 0 : Math.max(0, Math.min(1, (progress - .15) / .7)) * curve;
+    return {
+      maxCells: stage === 'opening' ? 4 : fade > .45 ? 9 : 6,
+      allowLong: stage !== 'opening' && fade > .25,
+      clearWeight: 190 - fade * 150,
+      spaceWeight: 1.7 - fade * 1.3,
+      smallPenalty: 40 + fade * 30,
+      largeWeight: .5 + fade * 2.5,
+    };
+  }
   return {
     maxCells: stage === 'opening' ? 4 : stage === 'finish' && level.difficulty >= 7 ? 9 : 6,
     allowLong: stage === 'finish' && level.difficulty >= 6,
