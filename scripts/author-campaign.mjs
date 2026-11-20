@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { LEVELS } from '../src/core/levels.ts';
 import { createLevel, findHint, getLevelGoals, placePiece } from '../src/core/game.ts';
 import { COLOR_COUNT, COLOR_NAMES } from '../src/core/colors.ts';
+import { firstTrayBranches } from './pacing-bench.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const output = path.join(root, 'src/core/levels.ts');
@@ -46,23 +47,26 @@ const TIER = { learn: 4, easy: 5, normal: 6, hard: 7, boss: 8 };
 /**
  * The difficulty curve. Difficulty comes from how much there is to do, not from a narrow route: the opening stays
  * open and friendly, and a longer level lets the board fill up so mistakes pile up late.
- *   length  M(n) = (28 + 22·(1 − e^(−n/30))) × role factor   expert-bot moves; 29 at level 1, 42 at 30, 49 at 100
- *   role factor   learn .6 · easy .85 · normal 1 · hard 1.2 · boss 1.3 (a boss tops out around 64 moves, ~4 min)
+ *   length  M(n) = (26 + 14·(1 − e^(−n/30))) × role factor   expert-bot moves; 27 at level 1, 35 at 30, 40 at 100
+ *   role factor   learn .65 · easy .85 · normal 1 · hard 1.15 · boss 1.3 (a boss tops out around 51 moves, ~3 min)
  *   pressure P(n) = .3 + .5·(n/100)^.8 + role shift (−.2 … +.2)   how fast supply stops rescuing as goals progress
- *   casual  W(n)  = .9 − .3·n/100 + role shift             win rate the casual proxy (one-ply, noisy) should land near
+ *   casual  W(n)  = .9 − .25·n/100 + role shift            win rate the casual proxy (one-ply, noisy) should land near
  * The expert bot (the in-game hint search) must still win almost every seed: every level is passable by skill.
+ * 0.3.2 calibration (block-playtest-0.3.2, Codex playing by eye): levels up to ~31 expert moves passed first try at
+ * difficulty 2/5; hard levels of 36–53 moves failed 7 of 8 tries and scored 4–5/5 for fatigue, so 0.3.3 shortened the
+ * curve (was 28 + 22·…, hard 1.2, boss 1.3) and eased the hard/boss casual targets.
  */
 const ROLE = {
-  learn: { length: .6, pressure: -.2, casual: .07, expert: .95 },
+  learn: { length: .65, pressure: -.2, casual: .07, expert: .95 },
   easy: { length: .85, pressure: -.1, casual: .04, expert: .9 },
   normal: { length: 1, pressure: 0, casual: 0, expert: .9 },
-  hard: { length: 1.2, pressure: .1, casual: -.12, expert: .85 },
-  boss: { length: 1.3, pressure: .2, casual: -.2, expert: .8 },
+  hard: { length: 1.15, pressure: .1, casual: -.08, expert: .85 },
+  boss: { length: 1.3, pressure: .2, casual: -.15, expert: .8 },
 };
 const curve = (n, role) => ({
-  moves: (28 + 22 * (1 - Math.exp(-n / 30))) * ROLE[role].length,
+  moves: (26 + 14 * (1 - Math.exp(-n / 30))) * ROLE[role].length,
   pressure: Math.max(0, Math.min(1, .3 + .5 * (n / 100) ** .8 + ROLE[role].pressure)),
-  casual: Math.max(.35, Math.min(.97, .9 - .3 * n / 100 + ROLE[role].casual)),
+  casual: Math.max(.4, Math.min(.97, .9 - .25 * n / 100 + ROLE[role].casual)),
   expert: ROLE[role].expert,
 });
 
@@ -76,7 +80,7 @@ const TARGET = {
   color: { 4: 24, 5: 34, 6: 44, 7: 54, 8: 64 },
   combo: { 4: 3, 5: 4, 6: 5, 7: 6, 8: 6 },
 };
-const MAX_CRATES = 12;
+const MAX_CRATES = 10;
 const STEEL_CELLS = { 4: 4, 5: 6, 6: 8, 7: 8, 8: 10 };
 // Seeds per measurement: the expert is the slow 2-ply hint search, the casual proxy is cheap.
 const EXPERT_RUNS = 12, CASUAL_RUNS = 32;
@@ -322,6 +326,11 @@ function author(index, counters) {
     const seed = 810000 + index * 1009 + attempt * 137;
     const level = definition(index, codes, difficulty, scale, seed, title, learning, pressure);
     LEVELS.splice(0, LEVELS.length, level);
+    // The opening must stay open (tests/pacing.test.ts): plenty of ways to place the whole first tray. Otherwise try another seed.
+    const opening = createLevel(level.id), branches = firstTrayBranches(opening);
+    const cells = opening.board.flat();
+    if (branches.fullTrayFirstMoves < 14 || branches.distinctOrigins < 8 || cells.filter(Boolean).length > 32 ||
+      cells.filter(v => v >= 1 && v <= COLOR_COUNT).length > 22) continue;
     const witness = play(level, seed, true);
     const stats = measure(level);
     // Combo targets do not scale (a longer streak is a different game, not a longer one), so their length is not tuned.
