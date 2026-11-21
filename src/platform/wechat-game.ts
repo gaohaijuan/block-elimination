@@ -8,6 +8,7 @@ import { LEADERBOARD_CONFIG } from '../config/leaderboard';
 import { isWechatTestUnlock } from '../services/testing';
 
 declare const wx: any;
+declare const GameGlobal: any;
 declare function requestAnimationFrame(callback: (time: number) => void): number;
 declare function cancelAnimationFrame(id: number): void;
 
@@ -84,6 +85,7 @@ function wechatPacks(): AssetPacks {
 }
 
 export function mountWechatGame() {
+  const scriptAt = Date.now();
   const canvas = wx.createCanvas();
   let visible = true;
   // Read beside start-up (never awaited); the switch only shows or hides ad entries.
@@ -110,6 +112,8 @@ export function mountWechatGame() {
     requestFrame: (cb) => requestAnimationFrame(cb),
     cancelFrame: (id) => cancelAnimationFrame(id),
     onFeedback: wechatFeedback,
+    // Start-up time for DevTools / device checks (docs/RELEASE.md): script start → loading screen gone.
+    onBooted: ms => { try { console.info(`[BlockBoot] ready=${Date.now() - scriptAt}ms app=${ms}ms`); } catch { /* optional */ } },
     audioFactory: wechatAudio, initialSound: readWechatSound(), onSoundChange: writeWechatSound, version: APP_VERSION,
     initialMeta: readWechatMeta(), onMetaChange: writeWechatMeta, initialTuner: readWechatTuner(), onTunerChange: writeWechatTuner, onShare: wechatShare,
   });
@@ -136,6 +140,8 @@ export function mountWechatGame() {
   const hide = () => { visible = false; cancel(); game.pause(); };
   const show = () => { visible = true; game.resume(); ads.remote.refresh(); };
   ads.remote.start();
+  // Test builds (develop / trial) expose the app to DevTools automation; release builds never do.
+  if (isWechatTestUnlock(wx)) try { (typeof GameGlobal !== 'undefined' ? GameGlobal : globalThis as any).__blockGame = game; } catch { /* optional */ }
   const resize = () => {
     cancel();
     const size = metrics();

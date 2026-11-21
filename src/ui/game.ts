@@ -38,6 +38,8 @@ type Options = {
   canvas: any; width: number; height: number; pixelRatio: number; safeTop?: number; safeBottom?: number; headerCenterY?: number;
   requestFrame: (callback: (time: number) => void) => number; cancelFrame: (id: number) => void;
   onFeedback?: (kind: 'place' | 'clear' | 'win' | 'tick') => void; onStatus?: (text: string) => void;
+  /** Loading screen finished (art loaded or timed out); `ms` since the app was created. */
+  onBooted?: (ms: number) => void;
   audioFactory?: () => AudioContext | null; initialSound?: boolean; onSoundChange?: (on: boolean) => void; version?: string;
   /** Stamina / check-in / shop limits (docs/SYSTEMS.md). */
   initialMeta?: unknown; onMetaChange?: (meta: MetaState) => void;
@@ -1267,6 +1269,7 @@ export class GameApp {
     this.booting = false;
     if (this.bootTimer !== null) clearTimeout(this.bootTimer);
     this.bootTimer = null;
+    try { this.options.onBooted?.(Date.now() - this.bootAt); } catch { /* Reporting never blocks play. */ }
   }
   /** 0–1; 1 also once BOOT_TIMEOUT_MS has passed, so a failed download never blocks play. */
   private bootProgress(now: number) {

@@ -9,6 +9,8 @@ import { judgeRate } from '../tuner/model.ts';
 import type { LevelDefinition } from './level-types.ts';
 
 type Tunable = Pick<LevelDefinition, 'goals' | 'flow' | 'starScores' | 'description'>;
+// Plain JSON data; the WeChat runtime has no structuredClone.
+const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 const shipped = new Map<string, Tunable>();
 
 export function levelVersions(id: string): readonly LevelVariant[] { return LEVEL_VARIANTS[id] ?? []; }
@@ -30,11 +32,11 @@ export function judgeVersion(id: string, rates: { casual: number; expert: number
 export function applyLevelVersion(id: string, index: number | null) {
   const level = LEVELS.find(item => item.id === id) as LevelDefinition | undefined;
   if (!level) return;
-  if (!shipped.has(id)) shipped.set(id, structuredClone({ goals: level.goals, flow: level.flow, starScores: level.starScores, description: level.description }));
+  if (!shipped.has(id)) shipped.set(id, copy({ goals: level.goals, flow: level.flow, starScores: level.starScores, description: level.description }));
   const version = index === null ? undefined : levelVersions(id)[index];
   const base = shipped.get(id)!;
   const next: Tunable = version && !version.shipped
-    ? { goals: structuredClone(version.goals), flow: { ...base.flow!, seed: version.seed, pressure: version.pressure }, starScores: version.starScores, description: version.description }
-    : structuredClone(base);
+    ? { goals: copy(version.goals), flow: { ...base.flow!, seed: version.seed, pressure: version.pressure }, starScores: version.starScores, description: version.description }
+    : copy(base);
   Object.assign(level, next);
 }
