@@ -23,6 +23,13 @@ export function readWechatMeta(): unknown {
 export function writeWechatMeta(meta: unknown) {
   try { wx.setStorageSync?.(META_KEY, meta); } catch { /* Storage restrictions must not interrupt play. */ }
 }
+const TUNER_KEY = 'wood-blocks.tuner.v1';
+export function readWechatTuner(): unknown {
+  try { return wx.getStorageSync?.(TUNER_KEY); } catch { return null; }
+}
+export function writeWechatTuner(state: unknown) {
+  try { wx.setStorageSync?.(TUNER_KEY, state); } catch { /* Storage restrictions must not interrupt play. */ }
+}
 export function wechatShare() {
   try { wx.shareAppMessage?.({ title: '来玩方块消除,看看谁的分数更高!' }); } catch { /* Sharing is optional. */ }
 }

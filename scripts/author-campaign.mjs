@@ -11,14 +11,18 @@
  *   node scripts/author-campaign.mjs            author all 100 and write src/core/levels.ts
  *   node scripts/author-campaign.mjs --only 3   author one level and print its metrics (no write)
  *   node scripts/author-campaign.mjs --verify   replay every stored witness against the runtime
+ *   node scripts/author-campaign.mjs --redo 9,12,36   re-author only these levels (parallel), keep the rest
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { spawn } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 import { LEVELS } from '../src/core/levels.ts';
 import { createLevel, findHint, getLevelGoals, placePiece } from '../src/core/game.ts';
 import { COLOR_COUNT, COLOR_NAMES } from '../src/core/colors.ts';
-import { firstTrayBranches } from './pacing-bench.mjs';
+import { chooseBlindMove, firstTrayBranches, legalMoves } from './pacing-bench.mjs';
+import { casualMove } from '../src/core/bots.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const output = path.join(root, 'src/core/levels.ts');
@@ -83,7 +87,14 @@ const TARGET = {
 const MAX_CRATES = 10;
 const STEEL_CELLS = { 4: 4, 5: 6, 6: 8, 7: 8, 8: 10 };
 // Seeds per measurement: the expert is the slow 2-ply hint search, the casual proxy is cheap.
-const EXPERT_RUNS = 12, CASUAL_RUNS = 32;
+// The casual rate decides acceptance, so it gets enough games to trust: with 32 the author kept whichever candidate
+// happened to measure hard, and fresh seeds (scripts/audit-campaign.mjs) found the late levels ~10 points easier.
+const EXPERT_RUNS = 24, CASUAL_RUNS = 160;
+// Accepted casual rate is within this of the curve, so a fresh 200-game audit lands within ±.1.
+const CASUAL_BAND = .05;
+// Supply pressure ceiling (src/core/game.ts flowSupplyProfile): the curve starts levels at ≤ 1, the author may go higher.
+const MAX_PRESSURE = 1.5;
+const SALT = Number(process.env.AUTHOR_SALT ?? 0);
 
 const NAMES = {
   L: ['初识消除', '交错成行', '整齐划一', '横平竖直'],
@@ -131,8 +142,10 @@ function goalsFor(codes, difficulty, scale, rng) {
     if (code === 'C') return { kind: 'crates', target: n('crates') };
     if (code === 'G') return { kind: 'gems', target: n('gems') };
     if (code === 'K') return { kind: 'color', color: primary, target: n('color') };
-    // Combo targets stay at the tier value: a longer streak is a different game, not a longer one.
-    return { kind: 'combo', target: Math.max(2, Math.round(TARGET.combo[difficulty] * (goalCodes.length === 1 ? 1 : .75))) };
+    // Combo targets stay at the tier value: a longer streak is a different game, not a longer one. Only a lone combo
+    // goal that is still too easy at full pressure (the author keeps scaling) gets one more.
+    const bonus = goalCodes.length === 1 && scale >= 1.5 ? 1 : 0;
+    return { kind: 'combo', target: Math.min(8, Math.max(2, Math.round(TARGET.combo[difficulty] * (goalCodes.length === 1 ? 1 : .75))) + bonus) };
   });
 }
 
@@ -236,6 +249,26 @@ function definition(index, codes, difficulty, scale, seed, title, learning, pres
   };
 }
 
+/**
+ * An off-route first move must not lose within six moves (tests/pacing.test.ts): the first, middle and last legal
+ * placements, then the hint bot (blind tray-beam player on classic levels).
+ */
+function openingsSurvive(level, opening) {
+  const lab = !!level.bombs || level.goals.some(goal => ['crates', 'bombs', 'combo'].includes(goal.kind)) ||
+    level.board.some(row => row.some(value => value > COLOR_COUNT));
+  const moves = legalMoves(opening);
+  for (const first of [moves[0], moves[Math.floor(moves.length / 2)], moves.at(-1)]) {
+    let state = placePiece(opening, first.index, first.x, first.y).state;
+    while (state.status === 'playing' && state.moves < 6) {
+      const move = lab ? findHint(state) : chooseBlindMove(state, level, 19, 'tray-beam');
+      if (!move) return false;
+      state = placePiece(state, move.index, move.x, move.y).state;
+    }
+    if (state.status === 'lost' || (state.batch < 2 && state.status !== 'won')) return false;
+  }
+  return true;
+}
+
 /** Plays the level with the hint bot from its own seed; returns the final state and the move list. */
 function play(level, seed, record = false) {
   const original = level.flow.seed;
@@ -268,90 +301,80 @@ function measure(level) {
   return { win: won.length / EXPERT_RUNS, moves: won.length ? won.reduce((a, r) => a + r.moves, 0) / won.length : 0 };
 }
 
-/**
- * Casual proxy: looks one placement ahead, values clears, goal progress and tidy space, and misjudges with noise.
- * It stands in for a player who plays by eye; it is far weaker than the expert, which is the point.
- */
-function casualValue(before, after) {
-  const b = after.board;
-  let occupied = 0, trapped = 0, rough = 0;
-  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-    if (b[y][x]) { occupied++; continue; }
-    const walls = Number(x === 0 || !!b[y][x - 1]) + Number(x === 7 || !!b[y][x + 1]) + Number(y === 0 || !!b[y - 1][x]) + Number(y === 7 || !!b[y + 1][x]);
-    if (walls === 4) trapped++; else if (walls === 3) rough++;
-  }
-  const goals = getLevelGoals(after), previous = getLevelGoals(before);
-  const gain = goals.reduce((sum, goal, i) => sum + Math.min(goal.target, goal.current) - Math.min(goal.target, previous[i].current), 0);
-  return (after.lines - before.lines) * 60 + gain * 40 - occupied * 3 - trapped * 28 - rough * 6;
-}
-const CASUAL_NOISE = 12;
+/** Casual proxy (src/core/bots.ts): one-ply, noisy — a player who plays by eye; far weaker than the expert. */
 function casual(level, seed) {
   const original = level.flow.seed, rng = random(seed);
-  const noise = () => Math.sqrt(-2 * Math.log(rng() + 1e-12)) * Math.cos(2 * Math.PI * rng()) * CASUAL_NOISE;
   level.flow.seed = seed;
   let state = createLevel(level.id);
   while (state.status === 'playing' && state.moves < 200) {
-    let best = null, bestValue = -Infinity;
-    state.pieces.forEach((piece, index) => {
-      if (!piece) return;
-      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-        const result = placePiece(state, index, x, y);
-        if (!result) continue;
-        const value = result.state.status === 'won' ? Infinity : result.state.status === 'lost' ? -1e6 : casualValue(state, result.state) + noise();
-        if (value > bestValue) { bestValue = value; best = result.state; }
-      }
-    });
-    if (!best) break;
-    state = best;
+    const move = casualMove(state, rng);
+    if (!move) break;
+    state = placePiece(state, move.index, move.x, move.y).state;
   }
   level.flow.seed = original;
   return state;
 }
-function measureCasual(level) {
+function measureCasual(level, first = 1) {
   let wins = 0, moves = 0;
   for (let run = 0; run < CASUAL_RUNS; run++) {
-    const state = casual(level, level.flow.seed + 104729 * (run + 1));
+    const state = casual(level, level.flow.seed + 104729 * (run + first));
     if (state.status === 'won') { wins++; moves += state.moves; }
   }
   return { win: wins / CASUAL_RUNS, moves: wins ? moves / wins : 0 };
 }
 
-function author(index, counters) {
+function author(index, counters, fixedTitle) {
   const [codes, role] = PLAN[index], difficulty = TIER[role], target = curve(index + 1, role);
   const learning = role === 'learn';
-  const title = titleFor(codes, counters);
+  const title = fixedTitle ?? titleFor(codes, counters);
   // Start the targets near the length curve (the tier tables were written for ~30-move levels).
   let scale = target.moves / 30 / ROLE[role].length * (role === 'learn' ? .8 : 1), pressure = target.pressure, best = null;
+  // Fallback when no attempt fits every band: casual miss in bands plus length miss in 12% steps.
+  const cost = candidate => Math.abs(candidate.casual.win - target.casual) / CASUAL_BAND + Math.max(0, Math.abs(candidate.stats.moves / target.moves - 1) - .12) / .12;
   for (let attempt = 0; attempt < 16; attempt++) {
-    const seed = 810000 + index * 1009 + attempt * 137;
+    // AUTHOR_SALT tries another family of layouts (for --redo of a level the audit still flags).
+    const seed = 810000 + index * 1009 + attempt * 137 + SALT * 100003;
     const level = definition(index, codes, difficulty, scale, seed, title, learning, pressure);
     LEVELS.splice(0, LEVELS.length, level);
     // The opening must stay open (tests/pacing.test.ts): plenty of ways to place the whole first tray. Otherwise try another seed.
     const opening = createLevel(level.id), branches = firstTrayBranches(opening);
     const cells = opening.board.flat();
     if (branches.fullTrayFirstMoves < 14 || branches.distinctOrigins < 8 || cells.filter(Boolean).length > 32 ||
-      cells.filter(v => v >= 1 && v <= COLOR_COUNT).length > 22) continue;
+      cells.filter(v => v >= 1 && v <= COLOR_COUNT).length > 22 || !openingsSurvive(level, opening)) continue;
     const witness = play(level, seed, true);
     const stats = measure(level);
     // Combo targets do not scale (a longer streak is a different game, not a longer one), so their length is not tuned.
-    // Crate goals stop growing at the crates on the board, so a level whose only growing goal is capped is as long as it gets.
+    // Crate goals stop growing at the crates on the board, so a level whose only growing goal is capped cannot get
+    // longer — but it can get shorter (fewer crates on the board).
     const crateCount = level.board.flat().filter(v => v === CRATE).length;
-    const scalable = level.goals.some(goal => goal.kind !== 'combo' && !(goal.kind === 'crates' && goal.target >= crateCount));
+    const growable = level.goals.some(goal => goal.kind !== 'combo' && !(goal.kind === 'crates' && goal.target >= crateCount));
+    const shrinkable = level.goals.some(goal => goal.kind !== 'combo');
     const ratio = stats.moves / target.moves;
     const fair = witness.state.status === 'won' && stats.win >= target.expert;
-    const short = scalable && ratio < .88, long = scalable && ratio > 1.12;
-    const casualStats = fair && !short && !long ? measureCasual(level) : null;
+    // ±10% here so the audit's fresh seeds land within ±15%.
+    const short = growable && ratio < .9, long = shrinkable && ratio > 1.1;
+    const casualStats = fair ? measureCasual(level) : null;
     const candidate = { level, witness, stats, casual: casualStats, scale, pressure, target };
     if (process.env.AUTHOR_DEBUG) console.error(index + 1, attempt, scale.toFixed(2), pressure.toFixed(2), JSON.stringify(stats), JSON.stringify(casualStats), level.goals.map(goalText).join('/'));
     if (!fair) { scale *= .88; continue; }
+    if (!best || cost(candidate) < cost(best)) best = candidate;
     if (short) { scale *= Math.min(1.35, Math.max(1.05, 1 / ratio)); continue; }
     if (long) { scale *= Math.max(.75, Math.min(.95, 1 / ratio)); continue; }
-    const miss = casualStats.win - target.casual;
-    if (!best || Math.abs(miss) < Math.abs(best.casual.win - target.casual)) best = candidate;
-    if (Math.abs(miss) <= .1) return candidate;
+    let miss = casualStats.win - target.casual;
+    if (Math.abs(miss) <= CASUAL_BAND) {
+      // Confirm on a second set of seeds: picking whichever attempt happened to measure in band on one fixed set
+      // left shipped levels easier than measured. Both sets together are the estimate; both must be in band.
+      const confirm = measureCasual(level, 1 + CASUAL_RUNS);
+      candidate.casual = { win: (casualStats.win + confirm.win) / 2, moves: (casualStats.moves + confirm.moves) / 2 };
+      if (best === candidate || cost(candidate) < cost(best)) best = candidate;
+      miss = candidate.casual.win - target.casual;
+      // Each set on its own must be in band: a candidate that is only in band on average was usually lucky once.
+      if (Math.abs(confirm.win - target.casual) <= CASUAL_BAND) return candidate;
+    }
     // Too easy for the casual player: let the board fill up sooner (more pressure), or ask for a bit more.
-    if (miss > 0) { if (pressure < 1) pressure = Math.min(1, pressure + .2); else scale *= 1.08; }
-    else if (pressure > 0) pressure = Math.max(0, pressure - .2);
+    // Pressure above 1 (to MAX_PRESSURE) squeezes earlier in the level; only then do the goals grow.
+    if (miss > 0) { if (pressure < MAX_PRESSURE) pressure = Math.min(MAX_PRESSURE, pressure + (miss > .12 ? .2 : .1)); else scale *= 1.08; }
+    else if (pressure > 0) pressure = Math.max(0, pressure - (miss < -.12 ? .2 : .1));
     else scale *= .92;
   }
   if (best) return best;
@@ -370,6 +393,13 @@ function finalize({ level, witness }) {
   for (const move of level.solution) state = placePiece(state, move.index, move.x, move.y).state;
   if (state.status !== 'won' || state.score !== score) throw Error(`${level.id}: witness does not replay`);
   return level;
+}
+
+function reportRow(index, authored, level) {
+  return { id: level.id, codes: PLAN[index][0], role: PLAN[index][1], scale: +authored.scale.toFixed(2),
+    pressure: level.flow.pressure, targetMoves: +authored.target.moves.toFixed(1), win: authored.stats.win, moves: +authored.stats.moves.toFixed(1),
+    targetCasual: +authored.target.casual.toFixed(2), casualWin: authored.casual?.win, casualMoves: +(authored.casual?.moves ?? 0).toFixed(1), witnessMoves: level.solution.length,
+    goals: level.goals.map(goalText).join(' / '), stars: level.starScores.slice(1) };
 }
 
 const key = cell => cell.y * 8 + cell.x;
@@ -401,7 +431,11 @@ function encode(definitions) {
   return lines.join('\n');
 }
 
-if (process.argv.includes('--verify')) {
+// Shared with scripts/author-variants.mjs (the difficulty tuner's alternatives).
+export { random, play, measure, measureCasual, describe, goalText, curve, PLAN, CRATE, EXPERT_RUNS, CASUAL_RUNS };
+
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+if (!isMain) { /* imported */ } else if (process.argv.includes('--verify')) {
   const all = [...LEVELS];
   for (const level of all) {
     LEVELS.splice(0, LEVELS.length, ...all);
@@ -410,6 +444,33 @@ if (process.argv.includes('--verify')) {
     if (state.status !== 'won' || state.score !== level.starScores[2]) throw Error(`${level.id}: witness no longer wins with three stars`);
   }
   console.log(`${all.length} witnesses replay to three-star wins.`);
+} else if (process.argv.includes('--redo-worker')) {
+  // One level for --redo: keeps the shipped title, prints the finished definition and report row as one JSON line.
+  const index = Number(process.argv[process.argv.indexOf('--redo-worker') + 1]) - 1, title = LEVELS[index].title;
+  const authored = author(index, null, title), level = finalize(authored);
+  process.stdout.write(JSON.stringify({ level, row: reportRow(index, authored, level) }) + '\n');
+} else if (process.argv.includes('--redo')) {
+  // Re-author only the listed levels (e.g. the ones scripts/audit-campaign.mjs flags), in parallel; the rest stay as shipped.
+  const list = process.argv[process.argv.indexOf('--redo') + 1].split(',').map(Number), all = [...LEVELS];
+  const reportPath = path.join(root, '.local/campaign-report.json'), report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+  const queue = [...list];
+  const worker = async () => {
+    while (queue.length) {
+      const n = queue.shift();
+      const out = await new Promise((resolve, reject) => {
+        const child = spawn(process.execPath, [fileURLToPath(import.meta.url), '--redo-worker', String(n)], { stdio: ['ignore', 'pipe', 'inherit'] });
+        let text = '';
+        child.stdout.on('data', chunk => { text += chunk; });
+        child.on('exit', code => code ? reject(Error(`level ${n} exited ${code}`)) : resolve(JSON.parse(text)));
+      });
+      all[n - 1] = out.level; report[n - 1] = out.row;
+      console.log(JSON.stringify(out.row));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(list.length, Math.max(1, availableParallelism() - 2)) }, worker));
+  fs.writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n');
+  fs.writeFileSync(output, encode(all));
+  console.log(`Re-authored ${list.length} levels.`);
 } else {
   const only = process.argv.indexOf('--only'), pick = only >= 0 ? Number(process.argv[only + 1]) - 1 : -1;
   const counters = { L: 0, B: 0, C: 0, G: 0, S: 0, K: 0, X: 0, mixed: 0 }, definitions = [], report = [];
@@ -417,10 +478,7 @@ if (process.argv.includes('--verify')) {
     if (pick >= 0 && index !== pick) { titleFor(PLAN[index][0], counters); continue; }
     const authored = author(index, counters), level = finalize(authored);
     definitions.push(level);
-    const row = { id: level.id, codes: PLAN[index][0], role: PLAN[index][1], scale: +authored.scale.toFixed(2),
-      pressure: level.flow.pressure, targetMoves: +authored.target.moves.toFixed(1), win: authored.stats.win, moves: +authored.stats.moves.toFixed(1),
-      targetCasual: +authored.target.casual.toFixed(2), casualWin: authored.casual?.win, casualMoves: +(authored.casual?.moves ?? 0).toFixed(1), witnessMoves: level.solution.length,
-      goals: level.goals.map(goalText).join(' / '), stars: level.starScores.slice(1) };
+    const row = reportRow(index, authored, level);
     report.push(row);
     console.log(JSON.stringify(row));
   }

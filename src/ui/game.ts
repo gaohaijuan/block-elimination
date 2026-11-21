@@ -1,6 +1,10 @@
-import { advanceLevelTime, applyBomb, applyBulldozer, canPlacePiece, createGame, createLevel, getLevelGoals, getLevelTimeRemaining, isLevelExpired, getPieceBounds, hasMove, hasPlacement, placePiece, refreshPieces, requestHint, reviveGame, rotatePiece, unlockExtraSlot, TUTORIAL_MOVE, findLevel, STEEL, CRATE, CRATE_CRACKED, type Cell, type Destruction, type GameState, type Hint, type Piece } from '../core/game';
+import { advanceLevelTime, applyBomb, findHint, applyBulldozer, canPlacePiece, createGame, createLevel, getLevelGoals, getLevelTimeRemaining, isLevelExpired, getPieceBounds, hasMove, hasPlacement, placePiece, refreshPieces, requestHint, reviveGame, rotatePiece, unlockExtraSlot, TUTORIAL_MOVE, findLevel, STEEL, CRATE, CRATE_CRACKED, type Cell, type Destruction, type GameState, type Hint, type Piece } from '../core/game';
 import { LEVELS } from '../core/levels';
 import { LAB_LEVELS } from '../core/lab-levels';
+import { applyLevelVersion, judgeVersion, levelTarget, levelVersions, shippedVersion } from '../core/level-tuning';
+import { casualMove, CheckTally, startCheckGame, stepCheckGame, type BotKind, type CheckGame, type CheckResult } from '../core/bots';
+import { changedLevels, pickVersion, resolveVersion, sanitizeTuner, setPreset, TUNER_PRESETS, type TunerState } from '../tuner/model';
+import { drawTuner, drawTunerGrid, type TunerTheme, type TunerVerdict } from '../tuner/panel';
 import type { LevelDefinition, LevelGoalKind } from '../core/level-types';
 import type { RewardedGateway, RewardPlacement, RewardResult } from '../services/rewarded';
 import { getNextLevelIndex, isLevelUnlocked, markLessonSeen, markLevelComplete, sanitizeCampaign, type CampaignProgress } from '../services/campaign';
@@ -38,6 +42,8 @@ type Options = {
   audioFactory?: () => AudioContext | null; initialSound?: boolean; onSoundChange?: (on: boolean) => void; version?: string;
   /** Stamina / check-in / shop limits (docs/SYSTEMS.md). */
   initialMeta?: unknown; onMetaChange?: (meta: MetaState) => void;
+  /** Difficulty tuner choices (test builds only, docs/TUNER.md). */
+  initialTuner?: unknown; onTunerChange?: (state: TunerState) => void;
   /** 'home' (default) or 'game'; first-time players always start in the endless tutorial. */
   startScreen?: 'home' | 'game';
   /** Test entry only: levels do not consume stamina. */
@@ -77,6 +83,10 @@ const TONES = [
   { light: '#e4a0ff', base: '#b857e9', dark: '#73339d', edge: '#f4dbff' },
 ];
 const FONT = '"PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+// Difficulty tuner (docs/TUNER.md): names for curve roles and verdicts, and the live check's games per bot.
+const ROLE_NAMES: Record<string, string> = { learn: '学习', easy: '简单', normal: '普通', hard: '困难', boss: 'Boss' };
+const VERDICT_NAMES: Record<TunerVerdict, string> = { ok: '达标', easy: '偏易', hard: '偏难' };
+const LIVE_CHECK_RUNS: Record<BotKind, number> = { expert: 8, casual: 40 };
 const DOCK_KINDS: readonly InventoryKind[] = ['hint', 'rotate', 'refresh', 'bomb', 'bulldozer'];
 const TOOL_NAMES: Record<InventoryKind, string> = { hint: '提示', rotate: '旋转', refresh: '换块', bomb: '炸弹', bulldozer: '推土机' };
 const TOOL_DETAILS: Record<InventoryKind, string> = { hint: '标出一块方块和它的可放位置', rotate: '试转候选方块，放入后消耗一次', refresh: '将剩余候选变成容易放入的单格', bomb: '清除一片 3×3 区域，腾出新空间', bulldozer: '清空底部三排，让棋盘重新舒展' };
@@ -171,7 +181,15 @@ export class GameApp {
   private bestScore = 0;
   private pop: { text: string; at: number; detail?: string; combo?: number } = { text: '', at: 0 };
   private toast = { text: '', at: 0 };
-  private overlay: 'levels' | 'lesson' | 'leaderboard' | 'settings' | 'acquire' | 'checkin' | 'stamina' | 'shop' | 'homeSettings' | null = null;
+  private overlay: 'levels' | 'lesson' | 'leaderboard' | 'settings' | 'acquire' | 'checkin' | 'stamina' | 'shop' | 'homeSettings' | 'tuner' | null = null;
+  /** Difficulty tuner (test builds): chosen versions, the level on screen and a running bot demo. */
+  private tuner: TunerState = { preset: 'standard', picks: {} };
+  private tunerLevel = 0;
+  private autoplay: { kind: 'expert' | 'casual'; random: () => number; timer: ReturnType<typeof setTimeout> | null } | null = null;
+  private tunerView: 'level' | 'grid' = 'level';
+  /** Live check on the tuner page: the first games of the audit's list (src/core/bots.ts), played a slice per frame. */
+  private liveCheck: { key: string; queue: { kind: BotKind; run: number }[]; total: number; game: CheckGame | null; tally: CheckTally;
+    timer: ReturnType<typeof setTimeout> | null; result: CheckResult | null } | null = null;
   private screen: 'home' | 'game' = 'game';
   private pageArt: PageArt;
   private meta: MetaState;
@@ -238,6 +256,12 @@ export class GameApp {
       });
     }
     this.meta = regenStamina(sanitizeMeta(options.initialMeta, Date.now()), Date.now());
+    if (this.labEnabled) {
+      let raw = options.initialTuner;
+      try { if (typeof raw === 'string') raw = JSON.parse(raw); } catch { raw = null; }
+      this.tuner = sanitizeTuner(raw, id => levelVersions(id).length);
+      this.applyTuner();
+    }
     this.sound.enabled = options.initialSound !== false;
     this.ctx = options.canvas.getContext('2d');
     this.assets = new UiAssets(options.imageFactory, options.assetBasePath, arrived);
@@ -293,7 +317,7 @@ export class GameApp {
   }
   pause() { this.sound.suspend(); this.updateLevelClock(); this.paused = true; this.stopLevelClock(); this.pointerCancel(); if (this.frame !== null) this.options.cancelFrame(this.frame); this.frame = null; }
   resume() { if (this.disposed) return; this.sound.resume(); this.paused = false; this.levelClockAt = null; this.postponeGuide(); this.invalidate(); }
-  destroy() { if (this.homeTimer !== null) clearTimeout(this.homeTimer); this.homeTimer = null; if (this.bootTimer !== null) clearTimeout(this.bootTimer); this.bootTimer = null; this.pause(); this.disposed = true; this.pendingDestruction = null; this.assets.dispose(); this.sessionVersion++; this.rankingVersion++; this.options.rewarded?.dispose(); this.leaderboard.dispose?.(); this.particles = []; this.clearFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; }
+  destroy() { this.stopAutoplay(); this.stopLiveCheck(); if (this.homeTimer !== null) clearTimeout(this.homeTimer); this.homeTimer = null; if (this.bootTimer !== null) clearTimeout(this.bootTimer); this.bootTimer = null; this.pause(); this.disposed = true; this.pendingDestruction = null; this.assets.dispose(); this.sessionVersion++; this.rankingVersion++; this.options.rewarded?.dispose(); this.leaderboard.dispose?.(); this.particles = []; this.clearFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; }
   private stopLevelClock() {
     if (this.levelClockTimer !== null) clearTimeout(this.levelClockTimer);
     this.levelClockTimer = null; this.levelClockAt = null;
@@ -512,6 +536,8 @@ export class GameApp {
 
   pointerDown(x: number, y: number, isTouch = false) {
     if (this.booting) return;
+    // A touch takes the board back from a tuner demo.
+    if (this.autoplay) { this.stopAutoplay(); this.notify('已停止演示，可以接着自己玩'); return; }
     this.sound.unlock();
     this.pendingButton = -1;
     this.pointerDownInner(x, y, isTouch);
@@ -1225,8 +1251,9 @@ export class GameApp {
     else if (this.overlay === 'stamina') this.drawStamina(now);
     else if (this.overlay === 'shop') this.drawShop(now);
     else if (this.overlay === 'homeSettings') this.drawHomeSettings();
+    else if (this.overlay === 'tuner') { if (this.tunerView === 'grid') this.drawTunerGrid(); else this.drawTunerPage(); }
     else if (this.screen === 'game' && this.state.status !== 'playing' && now - this.resultAt > 520) this.drawModal();
-    if (this.overlay === 'checkin' || this.overlay === 'stamina' || this.overlay === 'shop' || this.overlay === 'homeSettings') this.drawPageToast(now);
+    if (this.overlay === 'checkin' || this.overlay === 'stamina' || this.overlay === 'shop' || this.overlay === 'homeSettings' || this.overlay === 'tuner') this.drawPageToast(now);
   }
   /** Ends the loading screen once everything requested has loaded or failed (art callbacks, not frames, drive this). */
   private checkBoot() {
@@ -2176,7 +2203,7 @@ export class GameApp {
   }
   // ---------- Home, check-in, stamina, shop (docs/SYSTEMS.md) ----------
   private get pageMode() {
-    return this.overlay === 'checkin' || this.overlay === 'stamina' || this.overlay === 'shop' || this.overlay === 'homeSettings' ||
+    return this.overlay === 'checkin' || this.overlay === 'stamina' || this.overlay === 'shop' || this.overlay === 'homeSettings' || this.overlay === 'tuner' ||
       (this.screen === 'home' && !this.overlay);
   }
   private saveMeta(meta: MetaState) {
@@ -2196,6 +2223,7 @@ export class GameApp {
     return true;
   }
   private goHome() {
+    this.stopAutoplay();
     this.stopRotation(); this.pointerCancel(); this.postponeGuide();
     this.screen = 'home'; this.overlay = null; this.leaveConfirm = false; this.toast.at = 0;
     const today = dayKey(Date.now());
@@ -2206,7 +2234,7 @@ export class GameApp {
     this.announce('主页。可以闯关、无尽挑战、签到、进入商城和排行榜。');
     this.invalidate();
   }
-  private openPage(overlay: 'checkin' | 'stamina' | 'shop' | 'homeSettings') {
+  private openPage(overlay: 'checkin' | 'stamina' | 'shop' | 'homeSettings' | 'tuner') {
     this.stopRotation(); this.pointerCancel(); this.overlay = overlay; this.toast.at = 0; this.invalidate();
   }
   private hit(id: string, rect: Rect) { this.hits.push({ id, rect }); }
@@ -2238,6 +2266,8 @@ export class GameApp {
     if (id === 'levels') { this.openLevels(); return; }
     if (id === 'rank') { this.openRanking(); return; }
     if (id === 'checkin' || id === 'stamina' || id === 'shop' || id === 'homeSettings') { this.openPage(id); return; }
+    if (id === 'tuner') { this.tunerLevel = Math.max(0, LEVELS.findIndex(level => level.id === this.state.level?.id)); this.tunerView = 'level'; this.openPage('tuner'); return; }
+    if (this.overlay === 'tuner') { this.tunerAction(id); return; }
     if (id === 'sound') { this.toggleSound(); return; }
     if (id === 'vibe') { this.feedbackEnabled = !this.feedbackEnabled; this.feedback('place'); return; }
     if (id === 'claim' || id === 'claimDouble') {
@@ -2495,9 +2525,10 @@ export class GameApp {
   }
   private drawHomeSettings() {
     this.dim();
-    const r = this.dialogRect(320, 250), c = this.ctx;
+    const r = this.dialogRect(320, this.labEnabled ? 308 : 250), c = this.ctx;
     if (!this.pageArt.nine(c, 'panel_dialog', r.x, r.y, r.w, r.h)) this.panel(r, '#0b2a78', 24, '#4fb4ff');
     this.outlined('设置', 195, r.y + 38, 28);
+    if (this.labEnabled) this.pageButton('tuner', 'btn_gold', { x: r.x + 24, y: r.y + 188, w: r.w - 48, h: 48 }, '难度调试', 20);
     const close = { x: r.x + r.w - 40, y: r.y - 10, w: 48, h: 48 };
     this.hit('close', close); this.pageArt.fit(c, 'btn_close', close.x + 24, close.y + 24, 44, 44);
     const rows: [string, string, boolean][] = [['sound', '音效', this.sound.enabled], ['vibe', '震动', this.feedbackEnabled]];
@@ -2509,6 +2540,194 @@ export class GameApp {
       this.icon(on ? 'ui_toggle_on' : 'ui_toggle_off', row.x + row.w - 40, row.y + row.h / 2, 50, 27);
     });
     if (this.options.version) this.text(`版本 ${this.options.version}`, 195, r.y + r.h - 22, 12, '#b9cdee', 'center', 600);
+  }
+  // ---------- Difficulty tuner (test builds, docs/TUNER.md) ----------
+  private applyTuner() {
+    for (const level of LEVELS) {
+      const count = levelVersions(level.id).length, shipped = shippedVersion(level.id);
+      if (!count) continue;
+      const index = resolveVersion(this.tuner, level.id, shipped, count);
+      applyLevelVersion(level.id, index === shipped ? null : index);
+    }
+  }
+  private saveTuner(next: TunerState) {
+    this.tuner = next; this.applyTuner();
+    try { this.options.onTunerChange?.(next); } catch { /* Storage must not interrupt play. */ }
+    this.invalidate();
+  }
+  private tunerRowTitle(casual: number) { return `正常打法能过 ${Math.round(casual * 100)}%`; }
+  private drawTunerPage() {
+    const c = this.ctx, level = LEVELS[this.tunerLevel], versions = levelVersions(level.id), shipped = shippedVersion(level.id), target = levelTarget(level.id);
+    this.hitsFloor = this.hits.length;
+    this.pageBg(); this.backButton();
+    const active = resolveVersion(this.tuner, level.id, shipped, versions.length);
+    const short: Record<string, string> = { lines: '行', bombs: '弹', crates: '箱', gems: '星', combo: '连消', color: '块' };
+    const changed = changedLevels(this.tuner, LEVELS.map(item => item.id), shippedVersion, id => levelVersions(id).length);
+    const presetNote = this.tuner.preset === 'standard' ? '' : `整体${this.tuner.preset === 'easy' ? '简单' : '困难'}；`;
+    const hits = drawTuner(c, {
+      title: '难度调试', presets: ['简单', '标准', '困难'], preset: TUNER_PRESETS.indexOf(this.tuner.preset),
+      levelLabel: `第 ${level.number} 关${target ? ` · ${ROLE_NAMES[target.role]}` : ''}`,
+      rows: versions.map((version, i) => ({
+        title: this.tunerRowTitle(version.casual), active: i === active, shipped: !!version.shipped,
+        detail: `${VERDICT_NAMES[judgeVersion(level.id, version)]} · 想清楚 ${Math.round(version.expert * 100)}% · 约 ${version.moves} 步 · ${version.goals.map(goal => `${goal.target}${short[goal.kind]}`).join(' ')}`,
+      })),
+      message: active === shipped ? `第 ${level.number} 关用包里的版本` : `第 ${level.number} 关换成「${this.tunerRowTitle(versions[active].casual)}」的版本`,
+      note: this.tunerNote(level.id, active),
+      actions: [
+        [{ id: 'tuner:route', label: '看路线（一定能过）', tone: 'accent' }, { id: 'tuner:casual', label: '看正常打法打一局', tone: 'accent' }],
+        [{ id: 'tuner:try', label: '试玩这一关', tone: 'primary' }, { id: 'tuner:restore', label: '恢复包里的', tone: 'secondary' }],
+        [{ id: 'tuner:check', label: this.liveCheck && !this.liveCheck.result ? '停止现场测试' : '现场测这一关', tone: 'primary' }, { id: 'tuner:grid', label: '全部关卡体检', tone: 'primary' }],
+        [{ id: 'tuner:coins', label: '金币 +1000', tone: 'accent' }, { id: 'tuner:stamina', label: '体力补满', tone: 'accent' }, { id: 'tuner:progress', label: '进度到这关', tone: 'accent' }],
+      ],
+      footer: `${presetNote}已改：${changed.length ? changed.map(id => {
+        const index = LEVELS.findIndex(item => item.id === id), versionsOf = levelVersions(id);
+        return `第${index + 1}关 ${Math.round(versionsOf[resolveVersion(this.tuner, id, shippedVersion(id), versionsOf.length)].casual * 100)}%`;
+      }).slice(0, 6).join('、') + (changed.length > 6 ? ` 等 ${changed.length} 关` : '') : '无'}`,
+      top: this.safeTop + 4, bottom: this.logicalH - this.safeBottom,
+    }, this.tunerTheme());
+    for (const hit of hits) this.hit(hit.id, hit.rect);
+  }
+  private tunerTheme(): TunerTheme {
+    return {
+      text: (_, text, x, y, size, color, align) => this.outlined(text, x, y, size, color, align, 360),
+      card: (_, r) => { if (!this.pageArt.nine(this.ctx, 'row_normal', r.x, r.y, r.w, r.h)) this.panel(r, '#1b4fb8', 14, '#4fb4ff'); },
+      button: (_, r, tone, label, size) => this.pageButton(null, tone === 'secondary' ? 'btn_blue' : tone === 'accent' ? 'btn_gold' : 'btn_green', r, label, size),
+      colors: { text: '#ffffff', detail: '#d6e6ff', highlight: '#ffd34d', muted: '#ffe9a8' },
+    };
+  }
+  /** Targets for the level, or the live check's progress / result for the version on screen. */
+  private tunerNote(id: string, active: number): string {
+    const target = levelTarget(id), live = this.liveCheck;
+    if (live && live.key === `${id}#${active}`) {
+      if (!live.result) return `现场测试中 ${live.total - live.queue.length - (live.game ? 1 : 0)}/${live.total} 局…`;
+      const r = live.result;
+      return `现场 ${r.games.casual} 局：正常打法 ${Math.round(r.casual * 100)}% · 想清楚 ${Math.round(r.expert * 100)}%（${r.games.expert} 局）· ${VERDICT_NAMES[judgeVersion(id, { ...levelVersions(id)[active], ...r })]}`;
+    }
+    return target ? `目标：正常打法 ${Math.round(target.casual * 100)}%±10 · 想清楚 ≥${Math.round(target.expert * 100)}% · 约 ${Math.round(target.moves)} 步` : '';
+  }
+  /** All levels at a glance: the version each level plays with, judged against the curve. */
+  private drawTunerGrid() {
+    this.hitsFloor = this.hits.length;
+    this.pageBg(); this.backButton();
+    const verdicts: Record<TunerVerdict, number> = { ok: 0, easy: 0, hard: 0 };
+    const rates = LEVELS.map(level => {
+      const versions = levelVersions(level.id), version = versions[resolveVersion(this.tuner, level.id, shippedVersion(level.id), versions.length)];
+      const verdict = version ? judgeVersion(level.id, version) : 'ok';
+      verdicts[verdict]++;
+      return { level, version, verdict, target: levelTarget(level.id) };
+    });
+    const sections = [[1, 20], [21, 40], [41, 60], [61, 80], [81, 100]].map(([from, to]) => {
+      const part = rates.filter(item => item.level.number >= from && item.level.number <= to && item.version);
+      const mean = (pick: (item: typeof part[number]) => number) => Math.round(part.reduce((sum, item) => sum + pick(item), 0) / Math.max(1, part.length) * 100);
+      return `${from}–${to}：${mean(item => item.version.casual)}/${mean(item => item.target?.casual ?? 0)}`;
+    });
+    const expertMisses = rates.filter(item => item.version && item.target && item.version.expert < item.target.expert).map(item => item.level.number);
+    const hits = drawTunerGrid(this.ctx, {
+      title: '全部关卡体检',
+      lines: [
+        `正常打法过关率：达标 ${verdicts.ok} · 偏易 ${verdicts.easy} · 偏难 ${verdicts.hard}`,
+        expertMisses.length ? `想清楚能过不足：第 ${expertMisses.join('、')} 关` : '想清楚能过：全部达到要求',
+        `各段平均 实测/目标（%）`,
+        `${sections.slice(0, 3).join('   ')}`,
+        sections.slice(3).join('   '),
+      ],
+      cells: rates.map(item => ({ id: `cell:${item.level.number - 1}`, label: `${item.level.number}`, value: item.version ? `${Math.round(item.version.casual * 100)}` : '-', verdict: item.verdict })),
+      legend: { ok: '达标', easy: '偏易', hard: '偏难' },
+      actions: [{ id: 'grid:back', label: '回到单关调试', tone: 'secondary' }],
+      top: this.safeTop + 4, bottom: this.logicalH - this.safeBottom,
+    }, this.tunerTheme());
+    for (const hit of hits) this.hit(hit.id, hit.rect);
+  }
+  private tunerAction(id: string) {
+    const level = LEVELS[this.tunerLevel], count = levelVersions(level.id).length, shipped = shippedVersion(level.id);
+    if (id.startsWith('cell:')) { this.tunerLevel = Number(id.slice(5)); this.tunerView = 'level'; this.invalidate(); return; }
+    if (id === 'grid:back') { this.tunerView = 'level'; this.invalidate(); return; }
+    if (id === 'tuner:grid') { this.tunerView = 'grid'; this.invalidate(); return; }
+    if (id === 'tuner:check') { if (this.liveCheck && !this.liveCheck.result) this.stopLiveCheck(); else this.startLiveCheck(); this.invalidate(); return; }
+    if (id.startsWith('preset:')) { this.saveTuner(setPreset(this.tuner, TUNER_PRESETS[Number(id.slice(7))])); return; }
+    if (id === 'prev' || id === 'next') { this.tunerLevel = (this.tunerLevel + (id === 'next' ? 1 : LEVELS.length - 1)) % LEVELS.length; this.invalidate(); return; }
+    if (id.startsWith('pick:')) { this.saveTuner(pickVersion(this.tuner, level.id, Number(id.slice(5)), shipped, count)); return; }
+    if (id === 'tuner:restore') { this.saveTuner(pickVersion(this.tuner, level.id, shipped, shipped, count)); this.notify(`第 ${level.number} 关已恢复包里的版本`); return; }
+    if (id === 'tuner:coins') { this.saveEconomy({ ...this.economy, coins: this.economy.coins + 1000 }); this.notify('金币 +1000'); return; }
+    if (id === 'tuner:stamina') { this.saveMeta(addStamina(this.meta, STAMINA_MAX, Date.now())); this.notify('体力已补满'); return; }
+    if (id === 'tuner:progress') {
+      let progress = this.campaignProgress;
+      for (const item of LEVELS.slice(0, this.tunerLevel)) progress = markLevelComplete(progress, item.id, undefined, true);
+      this.saveCampaign(progress); this.notify(`进度已到第 ${level.number} 关`); return;
+    }
+    if (id === 'tuner:try' || id === 'tuner:route' || id === 'tuner:casual') {
+      this.launchLevel(level.id);
+      if (id === 'tuner:route') this.startAutoplay('expert');
+      if (id === 'tuner:casual') this.startAutoplay('casual');
+    }
+  }
+  /** Tuner launches: no stamina and no unlock check. */
+  private launchLevel(id: string) {
+    this.stopAutoplay();
+    this.screen = 'game';
+    if (this.state.mode !== 'level') this.suspendedEndless = { state: this.originalState(), uses: { ...this.powerUses }, grants: { ...this.powerGrants } };
+    this.reset(createLevel(id));
+  }
+  /** Demo play: the expert replays the stored seed (always wins); the casual player is noisy, so each run differs. */
+  private startAutoplay(kind: 'expert' | 'casual') {
+    let seed = Date.now() >>> 0;
+    const random = () => { seed = (seed + 0x6D2B79F5) >>> 0; let n = Math.imul(seed ^ seed >>> 15, seed | 1); n ^= n + Math.imul(n ^ n >>> 7, n | 61); return ((n ^ n >>> 14) >>> 0) / 4294967296; };
+    this.autoplay = { kind, random, timer: null };
+    this.notify(kind === 'expert' ? '演示：想清楚的打法，点屏幕可停止' : '演示：正常打法，点屏幕可停止');
+    this.scheduleAutoplay(900);
+  }
+  private scheduleAutoplay(delay: number) {
+    if (!this.autoplay) return;
+    this.autoplay.timer = setTimeout(() => this.autoplayStep(), delay);
+  }
+  private autoplayStep() {
+    const run = this.autoplay;
+    if (!run || this.disposed) return;
+    run.timer = null;
+    if (this.overlay === 'lesson') this.overlay = null;
+    if (this.screen !== 'game' || this.overlay || this.state.status !== 'playing') { this.stopAutoplay(); return; }
+    const move = run.kind === 'expert' ? findHint(this.state) : casualMove(this.state, run.random);
+    if (!move || !this.commit(move)) { this.stopAutoplay(); return; }
+    this.invalidate();
+    this.scheduleAutoplay(430);
+  }
+  private stopAutoplay() {
+    if (this.autoplay?.timer) clearTimeout(this.autoplay.timer);
+    this.autoplay = null;
+  }
+  /** Plays the level's version on screen with both bots, the same games the audit starts with (docs/TUNER.md). */
+  private startLiveCheck() {
+    this.stopLiveCheck();
+    const level = LEVELS[this.tunerLevel], versions = levelVersions(level.id);
+    const active = resolveVersion(this.tuner, level.id, shippedVersion(level.id), versions.length);
+    const queue = [
+      ...Array.from({ length: LIVE_CHECK_RUNS.casual }, (_, run) => ({ kind: 'casual' as const, run })),
+      ...Array.from({ length: LIVE_CHECK_RUNS.expert }, (_, run) => ({ kind: 'expert' as const, run })),
+    ];
+    this.liveCheck = { key: `${level.id}#${active}`, queue, total: queue.length, game: null, tally: new CheckTally(), timer: null, result: null };
+    this.liveCheckSlice(level.id, level.flow!.seed);
+  }
+  private liveCheckSlice(id: string, seed: number) {
+    const live = this.liveCheck;
+    if (!live || this.disposed) return;
+    // Stop when the page closes or the level / version on screen changes.
+    const versions = levelVersions(id), active = resolveVersion(this.tuner, id, shippedVersion(id), versions.length);
+    if (this.overlay !== 'tuner' || live.key !== `${LEVELS[this.tunerLevel].id}#${active}`) { this.stopLiveCheck(); return; }
+    const until = Date.now() + 12;
+    while (Date.now() < until) {
+      if (!live.game) {
+        const next = live.queue.shift();
+        if (!next) { live.result = live.tally.result(); this.invalidate(); return; }
+        live.game = startCheckGame(id, seed, next.kind, next.run);
+      }
+      if (!stepCheckGame(live.game)) { live.tally.add(live.game); live.game = null; }
+    }
+    this.invalidate();
+    live.timer = setTimeout(() => this.liveCheckSlice(id, seed), 0);
+  }
+  private stopLiveCheck() {
+    if (this.liveCheck?.timer) clearTimeout(this.liveCheck.timer);
+    this.liveCheck = null;
   }
   private drawShop(now: number) {
     const c = this.ctx, top = this.safeTop, bottom = this.logicalH - this.safeBottom;
