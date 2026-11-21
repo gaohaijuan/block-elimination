@@ -124,9 +124,9 @@ try {
   await click('rankingTabs', 1); await page.waitForFunction(() => !window.__game.rankingLoading);
   assert.ok((await text()).includes('好友榜')); await capture('ranking-friends'); await click('rankingButtons', 0);
   await page.evaluate(() => window.__game.openLevels());
-  for (let index = 0; index < 3; index++) {
-    await capture(`map-page-${index + 1}`);
-    if (index < 2) await click('levelPageButtons', 1);
+  for (const index of [0, 62, 99]) {
+    await page.evaluate(i => window.__game.scrollMapTo(i), index);
+    await capture(`map-level-${index + 1}`);
   }
   const definition = LEVELS[0];
   for (const stars of [1, 2, 3]) {

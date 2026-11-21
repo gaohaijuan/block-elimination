@@ -28,7 +28,7 @@ function driver(page) {
     let savedBest, savedCampaign;
     try { savedBest = localStorage.getItem('wood-blocks.best.v1'); savedCampaign = localStorage.getItem('wood-blocks.campaign.v1'); } catch {}
     return { state, remainingMs: g.state.level?.timeRemainingMs, clockTimer: g.levelClockTimer,
-      overlay: g.overlay, page: g.levelPage, progress: g.campaignProgress, economy: g.economy,
+      overlay: g.overlay, progress: g.campaignProgress, economy: g.economy,
       best: g.bestScore, uses: g.powerUses, savedBest, savedCampaign };
   });
   const click = async (collection, index = 0) => {
@@ -54,16 +54,9 @@ function driver(page) {
     }
     assert.equal((await read()).overlay, 'levels');
   };
-  const goToPage = async desired => {
-    await openMap();
-    let current = (await read()).page;
-    for (let step = 0; current !== desired && step < 4; step++) {
-      await click('levelPageButtons', current < desired ? 1 : 0);
-      current = (await read()).page;
-    }
-    assert.equal(current, desired);
-  };
-  const choose = async index => { await goToPage(Math.floor(index / 15)); await click('levelButtons', index % 15); };
+  // The tree map scrolls; bring a level's node into view, then tap it like a player.
+  const scrollTo = async index => { await openMap(); await page.evaluate(i => window.__game.scrollMapTo(i), index); };
+  const choose = async index => { await scrollTo(index); await click('levelButtons', index); };
   const dismissLesson = async definition => {
     const before = await read();
     if (before.overlay !== 'lesson') return false;
@@ -91,7 +84,7 @@ function driver(page) {
     await page.mouse.move(points.start.x, points.start.y); await page.mouse.down();
     await page.mouse.move(points.end.x, points.end.y, { steps: 1 }); await page.mouse.up();
   };
-  return { read, click, openMap, goToPage, choose, dismissLesson, drag };
+  return { read, click, openMap, scrollTo, choose, dismissLesson, drag };
 }
 try {
   browser = await chromium.launch({ executablePath, headless: true });
@@ -126,29 +119,31 @@ try {
       const g = window.__game, canvas = document.querySelector('canvas').getBoundingClientRect();
       return g.width === innerWidth && g.height === innerHeight && canvas.bottom <= innerHeight + .01;
     });
-    await d.openMap(); await d.goToPage(0);
+    await d.openMap(); await d.scrollTo(0);
     const layout = await page.evaluate(() => {
       const g = window.__game, canvas = document.querySelector('canvas').getBoundingClientRect();
-      return { cards: g.levelButtons(), actions: g.levelMenuButtons(), pager: g.levelPageButtons(),
+      const view = g.mapView();
+      return { cards: g.levelButtons().filter(r => r.y >= view.y && r.y + r.h <= view.y + view.h), all: g.levelButtons().length, actions: g.levelMenuButtons(),
         top: g.safeTop, bottom: g.logicalH - g.safeBottom, actualBottom: canvas.bottom, viewportHeight: innerHeight };
     });
-    assert.equal(layout.cards.length, 15);
+    assert.equal(layout.all, 100, 'the tree map holds every level');
+    assert.ok(layout.cards.length >= 6, 'several levels show at once');
     assert.ok(layout.actualBottom <= layout.viewportHeight + .01);
-    for (const r of [...layout.cards, ...layout.actions, ...layout.pager]) {
+    for (const r of [...layout.cards, ...layout.actions]) {
       // The back arrow shares the capsule row, a few pixels above safeTop.
       assert.ok(r.x >= 0 && r.x + r.w <= 390 && r.y >= layout.top - 8 && r.y + r.h <= layout.bottom,
         `${viewport.width}: map controls fit safe canvas`);
     }
-    await page.screenshot({ path: `.local/qa/campaign-map-${viewport.width}-page1.png` });
+    await page.screenshot({ path: `.local/qa/campaign-map-${viewport.width}-start.png` });
     await d.click('levelButtons', 1);
     assert.equal((await d.read()).overlay, 'levels', 'clicking a locked level cannot leave the map');
     assert.deepEqual((await d.read()).state, preservedEndless.state);
     await page.keyboard.press('2');
     assert.equal((await d.read()).overlay, 'levels', 'number keys cannot bypass locks');
-    await d.goToPage(1); await d.click('levelButtons', 14);
+    await d.scrollTo(29); await d.click('levelButtons', 29);
     assert.equal((await d.read()).overlay, 'levels');
     assert.deepEqual((await d.read()).state, preservedEndless.state);
-    await page.screenshot({ path: `.local/qa/campaign-map-${viewport.width}-page3.png` });
+    await page.screenshot({ path: `.local/qa/campaign-map-${viewport.width}-level30.png` });
     await d.click('levelMenuButtons', 1);
     assert.equal((await d.read()).overlay, null);
     assert.deepEqual((await d.read()).state, preservedEndless.state, 'returning from map preserves endless play');
@@ -367,7 +362,7 @@ try {
   assert.deepEqual((await migrated.read()).progress.completed, oldWins, 'wins survive a reload');
   await migrationContext.close();
   assert.deepEqual(errors, []);
-  console.log(`Campaign UI smoke passed: one hundred real-pointer wins (${totalMoves} moves, ${((Date.now() - startedAt) / 1000).toFixed(1)} seconds), no countdown or hidden move limit, pure-score stars, seven one-time lessons, sequential locks, seven-page map, replay/continue/reload, stale-clock revival, distributed compact/native multi-goal layouts, best-score isolation and unavailable-storage recovery.`);
+  console.log(`Campaign UI smoke passed: one hundred real-pointer wins (${totalMoves} moves, ${((Date.now() - startedAt) / 1000).toFixed(1)} seconds), no countdown or hidden move limit, pure-score stars, seven one-time lessons, sequential locks, scrolling tree map, replay/continue/reload, stale-clock revival, distributed compact/native multi-goal layouts, best-score isolation and unavailable-storage recovery.`);
 } finally {
   await browser?.close();
   await new Promise(resolve => server.close(resolve));

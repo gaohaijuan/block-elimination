@@ -54,11 +54,8 @@ function driver(page) {
   };
   const choose = async index => {
     await map();
-    while (await page.evaluate(() => window.__game.levelPage) !== Math.floor(index / 15)) {
-      const current = await page.evaluate(() => window.__game.levelPage);
-      await click('levelPageButtons', current < Math.floor(index / 15) ? 1 : 0);
-    }
-    await click('levelButtons', index % 15);
+    await page.evaluate(i => window.__game.scrollMapTo(i), index);
+    await click('levelButtons', index);
     if ((await read()).overlay === 'lesson') await click('lessonButton');
   };
   const play = async definition => {

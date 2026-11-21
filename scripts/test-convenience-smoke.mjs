@@ -71,6 +71,7 @@ function driver(page) {
   }, { kind, coins });
   const chooseFirst = async () => {
     assert.equal((await read()).overlay, 'levels');
+    await page.evaluate(() => window.__game.scrollMapTo(0));
     await click('levelButtons', 0);
     if ((await read()).overlay === 'lesson') await click('lessonButton');
     assert.equal((await read()).state.level.id, LEVELS[0].id);

@@ -140,6 +140,25 @@ const SPRITES = [
   ['card_reward', 'result/card_reward.png', 286, 92, [132, 130, 132, 130]],
   ['row_goal', 'result/row_goal.png', 284, 34, [138, 18, 138, 18]],
   ['arrow_left', 'result/arrow_left.png', 44, 32, null],
+  // Tree level map (block-tree-slices, plan A): sky and trunk tile vertically; nodes carry no numbers.
+  ['bg_tree_sky', 'tree/bg_tree_sky.png', 390, 844, null],
+  ['trunk_segment', 'tree/trunk_segment.png', 48, 90, null],
+  ['branch_left', 'tree/branch_left.png', 110, 60, null],
+  ['branch_right', 'tree/branch_right.png', 110, 60, null],
+  ['tree_base', 'tree/tree_base.png', 260, 90, null],
+  ['cloud_boss', 'tree/cloud_boss.png', 240, 70, null],
+  ['node_done', 'tree/node_done.png', 86, 66, null],
+  ['node_current', 'tree/node_current.png', 86, 66, null],
+  ['node_locked', 'tree/node_locked.png', 86, 66, null],
+  ['node_hard', 'tree/node_hard.png', 96, 74, null],
+  ['node_hard_locked', 'tree/node_hard_locked.png', 96, 74, null],
+  ['node_boss', 'tree/node_boss.png', 114, 88, null],
+  ['node_boss_locked', 'tree/node_boss_locked.png', 114, 88, null],
+  ['crown', 'tree/crown.png', 52, 34, null],
+  ['tag_hard', 'tree/tag_hard.png', 58, 25, null],
+  ['tag_boss', 'tree/tag_boss.png', 58, 25, null],
+  ['leaf_a', 'tree/leaf_a.png', 28, 22, null],
+  ['leaf_b', 'tree/leaf_b.png', 28, 22, null],
 ];
 
 // The Codex cut-outs carry a thin dark rim (keyed off dark backgrounds, plus the sticker-style edge)

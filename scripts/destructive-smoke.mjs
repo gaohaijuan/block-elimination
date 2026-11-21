@@ -146,10 +146,9 @@ try {
   const endlessLabels = await texts();
   assert.ok(endlessLabels.includes('炸弹') && endlessLabels.includes('推土机'));
   await page.evaluate(() => window.__game.openLevels());
-  // The map opens on the next unfinished level's page; page with the real pager from there.
-  const targetPage = Math.floor((definition.number - 1) / 15);
-  for (let page0 = await page.evaluate(() => window.__game.levelPage); page0 !== targetPage; page0 += page0 < targetPage ? 1 : -1) await click('levelPageButtons', page0 < targetPage ? 1 : 0);
-  await click('levelButtons', (definition.number - 1) % 15);
+  // The tree map scrolls to the level's node, then the node is tapped.
+  await page.evaluate(i => window.__game.scrollMapTo(i), definition.number - 1);
+  await click('levelButtons', definition.number - 1);
   if ((await read()).overlay === 'lesson') await click('lessonButton');
   assert.equal((await read()).state.level.id, definition.id);
   assert.equal(await page.evaluate(() => window.__game.dockButtons().length), 5, 'normal campaign play exposes the same five tools');

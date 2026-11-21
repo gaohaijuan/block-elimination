@@ -102,8 +102,11 @@ const PRAISE = ['', '漂亮!', '太棒了!', '完美!', '无敌了!'];
  */
 const SHOW_SCORE = true;
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
-const LEVELS_PER_PAGE = 15;
-const LEVEL_PAGES = Math.ceil(LEVELS.length / LEVELS_PER_PAGE);
+/** Tree level map (block-tree-map A): two levels per tier hang off a block trunk; a boss (超难) level sits alone on the trunk. */
+const MAP_ROW = 94, MAP_BOSS_ROW = 150, MAP_BASE = 84, MAP_TOP = 110, MAP_SIDE = 104, TRUNK_W = 48, TRUNK_H = 90;
+// Branch art anchors as fractions of the slice (tree_slices.json): where it meets the trunk and the node.
+const BRANCH = { left: { w: 344, h: 182, trunk: [323, 142], node: [21, 80] }, right: { w: 349, h: 148, trunk: [21, 116], node: [328, 68] } } as const;
+type MapNode = { index: number; side: -1 | 0 | 1; wy: number; kind: 'normal' | 'hard' | 'boss' };
 /** Chain bombs go off one after another, this many ms apart. */
 const BLAST_STAGGER = 120;
 const GUIDE_IDLE_MS = 4000;
@@ -213,7 +216,11 @@ export class GameApp {
   private rankingReturn: 'levels' | null = null;
   private rankingLevelId: string | undefined;
   private runPrefix = '';
-  private levelPage = 0;
+  /** Tree map scroll: world px above the bottom of the map viewport; drag state while a finger moves it. */
+  private mapScroll = 0;
+  private mapDrag: { y: number; scroll: number; moved: boolean; at: number; v: number } | null = null;
+  private mapFling: { v: number; at: number } | null = null;
+  private mapNodesCache: MapNode[] | null = null;
   private suspendedEndless: { state: GameState; uses: Record<'refresh' | 'rotate' | 'revive', number>; grants: Record<'refresh' | 'rotate', number> } | null = null;
   private resultAt = 0;
   private keyboardCell = { x: 0, y: 0 };
@@ -234,7 +241,6 @@ export class GameApp {
     this.campaignProgress = sanitizeCampaign(options.initialCampaign);
     this.economy = sanitizeEconomy(options.initialEconomy);
     this.leaderboard = options.leaderboard ?? createUnavailableLeaderboard();
-    this.levelPage = Math.floor(getNextLevelIndex(this.campaignProgress) / LEVELS_PER_PAGE);
     this.state = createGame('endless', !options.tutorialSeen);
     this.runPrefix = `${Date.now().toString(36)}-${this.state.seed.toString(36)}-${++appSequence}`;
     if (this.state.tutorial) { try { options.onTutorialSeen?.(); } catch { /* Local storage must not block play. */ } }
@@ -314,7 +320,7 @@ export class GameApp {
       if (this.paused || this.disposed) return;
       this.draw();
       const now = Date.now();
-      if ((this.rotationMode && !this.overlay && this.state.status === 'playing') || (this.overlay === 'leaderboard' && this.rankingResult?.presentation === 'open-data') || (this.guideVisible() && now - this.guideAt! < GUIDE_ANIMATION_MS) || this.particles.length || now - this.flashAt < 320 || now - this.pop.at < 1000 || now - this.toast.at < 2300 || now - this.scoreAt < 420 || now - this.goalPulseAt < 700 || now - this.earnedStarAt < 850 || now - this.acquiredAt < 700 || now - this.rejected.at < 280 || (this.clearFx && now - this.clearFx.at < 1400) || (this.destructionFx && now - this.destructionFx.at < 1200) || (this.blastFx && now - this.blastFx.at < 700 + this.blastFx.centers.length * BLAST_STAGGER) || (this.placeFx && now - this.placeFx.at < FEEL.landMs) || (this.gainFx && now - this.gainFx.at < 780) || (this.returnFx && now - this.returnFx.at < 230) || (this.state.status !== 'playing' && now - this.resultAt < 1300) || this.floats.length || now - this.shake.at < FEEL.shakeMs || Math.round(this.displayScore) !== this.state.score || (this.drag?.moved && now - this.drag.liftAt < FEEL.liftMs + 30) || (this.overlay === 'stamina' && this.meta.stamina < STAMINA_MAX)) this.invalidate();
+      if ((this.rotationMode && !this.overlay && this.state.status === 'playing') || (this.overlay === 'leaderboard' && this.rankingResult?.presentation === 'open-data') || (this.guideVisible() && now - this.guideAt! < GUIDE_ANIMATION_MS) || this.particles.length || now - this.flashAt < 320 || now - this.pop.at < 1000 || now - this.toast.at < 2300 || now - this.scoreAt < 420 || now - this.goalPulseAt < 700 || now - this.earnedStarAt < 850 || now - this.acquiredAt < 700 || now - this.rejected.at < 280 || (this.clearFx && now - this.clearFx.at < 1400) || (this.destructionFx && now - this.destructionFx.at < 1200) || (this.blastFx && now - this.blastFx.at < 700 + this.blastFx.centers.length * BLAST_STAGGER) || (this.placeFx && now - this.placeFx.at < FEEL.landMs) || (this.gainFx && now - this.gainFx.at < 780) || (this.returnFx && now - this.returnFx.at < 230) || (this.state.status !== 'playing' && now - this.resultAt < 1300) || this.floats.length || now - this.shake.at < FEEL.shakeMs || Math.round(this.displayScore) !== this.state.score || (this.drag?.moved && now - this.drag.liftAt < FEEL.liftMs + 30) || (this.overlay === 'stamina' && this.meta.stamina < STAMINA_MAX) || (this.overlay === 'levels' && this.mapFling)) this.invalidate();
     });
   }
   pause() { this.sound.suspend(); this.updateLevelClock(); this.paused = true; this.stopLevelClock(); this.pointerCancel(); if (this.frame !== null) this.options.cancelFrame(this.frame); this.frame = null; }
@@ -356,10 +362,6 @@ export class GameApp {
   private get levelDefinition() { return findLevel(this.state.level?.id); }
   /** Test tools (difficulty tuner) exist in test builds only. */
   private get testTools() { return this.testConvenience || this.testUnlockAll; }
-  private get levelPages() { return LEVEL_PAGES; }
-  private pageLevels(): readonly LevelDefinition[] {
-    return LEVELS.slice(this.levelPage * LEVELS_PER_PAGE, (this.levelPage + 1) * LEVELS_PER_PAGE);
-  }
   private levelUnlocked(index: number) { return this.testUnlockAll || isLevelUnlocked(this.campaignProgress, index); }
   private difficultyLabel(level = this.levelDefinition) { return level ? `${level.learning ? '学习' : level.difficulty >= 8 ? '超难' : level.difficulty >= 7 ? '困难' : '普通'} · ${level.difficulty}/10` : ''; }
   private saveCampaign(progress: CampaignProgress) {
@@ -491,7 +493,8 @@ export class GameApp {
   private openLevels() {
     this.stopRotation(); this.pointerCancel(); this.overlay = 'levels'; this.toast.at = 0; this.postponeGuide(); this.invalidate();
     const current = this.state.status === 'playing' ? LEVELS.findIndex(level => level.id === this.state.level?.id) : -1;
-    this.levelPage = Math.floor((current >= 0 ? current : getNextLevelIndex(this.campaignProgress)) / LEVELS_PER_PAGE);
+    this.mapDrag = null; this.mapFling = null;
+    this.scrollMapTo(current >= 0 ? current : getNextLevelIndex(this.campaignProgress));
     this.announce(`闯关模式，共${LEVELS.length}关，已完成${this.campaignProgress.completed.length}关。炸弹、木箱、星星、铁块、颜色与连消轮流登场再混合，完成前关解锁下一关。`);
   }
   private startLevel(id: string) {
@@ -558,7 +561,14 @@ export class GameApp {
     if (this.overlay === 'lesson') { this.pendingButton = within(p, this.lessonButton()) ? 0 : -1; return; }
     if (this.overlay === 'levels') {
       if (within(p, this.rankButton())) { this.pendingButton = 50; return; }
-      this.pendingButton = [...this.levelButtons(), ...this.levelPageButtons(), ...this.levelMenuButtons()].findIndex(r => within(p, r));
+      const cards = this.levelButtons(), menu = this.levelMenuButtons().findIndex(r => within(p, r));
+      if (menu >= 0) { this.pendingButton = cards.length + menu; return; }
+      // Inside the map a press may become a drag (scroll); it only opens a level if the finger barely moves.
+      if (within(p, this.mapView())) {
+        this.mapFling = null;
+        this.mapDrag = { y: p.y, scroll: this.mapScroll, moved: false, at: Date.now(), v: 0 };
+        this.pendingButton = cards.findIndex(r => within(p, r));
+      }
       return;
     }
     if (this.overlay || this.state.status !== 'playing') {
@@ -593,6 +603,18 @@ export class GameApp {
   }
   pointerMove(x: number, y: number) {
     if (this.booting) return;
+    if (this.mapDrag && this.overlay === 'levels' && !this.disposed && !this.paused) {
+      const p = this.point(x, y), drag = this.mapDrag, now = Date.now();
+      if (!drag.moved && Math.abs(p.y - drag.y) > 8) { drag.moved = true; this.pendingButton = -1; }
+      if (drag.moved) {
+        const before = this.mapScroll;
+        this.mapScroll = this.clampMapScroll(drag.scroll + (p.y - drag.y));
+        const dt = Math.max(1, now - drag.at);
+        drag.v = drag.v * .5 + (this.mapScroll - before) / dt * .5; drag.at = now;
+        this.invalidate();
+      }
+      return;
+    }
     if (this.disposed || this.paused || this.overlay || this.state.status !== 'playing' || this.rewardBusy) return;
     const p = this.point(x, y);
     if (this.drag) {
@@ -640,12 +662,18 @@ export class GameApp {
       this.pendingButton = -1; return;
     }
     if (this.overlay === 'levels') {
-      const cards = this.levelButtons().length;
-      const index = [...this.levelButtons(), ...this.levelPageButtons(), ...this.levelMenuButtons()].findIndex(r => within(p, r));
+      const drag = this.mapDrag; this.mapDrag = null;
+      if (drag?.moved) {
+        // Let a quick swipe coast to a stop.
+        if (Math.abs(drag.v) > .25) { this.mapFling = { v: drag.v, at: Date.now() }; this.invalidate(); }
+        this.pendingButton = -1; return;
+      }
+      // Fixed buttons first; a level node counts only inside the visible map (off-screen nodes keep their rects).
+      const cards = this.levelButtons(), menu = this.levelMenuButtons().findIndex(r => within(p, r));
+      const index = menu >= 0 ? cards.length + menu : within(p, this.mapView()) ? cards.findIndex(r => within(p, r)) : -1;
       if (index >= 0 && index === this.pendingButton) {
-        if (index < cards) this.startLevel(this.pageLevels()[index].id);
-        else if (index < cards + 2) { this.levelPage = Math.max(0, Math.min(this.levelPages - 1, this.levelPage + (index === cards ? -1 : 1))); this.invalidate(); }
-        else if (index === cards + 2) this.continueCampaign();
+        if (index < cards.length) this.startLevel(LEVELS[index].id);
+        else if (index === cards.length) this.continueCampaign();
         else if (this.screen === 'home') { this.overlay = null; this.invalidate(); }
         else this.returnToEndless();
       }
@@ -897,8 +925,7 @@ export class GameApp {
     }
     if (key === 'Escape') { this.overlay = null; this.stopRotation(); this.pointerCancel(); this.invalidate(); return true; }
     if (this.overlay === 'levels') {
-      if (/^[0-9]$/.test(key)) { const level = this.pageLevels()[key === '0' ? 9 : Number(key) - 1]; if (level) this.startLevel(level.id); }
-      else if (key === 'ArrowLeft' || key === 'ArrowRight') { this.levelPage = Math.max(0, Math.min(this.levelPages - 1, this.levelPage + (key === 'ArrowLeft' ? -1 : 1))); this.invalidate(); }
+      if (key === 'ArrowUp' || key === 'ArrowDown') { this.mapScroll = this.clampMapScroll(this.mapScroll + (key === 'ArrowUp' ? MAP_ROW : -MAP_ROW)); this.invalidate(); }
       else if (key === 'Enter') this.continueCampaign();
       return true;
     }
@@ -1848,26 +1875,151 @@ export class GameApp {
     const y = this.safeTop + 46;
     return { x: 14, y, w: 362, h: this.logicalH - this.safeBottom - y - 8 };
   }
-  /** 3 × 5 level tiles for the current page (block-pages-a levels art). */
-  private levelButtons(): Rect[] {
-    const b = this.levelMenuRect(), top = b.y + 66, avail = b.y + b.h - 132 - top;
-    const w = (b.w - 20) / 3, h = Math.min(100, avail / 5 - 10);
-    return this.pageLevels()
-      .map((_, i) => ({ x: b.x + (i % 3) * (w + 10), y: top + Math.floor(i / 3) * (h + 10), w, h }));
+  /** Tree layout in world coordinates (y up from the bottom of the map); bosses get their own tier on the trunk. */
+  private mapNodes(): MapNode[] {
+    if (this.mapNodesCache) return this.mapNodesCache;
+    const nodes: MapNode[] = [];
+    let y = MAP_BASE, side: -1 | 1 = -1;
+    LEVELS.forEach((level, index) => {
+      const role = levelTarget(level.id)?.role;
+      if (role === 'boss') {
+        if (side === 1) y += MAP_ROW;
+        y += (MAP_BOSS_ROW - MAP_ROW) / 2;
+        nodes.push({ index, side: 0, wy: y, kind: 'boss' });
+        y += MAP_BOSS_ROW - (MAP_BOSS_ROW - MAP_ROW) / 2; side = -1; return;
+      }
+      nodes.push({ index, side, wy: y, kind: role === 'hard' ? 'hard' : 'normal' });
+      if (side === 1) y += MAP_ROW;
+      side = side === -1 ? 1 : -1;
+    });
+    return (this.mapNodesCache = nodes);
   }
-  private levelPageButtons(): Rect[] {
-    const b = this.levelMenuRect();
-    return [b.x + 4, b.x + b.w - 124].map(x => ({ x, y: b.y + b.h - 124, w: 120, h: 44 }));
+  private mapHeight() { const nodes = this.mapNodes(); return nodes[nodes.length - 1].wy + MAP_TOP; }
+  /** The scrolling area: under the progress bar, above the continue button. */
+  private mapView(): Rect {
+    const b = this.levelMenuRect(), top = b.y + 58, bottom = b.y + b.h - 78;
+    return { x: -this.offsetX / this.scale, y: top, w: this.width / this.scale, h: bottom - top };
+  }
+  private clampMapScroll(value: number) { return Math.max(0, Math.min(Math.max(0, this.mapHeight() - this.mapView().h), value)); }
+  /** Centres level `index` (a little below the middle, so the path ahead shows). */
+  scrollMapTo(index: number) {
+    const node = this.mapNodes()[Math.max(0, Math.min(LEVELS.length - 1, index))];
+    this.mapScroll = this.clampMapScroll(node.wy - this.mapView().h * .42);
+    this.invalidate();
+  }
+  private mapY(wy: number) { const v = this.mapView(); return v.y + v.h - (wy - this.mapScroll); }
+  private nodeSize(kind: MapNode['kind']) { return kind === 'boss' ? { w: 114, h: 88 } : kind === 'hard' ? { w: 96, h: 74 } : { w: 86, h: 66 }; }
+  /** Screen rect of every level node (all 100; off-screen ones fall outside the map view). */
+  private levelButtons(): Rect[] {
+    return this.mapNodes().map(node => {
+      const { w, h } = this.nodeSize(node.kind), cx = 195 + node.side * MAP_SIDE, cy = this.mapY(node.wy);
+      return { x: cx - w / 2, y: cy - h / 2, w, h };
+    });
   }
   private levelMenuButtons(): Rect[] {
     const b = this.levelMenuRect(), back = { x: 12, y: this.safeTop - 4, w: 44, h: 44 };
     return [{ x: b.x + 16, y: b.y + b.h - 68, w: b.w - 32, h: 64 }, back, back];
   }
-  private drawLevelMenu() {
+  private treeArt(name: string) { return name as PageSprite; }
+  /** Fallback block for the trunk and branches until the tree art loads. */
+  private mapBlock(x: number, y: number, size: number, color: string) {
     const c = this.ctx;
+    c.fillStyle = color; this.rounded(x, y, size, size, size * .22); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.28)'; this.rounded(x + size * .14, y + size * .1, size * .72, size * .3, size * .14); c.fill();
+  }
+  private drawLevelMenu() {
+    const c = this.ctx, now = Date.now();
+    if (this.mapFling) {
+      // Coast after a swipe: velocity decays over ~0.6 s; stops at either end.
+      const dt = Math.min(48, now - this.mapFling.at); this.mapFling.at = now;
+      const before = this.mapScroll;
+      this.mapScroll = this.clampMapScroll(this.mapScroll + this.mapFling.v * dt);
+      this.mapFling.v *= Math.pow(.994, dt);
+      if (Math.abs(this.mapFling.v) < .03 || this.mapScroll === before) this.mapFling = null;
+    }
     this.pageBg();
-    const b = this.levelMenuRect(), next = getNextLevelIndex(this.campaignProgress), completed = this.campaignProgress.completed.length;
-    const back = this.levelMenuButtons()[1];
+    const view = this.mapView(), nodes = this.mapNodes(), rects = this.levelButtons();
+    const next = getNextLevelIndex(this.campaignProgress), completed = this.campaignProgress.completed.length;
+    const art = (name: string) => this.pageArt.has(this.treeArt(name));
+    // Sky over the whole page (as in plan A), tiled and scrolling at half speed behind the tree; the header sits on it.
+    if (art('bg_tree_sky')) {
+      const tileH = 844 * view.w / 390, offset = (this.mapScroll * .5) % tileH, bottom = this.logicalH + tileH;
+      for (let y = bottom - tileH + offset - tileH; y > -tileH; y -= tileH) this.pageArt.draw(c, this.treeArt('bg_tree_sky'), view.x, y, view.w, tileH);
+    }
+    c.save(); c.beginPath(); c.rect(view.x, view.y, view.w, view.h); c.clip();
+    // Trunk from the base up to the top level, then the base itself.
+    const topY = this.mapY(this.mapHeight() - MAP_TOP / 2), baseY = this.mapY(MAP_BASE - 40);
+    const palette = ['#f75e58', '#fdc321', '#75d239', '#2d86ef', '#b857e9'];
+    if (art('trunk_segment')) {
+      for (let y = baseY - TRUNK_H; y > topY - TRUNK_H; y -= TRUNK_H) if (y < view.y + view.h && y + TRUNK_H > view.y) this.pageArt.draw(c, this.treeArt('trunk_segment'), 195 - TRUNK_W / 2, y, TRUNK_W, TRUNK_H);
+    } else {
+      for (let y = baseY - 22, k = 0; y > topY - 22; y -= 22, k++) if (y < view.y + view.h && y + 22 > view.y) {
+        this.mapBlock(195 - 22, y, 21, palette[k % 5]); this.mapBlock(195 + 1, y, 21, palette[(k + 2) % 5]);
+      }
+    }
+    if (art('tree_base')) this.pageArt.fit(c, this.treeArt('tree_base'), 195, baseY + 18, 260, 90);
+    else for (let i = -3; i <= 3; i++) this.mapBlock(195 + i * 24 - 11, baseY + Math.abs(i) * 3, 22, palette[(i + 5) % 5]);
+    // Branches (anchored on the trunk and the node edge) and boss clouds, behind the nodes.
+    nodes.forEach((node, i) => {
+      const r = rects[i];
+      if (r.y > view.y + view.h + 60 || r.y + r.h < view.y - 60) return;
+      const cy = r.y + r.h / 2;
+      if (node.side) {
+        const left = node.side < 0, spec = left ? BRANCH.left : BRANCH.right, name = left ? 'branch_left' : 'branch_right';
+        const nodeX = left ? r.x + r.w - 6 : r.x + 6, trunkX = 195 + (left ? -1 : 1) * (TRUNK_W / 2 - 8);
+        if (art(name)) {
+          const w = Math.abs(trunkX - nodeX) / Math.abs(spec.trunk[0] - spec.node[0]) * spec.w, h = w * spec.h / spec.w;
+          this.pageArt.draw(c, this.treeArt(name), nodeX - spec.node[0] / spec.w * w, cy - spec.node[1] / spec.h * h, w, h);
+        } else for (let k = 0; k < 2; k++) this.mapBlock(left ? nodeX + k * 16 : trunkX + k * 16, cy - 7 + k * 4, 14, palette[(i + k) % 5]);
+      } else {
+        if (art('cloud_boss')) this.pageArt.fit(c, this.treeArt('cloud_boss'), 195, cy + r.h * .36, 240, 70);
+        else { c.fillStyle = 'rgba(180,140,255,.55)'; for (const [dx, rr] of [[-60, 22], [-24, 28], [18, 30], [56, 22]]) { c.beginPath(); c.arc(195 + dx, cy + 34, rr, 0, Math.PI * 2); c.fill(); } }
+      }
+    });
+    // Nodes: number in the upper part, stars below (the slices' number / star areas).
+    nodes.forEach((node, i) => {
+      const r = rects[i];
+      if (r.y > view.y + view.h || r.y + r.h < view.y - 40) return;
+      const level = LEVELS[node.index], unlocked = this.levelUnlocked(node.index), done = this.campaignProgress.completed.includes(level.id);
+      const current = node.index === next || this.state.level?.id === level.id && this.state.status === 'playing';
+      const sprite = node.kind === 'boss' ? (unlocked ? 'node_boss' : 'node_boss_locked') : node.kind === 'hard' ? (unlocked ? 'node_hard' : 'node_hard_locked')
+        : !unlocked ? 'node_locked' : current ? 'node_current' : 'node_done';
+      const cx = r.x + r.w / 2;
+      if (art(sprite)) this.pageArt.fit(c, this.treeArt(sprite), cx, r.y + r.h / 2, r.w, r.h);
+      else {
+        const fill = !unlocked ? (node.kind === 'boss' ? '#5b3a8a' : node.kind === 'hard' ? '#7a5a5a' : '#5c6c88') : node.kind === 'boss' ? '#8a3fd8' : node.kind === 'hard' ? '#f0662d' : current ? '#25b7ff' : '#2d86ef';
+        this.panel(r, fill, 16, node.kind === 'boss' ? '#ffd34d' : node.kind === 'hard' ? '#ffb37a' : current ? '#a8f3ff' : '#8fd0ff');
+      }
+      const size = node.kind === 'boss' ? 30 : node.kind === 'hard' ? 27 : 25, numberY = r.y + r.h * (done ? .38 : .48);
+      if (!unlocked) {
+        this.pageArt.fit(c, 'icon_lock', cx - size * .62, numberY, size * .72, size * .78);
+        this.outlined(String(level.number), cx + size * .34, numberY, size);
+      } else this.outlined(String(level.number), cx, numberY, size);
+      if (done) {
+        const earned = this.economy.levels[level.id]?.stars ?? 0, star = node.kind === 'boss' ? 17 : 14;
+        for (let s = 0; s < 3; s++) this.pageArt.fit(c, s < earned ? 'icon_star_on' : 'icon_star_off', cx + (s - 1) * star * 1.15, r.y + r.h * .72, star, star);
+      }
+      if (node.kind !== 'normal') {
+        const tag = node.kind === 'boss' ? 'tag_boss' : 'tag_hard', tr = { x: r.x + r.w - 38, y: r.y - 14, w: 58, h: 25 };
+        if (art(tag)) this.pageArt.fit(c, this.treeArt(tag), tr.x + tr.w / 2, tr.y + tr.h / 2, tr.w, tr.h);
+        else { this.panel(tr, node.kind === 'boss' ? '#8a3fd8' : '#e0352b', 12); this.text(node.kind === 'boss' ? '超难' : '困难', tr.x + tr.w / 2, tr.y + tr.h / 2, 12, '#ffffff', 'center', 800); }
+      }
+      if (node.kind === 'boss') {
+        if (art('crown')) this.pageArt.fit(c, this.treeArt('crown'), cx, r.y - 10, 52, 34);
+        else {
+          c.fillStyle = '#ffcf3a'; c.beginPath();
+          c.moveTo(cx - 20, r.y + 2); c.lineTo(cx - 22, r.y - 20); c.lineTo(cx - 9, r.y - 9); c.lineTo(cx, r.y - 25); c.lineTo(cx + 9, r.y - 9); c.lineTo(cx + 22, r.y - 20); c.lineTo(cx + 20, r.y + 2);
+          c.closePath(); c.fill();
+        }
+      }
+      if (current && unlocked) {
+        this.pageArt.nine(c, 'tag_current', r.x - 8, r.y - 13, 48, 22);
+        this.text('当前', r.x + 16, r.y - 2, 11, '#5c3809', 'center', 800);
+      }
+    });
+    c.restore();
+    // Fixed chrome over the map: back, title, progress, continue.
+    const b = this.levelMenuRect(), back = this.levelMenuButtons()[1];
     this.pageArt.fit(c, 'btn_back', back.x + back.w / 2, back.y + back.h / 2, 42, 42);
     if (!this.pageArt.has('title_levels')) this.outlined('选择关卡', 195, this.safeTop + 18, 28);
     this.pageArt.fit(c, 'title_levels', 195, this.safeTop + 18, 180, 54);
@@ -1877,38 +2029,10 @@ export class GameApp {
     this.outlined(`已通关 ${completed}/${LEVELS.length}`, bar.x + 22, bar.y + bar.h / 2, 18, '#ffffff', 'left');
     this.pageArt.fit(c, 'icon_star_on', bar.x + bar.w - 104, bar.y + bar.h / 2, 28, 28);
     this.outlined(`${stars}/${LEVELS.length * 3}`, bar.x + bar.w - 84, bar.y + bar.h / 2, 18, '#ffffff', 'left');
-    this.levelButtons().forEach((r, i) => {
-      const index = this.levelPage * LEVELS_PER_PAGE + i, level = LEVELS[index];
-      const unlocked = this.levelUnlocked(index), done = this.campaignProgress.completed.includes(level.id);
-      const current = index === next || this.state.level?.id === level.id && this.state.status === 'playing';
-      if (!unlocked) {
-        this.pageArt.nine(c, 'tile_locked', r.x, r.y, r.w, r.h);
-        this.pageArt.fit(c, 'icon_lock', r.x + r.w / 2, r.y + r.h / 2, r.h * .44, r.h * .48);
-        return;
-      }
-      this.pageArt.nine(c, current ? 'tile_current' : 'tile_done', r.x, r.y, r.w, r.h);
-      const earned = this.economy.levels[level.id]?.stars ?? 0;
-      this.outlined(String(level.number), r.x + r.w / 2, r.y + r.h * (done ? .4 : .5), Math.min(34, r.h * .4));
-      if (done) for (let s = 0; s < 3; s++) {
-        const size = Math.min(22, r.h * .23);
-        this.pageArt.fit(c, s < earned ? 'icon_star_on' : 'icon_star_off', r.x + r.w / 2 + (s - 1) * size * 1.05, r.y + r.h * .76, size, size);
-      }
-      if (current) {
-        this.pageArt.nine(c, 'tag_current', r.x + r.w - 50, r.y - 6, 52, 24);
-        this.text('当前', r.x + r.w - 24, r.y + 5, 12, '#5c3809', 'center', 800);
-      }
-    });
-    const pager = this.levelPageButtons();
-    pager.forEach((r, i) => {
-      const enabled = i === 0 ? this.levelPage > 0 : this.levelPage < this.levelPages - 1;
-      this.pageButton(null, enabled ? 'btn_blue' : 'btn_gray', r, i === 0 ? '上一页' : '下一页', 18);
-    });
-    this.outlined(`${this.levelPage + 1}/${this.levelPages}`, 195, pager[0].y + pager[0].h / 2, 20);
     const resume = this.state.mode === 'level' && this.state.status === 'playing';
     this.pageButton(null, 'btn_green', this.levelMenuButtons()[0],
       resume ? `继续 第${this.levelDefinition?.number ?? ''}关` : completed === LEVELS.length ? `重玩 第${LEVELS.length}关` : `继续 第${next + 1}关`, 24);
-    const message = Date.now() - this.toast.at < 2300 ? this.toast.text : '';
-    if (message) this.drawPageToast(Date.now());
+    if (now - this.toast.at < 2300 && this.toast.text) this.drawPageToast(now);
   }
   private lessonRect(): Rect { return this.sheetRect(420); }
   private lessonButton(): Rect { const b = this.lessonRect(); return { x: b.x + 28, y: b.y + b.h - 78, w: b.w - 56, h: 60 }; }
