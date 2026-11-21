@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createUnavailableRewarded, createWechatRewarded } from '../src/services/rewarded.ts';
-import { REWARDED_AD_UNITS } from '../src/config/ads.ts';
+import { createUnavailableRewarded, createWechatRewarded, REWARD_PLACEMENTS, type RewardPlacement } from '../src/services/rewarded.ts';
 
 const ids = { revive: 'unit-a', refresh: 'unit-a', rotate: 'unit-a', bomb: 'unit-a', bulldozer: 'unit-a', hint: 'unit-a', doubleCoins: 'unit-a' };
 const deferred = () => {
@@ -36,10 +35,10 @@ function fixture() {
   };
 }
 
-test('all production IDs are empty and neither missing IDs nor unavailable hosts simulate rewards', async () => {
-  assert.deepEqual(REWARDED_AD_UNITS, { revive: '', refresh: '', rotate: '', bomb: '', bulldozer: '', hint: '', doubleCoins: '', stamina: '', checkinDouble: '', freeCoins: '', extraSlot: '' });
+test('empty IDs (cloud switch off) and unavailable hosts never simulate rewards', async () => {
+  const empty = Object.fromEntries(REWARD_PLACEMENTS.map(placement => [placement, ''])) as Record<RewardPlacement, string>;
   const h = fixture();
-  const gateway = createWechatRewarded(h.wx, REWARDED_AD_UNITS);
+  const gateway = createWechatRewarded(h.wx, () => empty);
   for (const placement of ['revive', 'refresh', 'rotate', 'bomb', 'bulldozer', 'hint', 'doubleCoins'] as const) assert.equal(await gateway.request(placement), 'unavailable');
   assert.equal(h.counts().creates, 0);
   assert.equal(await createWechatRewarded({}, ids).request('revive'), 'unavailable');
@@ -178,4 +177,19 @@ test('loading and opening have bounded failure waits, while visible videos have 
   const visible = gateway.request('rotate').then(result => { settled = true; return result; }); await flush();
   t.mock.timers.tick(120_000); await flush(); assert.equal(settled, false);
   h.emitClose({ isEnded: true }); assert.equal(await visible, 'completed');
+});
+
+test('a unit function is read per request, so the cloud switch takes effect without rebuilding the gateway', async () => {
+  const h = fixture();
+  let unit = '';
+  const gateway = createWechatRewarded(h.wx, () => Object.fromEntries(REWARD_PLACEMENTS.map(placement => [placement, unit])) as Record<RewardPlacement, string>);
+  assert.equal(await gateway.request('revive'), 'unavailable');
+  assert.equal(h.counts().creates, 0);
+  unit = 'adunit-abc123';
+  const pending = gateway.request('revive');
+  await flush();
+  assert.deepEqual(h.requested, ['adunit-abc123']);
+  h.emitClose({ isEnded: true });
+  assert.equal(await pending, 'completed');
+  gateway.dispose();
 });

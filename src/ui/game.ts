@@ -1,6 +1,5 @@
 import { advanceLevelTime, applyBomb, findHint, applyBulldozer, canPlacePiece, createGame, createLevel, getLevelGoals, getLevelTimeRemaining, isLevelExpired, getPieceBounds, hasMove, hasPlacement, placePiece, refreshPieces, requestHint, reviveGame, rotatePiece, unlockExtraSlot, TUTORIAL_MOVE, findLevel, STEEL, CRATE, CRATE_CRACKED, type Cell, type Destruction, type GameState, type Hint, type Piece } from '../core/game';
 import { LEVELS } from '../core/levels';
-import { LAB_LEVELS } from '../core/lab-levels';
 import { applyLevelVersion, judgeVersion, levelTarget, levelVersions, shippedVersion } from '../core/level-tuning';
 import { casualMove, CheckTally, startCheckGame, stepCheckGame, type BotKind, type CheckGame, type CheckResult } from '../core/bots';
 import { changedLevels, pickVersion, resolveVersion, sanitizeTuner, setPreset, TUNER_PRESETS, type TunerState } from '../tuner/model';
@@ -50,7 +49,8 @@ type Options = {
   staminaFree?: boolean;
   onShare?: () => void;
   rewarded?: RewardedGateway;
-  rewardedEnabled?: Partial<Record<RewardPlacement, boolean>>;
+  /** Cloud ad switch (src/services/remote-ads.ts); false hides every ad entry. Absent = shown (previews). */
+  adsAvailable?: () => boolean;
   initialBest?: number; onBest?: (score: number) => void;
   tutorialSeen?: boolean; onTutorialSeen?: () => void;
   initialCampaign?: unknown; onCampaignChange?: (progress: CampaignProgress) => void;
@@ -256,7 +256,7 @@ export class GameApp {
       });
     }
     this.meta = regenStamina(sanitizeMeta(options.initialMeta, Date.now()), Date.now());
-    if (this.labEnabled) {
+    if (this.testTools) {
       let raw = options.initialTuner;
       try { if (typeof raw === 'string') raw = JSON.parse(raw); } catch { raw = null; }
       this.tuner = sanitizeTuner(raw, id => levelVersions(id).length);
@@ -352,14 +352,12 @@ export class GameApp {
     this.notify('这块暂时放不下，先试试亮着的木块');
   }
   private get levelDefinition() { return findLevel(this.state.level?.id); }
-  /** Lab (新玩法测试) levels show on an extra level page in test builds only. */
-  private get labEnabled() { return this.testConvenience || this.testUnlockAll; }
-  private get levelPages() { return LEVEL_PAGES + (this.labEnabled ? 1 : 0); }
-  private get labPage() { return this.labEnabled && this.levelPage === LEVEL_PAGES; }
+  /** Test tools (difficulty tuner) exist in test builds only. */
+  private get testTools() { return this.testConvenience || this.testUnlockAll; }
+  private get levelPages() { return LEVEL_PAGES; }
   private pageLevels(): readonly LevelDefinition[] {
-    return this.labPage ? LAB_LEVELS : LEVELS.slice(this.levelPage * LEVELS_PER_PAGE, (this.levelPage + 1) * LEVELS_PER_PAGE);
+    return LEVELS.slice(this.levelPage * LEVELS_PER_PAGE, (this.levelPage + 1) * LEVELS_PER_PAGE);
   }
-  private levelLabel(level = this.levelDefinition) { return level?.lab ? `测试${level.number}` : `第${level?.number ?? ''}关`; }
   private levelUnlocked(index: number) { return this.testUnlockAll || isLevelUnlocked(this.campaignProgress, index); }
   private difficultyLabel(level = this.levelDefinition) { return level ? `${level.learning ? '学习' : level.difficulty >= 8 ? '超难' : level.difficulty >= 7 ? '困难' : '普通'} · ${level.difficulty}/10` : ''; }
   private saveCampaign(progress: CampaignProgress) {
@@ -376,7 +374,7 @@ export class GameApp {
     return !!this.levelDefinition && this.levelDefinition.learning && !this.campaignProgress.lessonsSeen.includes(this.lessonKey());
   }
   private finishCampaignVictory() {
-    if (!this.levelDefinition || this.state.status !== 'won' || this.levelDefinition.lab) return;
+    if (!this.levelDefinition || this.state.status !== 'won') return;
     this.saveCampaign(markLevelComplete(this.campaignProgress, this.levelDefinition.id, undefined, this.testUnlockAll));
     if (this.settlement?.runId === this.levelRunId) return;
     const reward = completeLevel(this.economy, this.levelDefinition.id, this.state.score, this.levelRunId);
@@ -405,10 +403,11 @@ export class GameApp {
       { x: b.x + b.w - 40, y: b.y - 10, w: 48, h: 48 }];
   }
   private acquireButtons(): Rect[] {
-    const b = this.sheetRect(374);
+    const b = this.sheetRect(374), ads = this.adsOn;
+    // With ads off there is no video button (an empty hit box) and the coin purchase moves up into its place.
     return [
-      { x: b.x + 16, y: b.y + 208, w: b.w - 32, h: 50 },
-      { x: b.x + 16, y: b.y + 294, w: b.w - 32, h: 48 },
+      ads ? { x: b.x + 16, y: b.y + 208, w: b.w - 32, h: 50 } : { x: 0, y: 0, w: 0, h: 0 },
+      { x: b.x + 16, y: b.y + (ads ? 294 : 216), w: b.w - 32, h: 48 },
       { x: b.x + b.w - 42, y: b.y - 1, w: 44, h: 44 },
     ];
   }
@@ -421,7 +420,7 @@ export class GameApp {
     else if (index === 2) this.reset();
     else if (index === 3) {
       // A campaign level already cost stamina, so leaving it asks first.
-      if (this.state.mode === 'level' && this.state.status === 'playing' && !this.levelDefinition?.lab) { this.leaveConfirm = true; this.announce('返回主页？本关进度会保留，可回来继续。'); }
+      if (this.state.mode === 'level' && this.state.status === 'playing') { this.leaveConfirm = true; this.announce('返回主页？本关进度会保留，可回来继续。'); }
       else { this.goHome(); return; }
     }
     else { this.overlay = null; this.postponeGuide(); }
@@ -490,13 +489,13 @@ export class GameApp {
   private openLevels() {
     this.stopRotation(); this.pointerCancel(); this.overlay = 'levels'; this.toast.at = 0; this.postponeGuide(); this.invalidate();
     const current = this.state.status === 'playing' ? LEVELS.findIndex(level => level.id === this.state.level?.id) : -1;
-    this.levelPage = this.levelDefinition?.lab && this.labEnabled ? LEVEL_PAGES : Math.floor((current >= 0 ? current : getNextLevelIndex(this.campaignProgress)) / LEVELS_PER_PAGE);
+    this.levelPage = Math.floor((current >= 0 ? current : getNextLevelIndex(this.campaignProgress)) / LEVELS_PER_PAGE);
     this.announce(`闯关模式，共${LEVELS.length}关，已完成${this.campaignProgress.completed.length}关。炸弹、木箱、星星、铁块、颜色与连消轮流登场再混合，完成前关解锁下一关。`);
   }
   private startLevel(id: string) {
-    const index = LEVELS.findIndex(level => level.id === id), lab = LAB_LEVELS.some(level => level.id === id);
-    if (!lab && (index < 0 || !this.levelUnlocked(index))) { this.notify('先完成前面的关卡，就能解锁这里'); return; }
-    if (!lab && !this.spendStamina()) return;
+    const index = LEVELS.findIndex(level => level.id === id);
+    if (index < 0 || !this.levelUnlocked(index)) { this.notify('先完成前面的关卡，就能解锁这里'); return; }
+    if (!this.spendStamina()) return;
     this.screen = 'game';
     if (this.state.mode !== 'level') this.suspendedEndless = { state: this.originalState(), uses: { ...this.powerUses }, grants: { ...this.powerGrants } };
     this.reset(createLevel(id));
@@ -850,9 +849,9 @@ export class GameApp {
     }
     this.invalidate(); return true;
   }
-  /** Campaign levels show a 4th (ad-unlocked) slot; endless and the tutorial keep three. */
+  /** Campaign levels show a 4th (ad-unlocked) slot while ads are on; endless and the tutorial keep three. */
   private layoutSlots() {
-    const four = this.state.mode === 'level' && !this.state.tutorial, w = four ? 90.5 : 122, step = four ? 94.5 : 126;
+    const four = this.state.mode === 'level' && !this.state.tutorial && (this.adsOn || this.state.extraSlot !== undefined), w = four ? 90.5 : 122, step = four ? 94.5 : 126;
     this.slots = Array.from({ length: four ? 4 : 3 }, (_, i) => ({ x: 8 + i * step, y: this.tray.y, w, h: this.tray.h }));
   }
   private extraLocked() { return this.slots.length > 3 && this.state.extraSlot === undefined; }
@@ -925,7 +924,12 @@ export class GameApp {
   }
 
   private get testConvenience() { return this.options.testConvenience === true; }
+  /** Ad entries show only while the cloud switch is on (no switch = preview: shown; test builds then simulate the ad). */
+  private get adsOn() { try { return this.options.adsAvailable?.() ?? true; } catch { return false; } }
+  /** The cloud switch changed: ad entries (and the campaign's ad-unlocked 4th slot) follow at once. */
+  adsChanged() { if (this.disposed) return; this.layoutSlots(); this.invalidate(); }
   private requestReward(kind: RewardPlacement): Promise<RewardResult> {
+    if (!this.adsOn) return Promise.resolve('unavailable');
     if (this.testConvenience) return Promise.resolve('completed');
     return this.options.rewarded ? this.options.rewarded.request(kind) : Promise.resolve('unavailable');
   }
@@ -941,6 +945,7 @@ export class GameApp {
   }
   private openPower(kind: PowerPlacement) {
     if (this.disposed || this.rewardBusy || this.overlay) return;
+    if ((kind === 'doubleCoins' || kind === 'revive') && !this.adsOn) return;
     if (kind === 'doubleCoins') { void this.doubleCoins(); return; }
     if (this.state.tutorial) return this.notify('先完成这一步，就能使用道具啦');
     if (kind !== 'revive' && this.needsVideo(kind)) { this.stopRotation(); this.openAcquire(kind); return; }
@@ -1325,7 +1330,7 @@ export class GameApp {
     if (!this.pageArt.fit(c, 'btn_settings', settings.x + settings.w / 2, settings.y + settings.h / 2, 42, 42).w || !this.pageArt.has('btn_settings')) {
       this.skin(settings, 'ui_icon_button'); this.icon('icon_settings', settings.x + settings.w / 2, settings.y + settings.h / 2, 32);
     }
-    this.text(this.state.tutorial ? '初次体验' : this.levelDefinition ? (this.levelDefinition.lab ? `测试${this.levelDefinition.number} · ${this.levelDefinition.title}` : '第 ' + this.levelDefinition.number + ' 关') : '无限挑战',
+    this.text(this.state.tutorial ? '初次体验' : this.levelDefinition ? '第 ' + this.levelDefinition.number + ' 关' : '无限挑战',
       195, top + 18, 22, '#f2f6ff', 'center', 750);
     const y = top + 42, h = this.headerScale < 1 ? 60 : 67, valueY = y + h * .68;
     const task = { x: 10, y: y - 5, w: 370, h: h + 10 };
@@ -1816,9 +1821,11 @@ export class GameApp {
     const [ad, coin, close] = this.acquireButtons(), enough = this.testConvenience || this.economy.coins >= TOOL_PRICES[kind];
     const paintedAd = { x: ad.x - 4, y: ad.y - 5, w: ad.w + 8, h: ad.h + 10 };
     const paintedCoin = { x: coin.x - 4, y: coin.y - 5, w: coin.w + 8, h: coin.h + 10 };
-    this.button(paintedAd, this.rewardBusy ? '正在领取…' : this.testConvenience ? '测试领取 · 获得 1 个' : '观看广告 · 获得 1 个', 'primary', !this.rewardBusy, 16);
-    if (!this.rewardBusy) this.icon('icon_video', ad.x + 32, ad.y + ad.h / 2, 24, 22);
-    this.text(this.testConvenience ? '测试阶段，点击即可领取' : '完整观看后领取', 195, b.y + 273, 12, '#b3ccef', 'center');
+    if (this.adsOn) {
+      this.button(paintedAd, this.rewardBusy ? '正在领取…' : this.testConvenience ? '测试领取 · 获得 1 个' : '观看广告 · 获得 1 个', 'primary', !this.rewardBusy, 16);
+      if (!this.rewardBusy) this.icon('icon_video', ad.x + 32, ad.y + ad.h / 2, 24, 22);
+      this.text(this.testConvenience ? '测试阶段，点击即可领取' : '完整观看后领取', 195, b.y + 273, 12, '#b3ccef', 'center');
+    }
     this.button(paintedCoin, this.testConvenience ? '测试领取 · 不扣金币' : `${TOOL_PRICES[kind]} 金币购买 1 个`, 'gold', enough && !this.rewardBusy, 15);
     this.icon('icon_coin', coin.x + 32, coin.y + coin.h / 2, 27);
     this.ctx.save(); this.ctx.globalAlpha = this.rewardBusy ? .4 : 1;
@@ -1864,16 +1871,6 @@ export class GameApp {
     const stars = Object.values(this.economy.levels).reduce((sum, level) => sum + (level.stars ?? 0), 0);
     const bar = { x: b.x, y: b.y + 4, w: b.w, h: 48 };
     if (!this.pageArt.nine(c, 'panel_progress', bar.x, bar.y, bar.w, bar.h)) this.panel(bar, '#0b2a78', 24, '#4fb4ff');
-    if (this.labPage) {
-      this.outlined('新玩法测试 · 不计进度和奖励', bar.x + bar.w / 2, bar.y + bar.h / 2, 17);
-      const names: Record<string, string> = { crates: '木箱', bombs: '炸弹', steel: '铁块', combo: '连消', mixed: '混合' };
-      this.levelButtons().forEach((r, i) => {
-        const level = LAB_LEVELS[i], current = this.state.level?.id === level.id && this.state.status === 'playing';
-        this.pageArt.nine(c, current ? 'tile_current' : 'tile_done', r.x, r.y, r.w, r.h);
-        this.outlined(`测试${level.number}`, r.x + r.w / 2, r.y + r.h * .36, Math.min(24, r.h * .3));
-        this.outlined(`${names[level.mechanic] ?? ''} · ${level.title}`, r.x + r.w / 2, r.y + r.h * .7, 13, '#dcecff', 'center', r.w - 12);
-      });
-    } else {
     this.outlined(`已通关 ${completed}/${LEVELS.length}`, bar.x + 22, bar.y + bar.h / 2, 18, '#ffffff', 'left');
     this.pageArt.fit(c, 'icon_star_on', bar.x + bar.w - 104, bar.y + bar.h / 2, 28, 28);
     this.outlined(`${stars}/${LEVELS.length * 3}`, bar.x + bar.w - 84, bar.y + bar.h / 2, 18, '#ffffff', 'left');
@@ -1898,7 +1895,6 @@ export class GameApp {
         this.text('当前', r.x + r.w - 24, r.y + 5, 12, '#5c3809', 'center', 800);
       }
     });
-    }
     const pager = this.levelPageButtons();
     pager.forEach((r, i) => {
       const enabled = i === 0 ? this.levelPage > 0 : this.levelPage < this.levelPages - 1;
@@ -1907,7 +1903,7 @@ export class GameApp {
     this.outlined(`${this.levelPage + 1}/${this.levelPages}`, 195, pager[0].y + pager[0].h / 2, 20);
     const resume = this.state.mode === 'level' && this.state.status === 'playing';
     this.pageButton(null, 'btn_green', this.levelMenuButtons()[0],
-      resume ? `继续 ${this.levelLabel()}` : completed === LEVELS.length ? `重玩 第${LEVELS.length}关` : `继续 第${next + 1}关`, 24);
+      resume ? `继续 第${this.levelDefinition?.number ?? ''}关` : completed === LEVELS.length ? `重玩 第${LEVELS.length}关` : `继续 第${next + 1}关`, 24);
     const message = Date.now() - this.toast.at < 2300 ? this.toast.text : '';
     if (message) this.drawPageToast(Date.now());
   }
@@ -2064,8 +2060,7 @@ export class GameApp {
       if (index === 3 || index === 4) { this.openPower(this.state.status === 'won' ? 'doubleCoins' : index === 3 ? 'bomb' : 'bulldozer'); return; }
       if (index === 1) { this.reset(); return; }
       if (index === 0 && this.state.status === 'won') {
-        const list = this.levelDefinition.lab ? LAB_LEVELS : LEVELS;
-        const next = list[list.findIndex(level => level.id === this.state.level!.id) + 1];
+        const next = LEVELS[LEVELS.findIndex(level => level.id === this.state.level!.id) + 1];
         if (next) this.startLevel(next.id); else this.openLevels();
       } else if (index === 0) this.openPower('revive');
       return;
@@ -2086,9 +2081,11 @@ export class GameApp {
     this.text('本局得分', 265, b.y + 140, 13, '#e4efff', 'center', 600);
     this.text(this.powerMessage || `历史最高 ${this.bestScore} 分`, 195, b.y + 177, 11, this.powerMessage ? '#ffe0a0' : '#b9d2f1', 'center');
     const buttons = this.modalButtons(), canRevive = this.powerUses.revive < 1 && !!this.powerEffect('revive');
-    this.button(buttons[0], won ? '再玩一次' : this.rewardBusy ? '正在打开视频…' : this.powerUses.revive >= 1 ? '复活已用完' : '观看广告复活', 'primary', (won || canRevive) && !this.rewardBusy, 19);
-    if (!won && canRevive && !this.rewardBusy) this.icon('icon_video', buttons[0].x + 38, buttons[0].y + 22, 27, 22);
-    this.text(won ? '继续拼出更好的成绩' : '保留盘面继续 · 本局限1次', 195, b.y + b.h - 103, 11, '#c4daf7', 'center');
+    if (won || this.adsOn) {
+      this.button(buttons[0], won ? '再玩一次' : this.rewardBusy ? '正在打开视频…' : this.powerUses.revive >= 1 ? '复活已用完' : '观看广告复活', 'primary', (won || canRevive) && !this.rewardBusy, 19);
+      if (!won && canRevive && !this.rewardBusy) this.icon('icon_video', buttons[0].x + 38, buttons[0].y + 22, 27, 22);
+      this.text(won ? '继续拼出更好的成绩' : '保留盘面继续 · 本局限1次', 195, b.y + b.h - 103, 11, '#c4daf7', 'center');
+    }
     this.button(buttons[1], '免费重新挑战', 'secondary', !this.rewardBusy, 18);
     this.text('关卡地图', 195, buttons[2].y + 13, 14, '#bbdcff', 'center', 650);
     this.line(164, buttons[2].y + 23, 226, buttons[2].y + 23, '#8abde8');
@@ -2152,7 +2149,7 @@ export class GameApp {
       // Stars pop in one after another once the sheet appears; a full house gets the gold burst behind them.
       const age = Date.now() - this.resultAt - 520;
       if (stars === 3) { c.save(); c.globalAlpha = Math.max(0, Math.min(1, (age - 360) / 300)); this.pageArt.fit(c, 'fx_star_rays', 195, b.y + 100, 292, 172); c.restore(); }
-      this.outlined(level.lab ? this.levelLabel(level) : all ? `${LEVELS.length} 关全部完成` : `第 ${level.number} 关`, 195, b.y + 46, 17);
+      this.outlined(all ? `${LEVELS.length} 关全部完成` : `第 ${level.number} 关`, 195, b.y + 46, 17);
       for (let i = 0; i < 3; i++) {
         const t = Math.max(0, Math.min(1, (age - i * 140) / 260)), pop = t < 1 ? 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2 : 1;
         if (pop <= 0) continue;
@@ -2171,9 +2168,9 @@ export class GameApp {
       this.text(chest ? `三星宝箱：${this.inventoryName(chest.kind)} ×${chest.count}` : stars === 3 ? '三星宝箱已领取' : '达到三星，可获得关卡宝箱', card.x + 94, card.y + 64, 15, '#ffffff', 'left', 700);
       if (this.powerMessage) this.text(this.powerMessage, 195, card.y + card.h + 7, 11, '#ffe0a0', 'center', 600);
       const doubled = this.economy.doubledRuns.includes(this.settlement?.runId ?? ''), canDouble = !!this.settlement?.canDouble && !doubled;
-      if (canDouble && !this.rewardBusy) pill(3, 'btn_gold', '看视频 金币翻倍', 20, 'icon_video');
-      else pill(3, 'btn_gray', this.rewardBusy ? '正在领取…' : doubled ? '双倍已领取' : '本关奖励已领取', 20);
-      const list = level.lab ? LAB_LEVELS : LEVELS, last = list[list.length - 1].id === level.id;
+      if (canDouble && !this.rewardBusy && this.adsOn) pill(3, 'btn_gold', '看视频 金币翻倍', 20, 'icon_video');
+      else if (this.adsOn || doubled) pill(3, 'btn_gray', this.rewardBusy ? '正在领取…' : doubled ? '双倍已领取' : '本关奖励已领取', 20);
+      const last = LEVELS[LEVELS.length - 1].id === level.id;
       pill(0, 'btn_green', last ? '查看通关地图' : '下一关', 24, undefined, this.rewardBusy);
       pill(1, 'btn_blue', '重试本关', 19, undefined, this.rewardBusy);
       pill(2, 'btn_blue', '关卡地图', 19, undefined, this.rewardBusy);
@@ -2184,8 +2181,8 @@ export class GameApp {
     goals.forEach((goal, i) => goalRow(goal, { x: b.x + 23, y: b.y + 210 + i * 38, w: 280, h: 33 }, goal.current >= goal.target));
     this.text(this.powerMessage || '腾出空间，继续本关', 195, bottom - 232, 15, this.powerMessage ? '#ffe0a0' : '#e3eeff', 'center', 700);
     const canRevive = this.powerUses.revive < 1 && !!this.powerEffect('revive');
-    if (canRevive && !this.rewardBusy) pill(0, 'btn_green', '看视频复活', 24, 'icon_video');
-    else pill(0, 'btn_gray', this.rewardBusy ? '正在打开视频…' : this.powerUses.revive >= 1 ? '复活已用完' : '本关无法复活', 20);
+    if (canRevive && !this.rewardBusy && this.adsOn) pill(0, 'btn_green', '看视频复活', 24, 'icon_video');
+    else if (this.adsOn) pill(0, 'btn_gray', this.rewardBusy ? '正在打开视频…' : this.powerUses.revive >= 1 ? '复活已用完' : '本关无法复活', 20);
     for (const [i, kind] of ['bomb', 'bulldozer'].entries()) {
       const tool = kind as DestructivePower, r = buttons[i + 3], stock = this.economy.inventory[tool];
       const enabled = !this.rewardBusy && !!this.powerEffect(tool);
@@ -2218,7 +2215,7 @@ export class GameApp {
   private spendStamina() {
     if (this.options.staminaFree) return true;
     const next = useStamina(this.meta, Date.now());
-    if (!next) { this.openPage('stamina'); this.notify('体力不足,休息一下或看视频补充'); return false; }
+    if (!next) { this.openPage('stamina'); this.notify(this.adsOn ? '体力不足,休息一下或看视频补充' : '体力不足,休息一下或用金币补满'); return false; }
     this.saveMeta(next);
     return true;
   }
@@ -2499,14 +2496,14 @@ export class GameApp {
       this.text('明天再来领下一天的奖励', 195, y + 72, 14, '#cfe0ff', 'center', 600);
     } else {
       this.pageButton('claim', 'btn_green', { x: bx, y, w: bw, h: 52 }, '签到', 24);
-      this.pageButton('claimDouble', 'btn_gold', { x: bx, y: y + 62, w: bw, h: 52 }, '看视频 双倍领取', 21, 'icon_video');
+      if (this.adsOn) this.pageButton('claimDouble', 'btn_gold', { x: bx, y: y + 62, w: bw, h: 52 }, '看视频 双倍领取', 21, 'icon_video');
     }
   }
   private drawStamina(now: number) {
     const c = this.ctx;
     this.refreshMeta();
     this.dim();
-    const r = this.dialogRect(340, 432);
+    const ads = this.adsOn, r = this.dialogRect(340, ads ? 432 : 366);
     this.dialogFrame(r, this.meta.stamina > 0 ? 'title_stamina' : 'title_stamina_low', this.meta.stamina > 0 ? '体力' : '体力不足');
     this.pageArt.fit(c, 'icon_heart_big', 195, r.y + 112, 118, 100);
     this.outlined(`${this.meta.stamina}/${STAMINA_MAX}`, 195, r.y + 194, 40);
@@ -2514,8 +2511,8 @@ export class GameApp {
     this.text(wait ? `下一点体力 ${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')} 后恢复` : '体力已满', 195, r.y + 234, 17, '#ffffff', 'center', 700);
     this.text('每10分钟恢复1点', 195, r.y + 260, 15, '#cfe0ff', 'center', 600);
     const bx = r.x + 26, bw = r.w - 52;
-    this.pageButton('staminaAd', 'btn_gold', { x: bx, y: r.y + 290, w: bw, h: 56 }, '看视频 +1体力', 22, 'icon_video');
-    const buy = { x: bx, y: r.y + 356, w: bw, h: 56 }, full = this.meta.stamina >= STAMINA_MAX;
+    if (ads) this.pageButton('staminaAd', 'btn_gold', { x: bx, y: r.y + 290, w: bw, h: 56 }, '看视频 +1体力', 22, 'icon_video');
+    const buy = { x: bx, y: r.y + (ads ? 356 : 290), w: bw, h: 56 }, full = this.meta.stamina >= STAMINA_MAX;
     this.pageButton(full ? null : 'staminaBuy', full ? 'btn_gray' : 'btn_blue', buy, '');
     c.save(); this.pressScale('staminaBuy', buy);
     this.outlined('补满体力', buy.x + buy.w * .4, buy.y + buy.h / 2 - 2, 22);
@@ -2525,10 +2522,10 @@ export class GameApp {
   }
   private drawHomeSettings() {
     this.dim();
-    const r = this.dialogRect(320, this.labEnabled ? 308 : 250), c = this.ctx;
+    const r = this.dialogRect(320, this.testTools ? 308 : 250), c = this.ctx;
     if (!this.pageArt.nine(c, 'panel_dialog', r.x, r.y, r.w, r.h)) this.panel(r, '#0b2a78', 24, '#4fb4ff');
     this.outlined('设置', 195, r.y + 38, 28);
-    if (this.labEnabled) this.pageButton('tuner', 'btn_gold', { x: r.x + 24, y: r.y + 188, w: r.w - 48, h: 48 }, '难度调试', 20);
+    if (this.testTools) this.pageButton('tuner', 'btn_gold', { x: r.x + 24, y: r.y + 188, w: r.w - 48, h: 48 }, '难度调试', 20);
     const close = { x: r.x + r.w - 40, y: r.y - 10, w: 48, h: 48 };
     this.hit('close', close); this.pageArt.fit(c, 'btn_close', close.x + 24, close.y + 24, 44, 44);
     const rows: [string, string, boolean][] = [['sound', '音效', this.sound.enabled], ['vibe', '震动', this.feedbackEnabled]];
@@ -2785,6 +2782,7 @@ export class GameApp {
     else this.priceTag(packBtn, PACK_PRICE);
     c.restore();
     y += pack.h + gap;
+    if (!this.adsOn) return;
     const free = { x: 14, y, w: 362, h: 110 * k }, left = freeCoinsLeft(this.meta, now);
     this.pageArt.nine(c, 'card_free', free.x, free.y, free.w, free.h);
     this.pageArt.fit(c, 'icon_coin_pile', free.x + 48, free.y + free.h / 2, 66 * k, 58 * k);

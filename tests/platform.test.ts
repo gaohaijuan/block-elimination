@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import vm from 'node:vm';
-import { REWARDED_AD_UNITS } from '../src/config/ads.ts';
+import { RemoteAds } from '../src/services/remote-ads.ts';
+import { REWARD_PLACEMENTS } from '../src/services/rewarded.ts';
+import { CLOUD_ENV_ID, REMOTE_ADS_SOURCE } from '../src/config/cloud.ts';
 import { CAMPAIGN_STORAGE_KEY, sanitizeCampaign } from '../src/services/campaign.ts';
 import { ECONOMY_STORAGE_KEY, sanitizeEconomy } from '../src/services/economy.ts';
 import { createUnavailableLeaderboard, createWechatLeaderboard } from '../src/services/leaderboard.ts';
@@ -80,7 +82,7 @@ function harness(name: 'wechat-miniprogram' | 'wechat-game', options: { menu?: a
     .replace(/^import .* from .*;\s*/gm, '')
     .replace(/export function /g, 'function ').replace(/export const /g, 'const ');
   const context: any = vm.createContext({
-    wx, GameApp, createWechatRewarded, REWARDED_AD_UNITS, CAMPAIGN_STORAGE_KEY, sanitizeCampaign, ECONOMY_STORAGE_KEY, sanitizeEconomy,
+    wx, GameApp, createWechatRewarded, RemoteAds, REWARD_PLACEMENTS, CLOUD_ENV_ID, REMOTE_ADS_SOURCE, CAMPAIGN_STORAGE_KEY, sanitizeCampaign, ECONOMY_STORAGE_KEY, sanitizeEconomy,
     createWechatLeaderboard, LEADERBOARD_CONFIG, isWechatTestUnlock, Page: (options: any) => { page = options; },
     requestAnimationFrame: () => 5, cancelAnimationFrame() {},
   });
@@ -223,8 +225,10 @@ test('两个微信入口注入真实广告网关，空ID关闭奖励视频入口
     const game = h.instances[0];
     assert.equal(h.gateways.length, 1);
     assert.equal(game.options.rewarded, h.gateways[0].gateway);
-    assert.equal(h.gateways[0].units, REWARDED_AD_UNITS);
-    assert.deepEqual({ ...game.options.rewardedEnabled }, { revive: false, refresh: false, rotate: false, bomb: false, bulldozer: false, hint: false, doubleCoins: false });
+    // No cloud environment configured: the switch stays off, every placement has no unit and ad entries hide.
+    assert.equal(typeof h.gateways[0].units, 'function');
+    assert.deepEqual(Object.values(h.gateways[0].units()), REWARD_PLACEMENTS.map(() => ''));
+    assert.equal(game.options.adsAvailable(), false);
     if (h.page) { h.page.onResize(); h.measure(1, 320, 640); }
     else h.emit('WindowResize');
     assert.equal(h.gateways.length, 1, 'resizing reuses the same GameApp and ad gateway');

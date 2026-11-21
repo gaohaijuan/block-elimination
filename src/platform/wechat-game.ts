@@ -1,7 +1,6 @@
-import { APP_VERSION, readWechatMeta, readWechatTuner, writeWechatTuner, readWechatSound, wechatAudio, wechatFeedback, wechatShare, writeWechatMeta, writeWechatSound } from './wechat-shared';
+import { APP_VERSION, createWechatAds, readWechatMeta, readWechatTuner, writeWechatTuner, readWechatSound, wechatAudio, wechatFeedback, wechatShare, writeWechatMeta, writeWechatSound } from './wechat-shared';
 import { GameApp, type AssetPacks } from '../ui/game';
 import { createWechatRewarded } from '../services/rewarded';
-import { REWARDED_AD_UNITS } from '../config/ads';
 import { CAMPAIGN_STORAGE_KEY, sanitizeCampaign, type CampaignProgress } from '../services/campaign';
 import { ECONOMY_STORAGE_KEY, sanitizeEconomy, type EconomyState } from '../services/economy';
 import { createWechatLeaderboard } from '../services/leaderboard';
@@ -86,6 +85,9 @@ function wechatPacks(): AssetPacks {
 
 export function mountWechatGame() {
   const canvas = wx.createCanvas();
+  let visible = true;
+  // Read beside start-up (never awaited); the switch only shows or hides ad entries.
+  const ads = createWechatAds(() => visible, () => game.adsChanged());
   const game = new GameApp({
     canvas,
     imageFactory: typeof wx.createImage === 'function' ? () => wx.createImage() : undefined,
@@ -103,16 +105,8 @@ export function mountWechatGame() {
     leaderboard: createWechatLeaderboard(wx, LEADERBOARD_CONFIG, 'minigame'),
     testUnlockAll: isWechatTestUnlock(wx),
     testConvenience: isWechatTestUnlock(wx),
-    rewarded: createWechatRewarded(wx, REWARDED_AD_UNITS),
-    rewardedEnabled: {
-      revive: Boolean(REWARDED_AD_UNITS.revive),
-      refresh: Boolean(REWARDED_AD_UNITS.refresh),
-      rotate: Boolean(REWARDED_AD_UNITS.rotate),
-      bomb: Boolean(REWARDED_AD_UNITS.bomb),
-      bulldozer: Boolean(REWARDED_AD_UNITS.bulldozer),
-      hint: Boolean(REWARDED_AD_UNITS.hint),
-      doubleCoins: Boolean(REWARDED_AD_UNITS.doubleCoins),
-    },
+    rewarded: createWechatRewarded(wx, ads.units),
+    adsAvailable: ads.available,
     requestFrame: (cb) => requestAnimationFrame(cb),
     cancelFrame: (id) => cancelAnimationFrame(id),
     onFeedback: wechatFeedback,
@@ -139,8 +133,9 @@ export function mountWechatGame() {
     game.pointerUp(touch.clientX, touch.clientY);
   };
   const cancel = () => { touchId = null; game.pointerCancel(); };
-  const hide = () => { cancel(); game.pause(); };
-  const show = () => game.resume();
+  const hide = () => { visible = false; cancel(); game.pause(); };
+  const show = () => { visible = true; game.resume(); ads.remote.refresh(); };
+  ads.remote.start();
   const resize = () => {
     cancel();
     const size = metrics();
@@ -154,6 +149,7 @@ export function mountWechatGame() {
   wx.onShow(show);
   wx.onWindowResize(resize);
   return () => {
+    ads.remote.dispose();
     wx.offTouchStart?.(start);
     wx.offTouchMove?.(move);
     wx.offTouchEnd?.(end);

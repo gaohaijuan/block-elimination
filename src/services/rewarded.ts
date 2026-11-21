@@ -1,4 +1,5 @@
-export type RewardPlacement = 'revive' | 'refresh' | 'rotate' | 'bomb' | 'bulldozer' | 'hint' | 'doubleCoins' | 'stamina' | 'checkinDouble' | 'freeCoins' | 'extraSlot';
+export const REWARD_PLACEMENTS = ['revive', 'refresh', 'rotate', 'bomb', 'bulldozer', 'hint', 'doubleCoins', 'stamina', 'checkinDouble', 'freeCoins', 'extraSlot'] as const;
+export type RewardPlacement = typeof REWARD_PLACEMENTS[number];
 export type RewardResult = 'completed' | 'cancelled' | 'unavailable' | 'busy' | 'error';
 export interface RewardedGateway {
   request(placement: RewardPlacement): Promise<RewardResult>;
@@ -33,8 +34,10 @@ export function createUnavailableRewarded(): RewardedGateway {
  * Only an explicit `isEnded === true` close event qualifies. No ad ID means no
  * SDK calls, and a successful show/load alone never qualifies for a reward.
  */
-export function createWechatRewarded(wxApi: any, unitIds: Record<RewardPlacement, string>): RewardedGateway {
-  const ids = { ...unitIds };
+export function createWechatRewarded(wxApi: any, unitIds: Record<RewardPlacement, string> | (() => Record<RewardPlacement, string>)): RewardedGateway {
+  // A function is read per request: the cloud switch (src/services/remote-ads.ts) can change the unit at any time;
+  // a request already running keeps the ad it started with.
+  const fixed = typeof unitIds === 'function' ? null : { ...unitIds }, ids = () => fixed ?? (unitIds as () => Record<RewardPlacement, string>)();
   const ads = new Map<string, Ad>();
   let active: Attempt | null = null;
   let disposed = false;
@@ -89,7 +92,7 @@ export function createWechatRewarded(wxApi: any, unitIds: Record<RewardPlacement
     request(placement) {
       if (disposed) return Promise.resolve('unavailable');
       if (active) return Promise.resolve('busy');
-      const adUnitId = ids[placement]?.trim();
+      const adUnitId = ids()[placement]?.trim();
       if (!adUnitId || typeof wxApi?.createRewardedVideoAd !== 'function') return Promise.resolve('unavailable');
       let ad = ads.get(adUnitId);
       if (!ad) {

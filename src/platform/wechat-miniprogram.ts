@@ -1,7 +1,6 @@
-import { APP_VERSION, readWechatMeta, readWechatTuner, writeWechatTuner, readWechatSound, wechatAudio, wechatFeedback, wechatShare, writeWechatMeta, writeWechatSound } from './wechat-shared';
+import { APP_VERSION, createWechatAds, readWechatMeta, readWechatTuner, writeWechatTuner, readWechatSound, wechatAudio, wechatFeedback, wechatShare, writeWechatMeta, writeWechatSound } from './wechat-shared';
 import { GameApp } from '../ui/game';
 import { createWechatRewarded } from '../services/rewarded';
-import { REWARDED_AD_UNITS } from '../config/ads';
 import { CAMPAIGN_STORAGE_KEY, sanitizeCampaign, type CampaignProgress } from '../services/campaign';
 import { ECONOMY_STORAGE_KEY, sanitizeEconomy, type EconomyState } from '../services/economy';
 import { createWechatLeaderboard } from '../services/leaderboard';
@@ -82,6 +81,7 @@ export function mountMiniProgramPage() {
     onShow(this: any) {
       this._visible = true;
       this._game?.resume();
+      this._ads?.remote.refresh();
     },
     onHide(this: any) {
       this._visible = false;
@@ -92,6 +92,8 @@ export function mountMiniProgramPage() {
     onUnload(this: any) {
       this._disposed = true;
       this._queryVersion++;
+      this._ads?.remote.dispose();
+      this._ads = null;
       this._game?.destroy();
       this._game = null;
       this._canvas = null;
@@ -123,6 +125,7 @@ export function mountMiniProgramPage() {
             this._game.resize(node.width, node.height, pixelRatio, safeTop, safeBottom, headerCenterY);
           } else {
             this._canvas = node.node;
+            this._ads = createWechatAds(() => this._visible, () => this._game?.adsChanged());
             this._game = new GameApp({
               canvas: node.node,
               imageFactory: typeof node.node.createImage === 'function' ? () => node.node.createImage() : undefined,
@@ -144,16 +147,8 @@ export function mountMiniProgramPage() {
               leaderboard: createWechatLeaderboard(wx, LEADERBOARD_CONFIG, 'miniprogram'),
               testUnlockAll: isWechatTestUnlock(wx),
               testConvenience: isWechatTestUnlock(wx),
-              rewarded: createWechatRewarded(wx, REWARDED_AD_UNITS),
-              rewardedEnabled: {
-                revive: Boolean(REWARDED_AD_UNITS.revive),
-                refresh: Boolean(REWARDED_AD_UNITS.refresh),
-                rotate: Boolean(REWARDED_AD_UNITS.rotate),
-                bomb: Boolean(REWARDED_AD_UNITS.bomb),
-                bulldozer: Boolean(REWARDED_AD_UNITS.bulldozer),
-                hint: Boolean(REWARDED_AD_UNITS.hint),
-                doubleCoins: Boolean(REWARDED_AD_UNITS.doubleCoins),
-              },
+              rewarded: createWechatRewarded(wx, this._ads.units),
+              adsAvailable: this._ads.available,
               requestFrame: (cb) => node.node.requestAnimationFrame(cb),
               cancelFrame: (id) => node.node.cancelAnimationFrame(id),
               onFeedback: wechatFeedback,
@@ -161,6 +156,7 @@ export function mountMiniProgramPage() {
     initialMeta: readWechatMeta(), onMetaChange: writeWechatMeta, initialTuner: readWechatTuner(), onTunerChange: writeWechatTuner, onShare: wechatShare,
             });
           }
+          this._ads?.remote.start();
           if (!this._visible) this._game.pause();
         });
     },

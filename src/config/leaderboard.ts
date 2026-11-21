@@ -1,4 +1,6 @@
-/** Enable only after deploying the leaderboard cloud function to your own AppID. */
+import { CLOUD_ENV_ID } from './cloud.ts';
+
+/** Enable only after deploying the leaderboard cloud function to your own AppID (same cloud environment as the ads). */
 export type LeaderboardConfig = {
   enabled: boolean;
   environmentId: string;
@@ -8,7 +10,7 @@ export type LeaderboardConfig = {
 
 export const LEADERBOARD_CONFIG: LeaderboardConfig = {
   enabled: false,
-  environmentId: '',
+  environmentId: CLOUD_ENV_ID,
   functionName: 'leaderboard',
   friendsOpenData: false,
 };
