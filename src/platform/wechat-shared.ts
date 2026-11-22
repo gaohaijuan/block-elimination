@@ -1,6 +1,7 @@
 import { RemoteAds } from '../services/remote-ads';
 import { REWARD_PLACEMENTS, type RewardPlacement } from '../services/rewarded';
 import { CLOUD_ENV_ID, REMOTE_ADS_SOURCE } from '../config/cloud';
+import { detectLocale, isLocale, LOCALE_STORAGE_KEY, t, type Locale } from '../i18n';
 
 declare const wx: any;
 declare const __APP_VERSION__: string;
@@ -35,7 +36,15 @@ export function writeWechatTuner(state: unknown) {
   try { wx.setStorageSync?.(TUNER_KEY, state); } catch { /* Storage restrictions must not interrupt play. */ }
 }
 export function wechatShare() {
-  try { wx.shareAppMessage?.({ title: '来玩方块消除,看看谁的分数更高!' }); } catch { /* Sharing is optional. */ }
+  try { wx.shareAppMessage?.({ title: t('来玩方块消除,看看谁的分数更高!') }); } catch { /* Sharing is optional. */ }
+}
+/** The saved language, else WeChat's own ('zh_CN', 'zh_TW', 'en' …; docs/I18N.md). */
+export function readWechatLocale(): Locale {
+  try { const saved = wx.getStorageSync?.(LOCALE_STORAGE_KEY); if (isLocale(saved)) return saved; } catch { /* Fall through to the system language. */ }
+  try { return detectLocale((wx.getAppBaseInfo ? wx.getAppBaseInfo() : wx.getSystemInfoSync())?.language ?? 'zh_CN'); } catch { return 'zh-Hans'; }
+}
+export function writeWechatLocale(locale: Locale) {
+  try { wx.setStorageSync?.(LOCALE_STORAGE_KEY, locale); } catch { /* Storage restrictions must not interrupt play. */ }
 }
 export function writeWechatSound(on: boolean) {
   try { wx.setStorageSync?.(SOUND_KEY, on); } catch { /* Storage restrictions must not interrupt play. */ }

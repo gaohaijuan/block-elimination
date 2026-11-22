@@ -72,7 +72,7 @@ function driver(page) {
 const inventoryTotal = state => Object.values(state.inventory).reduce((sum, count) => sum + count, 0);
 try {
   browser = await chromium.launch({ executablePath, headless: true });
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   const page = await context.newPage(); page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true'));
   await page.goto(url); await page.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));
@@ -224,7 +224,7 @@ try {
   assert.deepEqual(await page.evaluate(() => window.__game.rankingResult.entries), [], 'preview has no fabricated friend scores');
   await page.screenshot({ path: '.local/qa/leaderboard-unconfigured.png' });
 
-  const unlockedContext = await browser.newContext({ viewport: { width: 375, height: 667 } });
+  const unlockedContext = await browser.newContext({ locale: 'zh-CN', viewport: { width: 375, height: 667 } });
   const unlockedPage = await unlockedContext.newPage(); unlockedPage.on('pageerror', error => errors.push(`unlock: ${error.message}`));
   await unlockedPage.addInitScript(() => localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true'));
   await unlockedPage.goto(`${url}&unlock=all`); await unlockedPage.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));

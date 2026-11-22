@@ -87,7 +87,7 @@ function driver(page) {
 }
 
 async function openPage(testOff = false) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   const page = await context.newPage();
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true'));

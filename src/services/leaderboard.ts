@@ -1,3 +1,4 @@
+import { N } from '../i18n/index.ts';
 import type { LeaderboardConfig } from '../config/leaderboard.ts';
 
 export type LeaderboardScope = 'users' | 'friends';
@@ -29,13 +30,13 @@ const empty = (status: LeaderboardResult['status'], message: string): Leaderboar
 /** Browser previews never invent online users or friend scores. */
 export function createUnavailableLeaderboard(): LeaderboardGateway {
   return {
-    load: async () => empty('unconfigured', '排行榜尚未连接，请配置正式微信 AppID 和云环境'),
-    submit: async () => empty('unconfigured', '排行榜尚未连接，成绩已保存在本机'),
+    load: async () => empty('unconfigured', N('排行榜尚未连接，请配置正式微信 AppID 和云环境')),
+    submit: async () => empty('unconfigured', N('排行榜尚未连接，成绩已保存在本机')),
   };
 }
 
 function sanitizeResponse(value: any): LeaderboardResult {
-  if (!value || value.status !== 'ready') return empty('error', '排行榜暂时无法加载，请稍后重试');
+  if (!value || value.status !== 'ready') return empty('error', N('排行榜暂时无法加载，请稍后重试'));
   const entries: LeaderboardEntry[] = [];
   for (const row of Array.isArray(value.entries) ? value.entries.slice(0, 50) : []) {
     if (!row || !Number.isSafeInteger(row.rank) || row.rank < 1 || !Number.isSafeInteger(row.score) || row.score < 0 || row.score > 1_500_000) continue;
@@ -93,52 +94,52 @@ export function createWechatLeaderboard(wxApi: any, config: LeaderboardConfig, h
       });
     }).catch(() => { finishReport('failed'); });
   });
-  const unavailable = () => empty('unconfigured', '排行榜尚未连接，请配置正式微信 AppID 和云环境');
+  const unavailable = () => empty('unconfigured', N('排行榜尚未连接，请配置正式微信 AppID 和云环境'));
   const configured = () => settings.enabled && !!settings.environmentId.trim() && !!settings.functionName.trim();
   const call = async (data: Record<string, unknown>): Promise<LeaderboardResult> => {
-    if (disposed) return empty('error', '排行榜已关闭');
+    if (disposed) return empty('error', N('排行榜已关闭'));
     if (!configured()) return unavailable();
-    if (typeof wxApi?.cloud?.callFunction !== 'function' || typeof wxApi?.cloud?.init !== 'function') return empty('unsupported', '当前微信版本暂不支持在线排行榜');
+    if (typeof wxApi?.cloud?.callFunction !== 'function' || typeof wxApi?.cloud?.init !== 'function') return empty('unsupported', N('当前微信版本暂不支持在线排行榜'));
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       if (!initialized) { wxApi.cloud.init({ env: settings.environmentId.trim(), traceUser: false }); initialized = true; }
       const operation = wxApi.cloud.callFunction({ name: settings.functionName.trim(), data });
       const response: any = await Promise.race([operation, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), REQUEST_TIMEOUT_MS); })]);
-      if (disposed) return empty('error', '排行榜已关闭');
+      if (disposed) return empty('error', N('排行榜已关闭'));
       return sanitizeResponse(response?.result);
-    } catch { return empty('error', '排行榜暂时无法加载，请稍后重试'); }
+    } catch { return empty('error', N('排行榜暂时无法加载，请稍后重试')); }
     finally { if (timer !== undefined) clearTimeout(timer); }
   };
   return {
     async load(scope, levelId) {
-      if (levelId !== undefined && !validLevel(levelId)) return empty('error', '关卡不存在');
+      if (levelId !== undefined && !validLevel(levelId)) return empty('error', N('关卡不存在'));
       if (scope === 'friends') {
-        if (host !== 'minigame') return empty('unsupported', '好友榜暂未接入，当前可查看全体用户榜');
+        if (host !== 'minigame') return empty('unsupported', N('好友榜暂未接入，当前可查看全体用户榜'));
         if (!configured() || !settings.friendsOpenData) return unavailable();
-        if (disposed || typeof wxApi?.getOpenDataContext !== 'function') return empty('unsupported', '当前环境暂不支持好友排行榜');
+        if (disposed || typeof wxApi?.getOpenDataContext !== 'function') return empty('unsupported', N('当前环境暂不支持好友排行榜'));
         try {
           openData = wxApi.getOpenDataContext();
-          if (!openData?.canvas || typeof openData.postMessage !== 'function') return empty('unsupported', '好友排行榜尚未接通');
+          if (!openData?.canvas || typeof openData.postMessage !== 'function') return empty('unsupported', N('好友排行榜尚未接通'));
           friendLevel = levelId; friendLayout = '';
           return { status: 'ready', entries: [], presentation: 'open-data' };
-        } catch { return empty('error', '好友排行榜暂时无法加载'); }
+        } catch { return empty('error', N('好友排行榜暂时无法加载')); }
       }
       return call({ action: 'list', ...(levelId ? { levelId } : {}) });
     },
     async submit(value) {
-      if (!validLevel(value?.levelId) || !validScore(value?.score) || value.score % 10 !== 0 || !Number.isInteger(value?.stars) || value.stars < 1 || value.stars > 3) return empty('error', '成绩格式无效');
+      if (!validLevel(value?.levelId) || !validScore(value?.score) || value.score % 10 !== 0 || !Number.isInteger(value?.stars) || value.stars < 1 || value.stars > 3) return empty('error', N('成绩格式无效'));
       // No caller-supplied user identifier is sent. The server uses getWXContext().OPENID.
       const result = await call({ action: 'submit', levelId: value.levelId, score: value.score, stars: value.stars });
       if (result.status === 'ready' && host === 'minigame' && settings.friendsOpenData && typeof wxApi?.setUserCloudStorage === 'function') {
-        if (disposed) return empty('error', '排行榜已关闭');
+        if (disposed) return empty('error', N('排行榜已关闭'));
         rememberFriendScore(value.levelId, result.bestScore ?? value.score, result.bestAchievedAt);
         const keys = [value.levelId];
         if (result.totalScore !== undefined) {
           rememberFriendScore('overall', result.totalScore, result.totalAchievedAt); keys.push('overall');
         }
         const written = await writeFriends(keys);
-        if (disposed || written === 'skipped') return empty('error', '排行榜已关闭');
-        if (written === 'failed') return { ...result, message: '分数已上传，好友榜稍后重试更新' };
+        if (disposed || written === 'skipped') return empty('error', N('排行榜已关闭'));
+        if (written === 'failed') return { ...result, message: N('分数已上传，好友榜稍后重试更新') };
       }
       return result;
     },

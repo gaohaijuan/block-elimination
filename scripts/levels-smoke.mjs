@@ -88,7 +88,7 @@ function driver(page) {
 }
 try {
   browser = await chromium.launch({ executablePath, headless: true });
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   const page = await context.newPage();
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => {
@@ -318,7 +318,7 @@ try {
   assert.deepEqual(restored.uses, reloadEndless.uses);
   assert.equal(restored.savedBest, '10');
 
-  const blockedContext = await browser.newContext({ viewport: { width: 375, height: 667 } });
+  const blockedContext = await browser.newContext({ locale: 'zh-CN', viewport: { width: 375, height: 667 } });
   const blockedPage = await blockedContext.newPage();
   blockedPage.on('pageerror', error => errors.push(`blocked-storage: ${error.message}`));
   await blockedPage.addInitScript(() => {
@@ -342,7 +342,7 @@ try {
   // Old completed campaigns retain their wins while seeing the replacement
   // color and combination explanations once, even if the old ice lessons were
   // already acknowledged under the same level IDs.
-  const migrationContext = await browser.newContext({ viewport: { width: 375, height: 667 } });
+  const migrationContext = await browser.newContext({ locale: 'zh-CN', viewport: { width: 375, height: 667 } });
   const migrationPage = await migrationContext.newPage();
   migrationPage.on('pageerror', error => errors.push(`migration: ${error.message}`));
   await migrationPage.addInitScript(({ completed, lessons }) => {

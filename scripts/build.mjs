@@ -59,7 +59,7 @@ export async function buildAll(watch = false) {
   await copyFile(path.join(root, 'web/index.html'), path.join(root, 'dist/web/index.html'));
   await copyRuntimeAssets();
   for (const [entry, outfile, format] of entries) {
-    const options = { entryPoints: [path.join(root, entry)], outfile: path.join(root, outfile), bundle: true, minify: true, format, target: 'es2018', legalComments: 'none', logLevel: 'warning', define: { __APP_VERSION__: JSON.stringify(version) } };
+    const options = { entryPoints: [path.join(root, entry)], outfile: path.join(root, outfile), bundle: true, minify: true, format, target: 'es2018', charset: 'utf8', legalComments: 'none', logLevel: 'warning', define: { __APP_VERSION__: JSON.stringify(version) } };
     if (watch) {
       const ctx = await context(options);
       await ctx.watch();

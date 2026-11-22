@@ -1,3 +1,4 @@
+import { detectLocale, isLocale, LOCALE_STORAGE_KEY, setLocale, t } from '../src/i18n/index.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -350,7 +351,8 @@ function browserStorageHarness(storedCampaign?: unknown, failStorage = false, st
   const context = vm.createContext({
     GameApp: class { constructor(options: any) { instances.push({ options }); } },
     createUnavailableRewarded: () => ({}), CAMPAIGN_STORAGE_KEY, sanitizeCampaign, ECONOMY_STORAGE_KEY, sanitizeEconomy, createUnavailableLeaderboard, isBrowserTestUnlock, isBrowserTestConvenience,
-    document: { querySelector: (selector: string) => selector === '#game' ? canvas : { appendChild() {} }, addEventListener() {}, createElement: () => ({ style: {}, setAttribute() {} }) },
+    detectLocale, isLocale, LOCALE_STORAGE_KEY, setLocale, t, navigator: { language: 'zh-CN' },
+    document: { documentElement: {}, querySelector: (selector: string) => selector === '#game' ? canvas : { appendChild() {} }, addEventListener() {}, createElement: () => ({ style: {}, setAttribute() {} }) },
     window: { devicePixelRatio: 1, addEventListener() {} },
     localStorage: {
       getItem(key: string) { if (failStorage) throw new Error('read blocked'); return storage.get(key) ?? null; },

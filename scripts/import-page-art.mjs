@@ -160,6 +160,14 @@ const SPRITES = [
   ['leaf_a', 'tree/leaf_a.png', 28, 22, null],
   ['leaf_b', 'tree/leaf_b.png', 28, 22, null],
 ];
+// Languages (docs/I18N.md, task block-i18n-art): every worded sprite has an English version shown at the same size,
+// and blank versions (no words) that the other languages write on.
+const WORDED = ['title_logo', 'title_levels', 'title_rank', 'title_shop', 'title_checkin', 'title_stamina', 'title_stamina_low', 'title_settings',
+  'title_lesson', 'ribbon_win', 'ribbon_lose', 'tag_hard', 'tag_boss', 'tag_extra', 'stamp_claimed', 'hero_home'];
+const size = name => SPRITES.find(sprite => sprite[0] === name);
+for (const name of WORDED) SPRITES.push([`${name}_en`, `i18n/en/${name}.png`, size(name)[2], size(name)[3], null]);
+for (const [name, like] of [['ribbon_blank', 'title_settings'], ['tag_hard_blank', 'tag_hard'], ['tag_boss_blank', 'tag_boss'], ['tag_extra_blank', 'tag_extra'],
+  ['stamp_claimed_blank', 'stamp_claimed'], ['hero_home_blank', 'hero_home']]) SPRITES.push([name, `i18n/blank/${name}.png`, size(like)[2], size(like)[3], null]);
 
 // The Codex cut-outs carry a thin dark rim (keyed off dark backgrounds, plus the sticker-style edge)
 // that reads as a black outline on screen. Recolour dark pixels within `rim` px of the transparent

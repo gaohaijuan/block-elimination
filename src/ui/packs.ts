@@ -9,7 +9,7 @@ export type ArtPack = 'main' | 'art' | 'fx';
 /** Subpackages in load order; each is the folder `<name>/` beside game.js in the mini game. */
 export const SUBPACKAGES: readonly Exclude<ArtPack, 'main'>[] = ['art', 'fx'];
 
-const MAIN = new Set(['bg', 'title_logo']);
+const MAIN = new Set(['bg', 'title_logo', 'title_logo_en']);
 // Lesson pictures, the home hero, new-mechanic art, result popups and effects; praise word art also lives here.
 const FX = /^(hero_home|art_lesson_|card_lesson|title_lesson|tile_crate|tile_steel|mark_bomb|fx_|goal_(crate|bomb|combo)|icon_combo_shield|slot_extra_|ribbon_(win|lose)|star_(on|off)|plate_score|card_reward|row_goal|arrow_left)/;
 

@@ -6,6 +6,22 @@ type Sprite = { file: string; w: number; h: number; insets?: readonly number[] }
 /** Runtime art is exported at about 3 image pixels per logical pixel. */
 const DENSITY = 3;
 
+/**
+ * Art with Chinese words painted in (docs/I18N.md). Simplified Chinese draws it as is; English draws the `_en`
+ * version; other languages draw the blank version listed here (callers write the words on it), otherwise nothing,
+ * so the caller's text fallback shows. Without the English version, English falls back the same way.
+ */
+const RIBBON = 'ribbon_blank';
+const WORDED: Record<string, string | null> = {
+  title_logo: null, title_levels: null, title_rank: null, title_shop: null, tag_hard: 'tag_hard_blank', tag_boss: 'tag_boss_blank',
+  tag_extra: 'tag_extra_blank', stamp_claimed: 'stamp_claimed_blank', hero_home: 'hero_home_blank',
+  title_settings: RIBBON, title_lesson: RIBBON, title_checkin: RIBBON, title_stamina: RIBBON, title_stamina_low: RIBBON, ribbon_win: RIBBON, ribbon_lose: RIBBON,
+};
+/** The brand logo is one English word in every language but Simplified Chinese. */
+const BRAND = new Set<string>(['title_logo']);
+/** Pictures whose words are incidental: without a blank version the Chinese one is kept. */
+const PICTURES = new Set<string>(['hero_home']);
+
 /** Page art (home, levels, ranking, check-in, stamina, shop). Draw calls return false until the image has loaded. */
 export class PageArt {
   private images = new Map<PageSprite, ImageHandle>();
@@ -38,19 +54,35 @@ export class PageArt {
   get pending() { return this.requested - this.settled; }
   get progress() { return { done: this.settled, total: this.requested }; }
 
-  has(name: PageSprite) { return this.loaded.has(name); }
+  private locale = 'zh-Hans';
+  setLocale(locale: string) { this.locale = locale; }
+
+  /** The sprite actually drawn for `name` in the current language, or null when none has loaded. */
+  private pick(name: PageSprite): PageSprite | null {
+    if (!(name in WORDED) || this.locale === 'zh-Hans') return this.loaded.has(name) ? name : null;
+    const blank = WORDED[name], candidates = this.locale === 'en' || BRAND.has(name) ? [`${name}_en`] : [];
+    if (blank) candidates.push(blank);
+    if (PICTURES.has(name)) candidates.push(name);
+    for (const candidate of candidates) if (this.loaded.has(candidate as PageSprite)) return candidate as PageSprite;
+    return null;
+  }
+  /** True when `name` (or its version for the current language) can be drawn. */
+  has(name: PageSprite) { return this.pick(name) !== null; }
+  /** True when the drawn version is a blank one that needs the caller to write the words. */
+  blank(name: PageSprite) { const shown = this.pick(name); return shown !== null && shown === WORDED[name]; }
   /** Natural logical size (image pixels / 3). */
-  size(name: PageSprite) { const s = PAGE_SPRITES[name]; return { w: s.w / DENSITY, h: s.h / DENSITY }; }
+  size(name: PageSprite) { const s = PAGE_SPRITES[this.pick(name) ?? name]; return { w: s.w / DENSITY, h: s.h / DENSITY }; }
 
   draw(ctx: CanvasRenderingContext2D, name: PageSprite, x: number, y: number, w: number, h: number) {
-    if (!this.loaded.has(name)) return false;
-    ctx.drawImage(this.images.get(name) as unknown as CanvasImageSource, x, y, w, h);
+    const shown = this.pick(name);
+    if (!shown) return false;
+    ctx.drawImage(this.images.get(shown) as unknown as CanvasImageSource, x, y, w, h);
     return true;
   }
 
   /** Keep aspect ratio, fit inside the box, centred on (cx, cy). Returns the drawn size. */
   fit(ctx: CanvasRenderingContext2D, name: PageSprite, cx: number, cy: number, maxW: number, maxH: number) {
-    const s = PAGE_SPRITES[name], k = Math.min(maxW / s.w, maxH / s.h), w = s.w * k, h = s.h * k;
+    const s = PAGE_SPRITES[this.pick(name) ?? name], k = Math.min(maxW / s.w, maxH / s.h), w = s.w * k, h = s.h * k;
     this.draw(ctx, name, cx - w / 2, cy - h / 2, w, h);
     return { w, h };
   }
@@ -60,10 +92,11 @@ export class PageArt {
    * end caps down with it (never squashing only the middle row), so pills stay round at any height.
    */
   nine(ctx: CanvasRenderingContext2D, name: PageSprite, x: number, y: number, w: number, h: number) {
-    const s = PAGE_SPRITES[name] as Sprite;
-    if (!this.loaded.has(name)) return false;
+    const shown = this.pick(name);
+    if (!shown) return false;
+    const s = PAGE_SPRITES[shown] as Sprite;
     if (!s.insets) return this.draw(ctx, name, x, y, w, h);
-    const image = this.images.get(name) as unknown as CanvasImageSource;
+    const image = this.images.get(shown) as unknown as CanvasImageSource;
     const [l, t, r, b] = s.insets;
     const k = Math.min(1 / DENSITY, w / (l + r), h / s.h);
     const sx = [0, l, s.w - r, s.w], sy = [0, t, s.h - b, s.h];

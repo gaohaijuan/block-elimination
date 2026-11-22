@@ -23,5 +23,13 @@ export const PRAISE_SPRITES = {
   praise_4: { w: 539, h: 192, box: [12, 12, 515, 168], center: [257.7, 94.0] },
   praise_clear: { w: 411, h: 192, box: [12, 12, 387, 168], center: [202.1, 95.3] },
   praise_tutorial: { w: 687, h: 192, box: [12, 12, 663, 168], center: [336.6, 95.9] },
+  praise_1_en: { w: 436, h: 192, box: [12, 12, 412, 168], center: [208.4, 100.5] },
+  praise_2_en: { w: 521, h: 192, box: [12, 12, 497, 168], center: [261.6, 100.0] },
+  praise_3_en: { w: 442, h: 192, box: [12, 12, 418, 168], center: [219.3, 99.4] },
+  praise_4_en: { w: 555, h: 192, box: [12, 12, 531, 168], center: [277.5, 96.0] },
+  praise_clear_en: { w: 443, h: 192, box: [12, 12, 419, 168], center: [217.0, 99.7] },
+  praise_tutorial_en: { w: 703, h: 192, box: [12, 12, 679, 168], center: [345.4, 101.7] },
+  new_record_en: { w: 343, h: 132, box: [12, 12, 319, 108], center: [170.3, 67.1] },
+  combo_label_en: { w: 252, h: 132, box: [12, 12, 228, 108], center: [124.3, 70.5] },
 } as const;
 export type PraiseSprite = keyof typeof PRAISE_SPRITES;

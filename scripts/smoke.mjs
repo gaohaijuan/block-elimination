@@ -17,7 +17,7 @@ const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || (existsSync
 let browser;
 try {
   browser = await chromium.launch({ executablePath, headless: true });
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   const page = await context.newPage();
   // Fix only the session seed so this real-input run stays reproducible;
   // visual particles retain the browser's normal randomness.
@@ -205,7 +205,7 @@ try {
     await page.screenshot({ path: `.local/qa/layout-${viewport.width}.png` });
   }
   // Simulate native metrics without the browser adapter replacing them.
-  const safeContext = await browser.newContext({ viewport: { width: 320, height: 568 }, deviceScaleFactor: 2 });
+  const safeContext = await browser.newContext({ locale: 'zh-CN', viewport: { width: 320, height: 568 }, deviceScaleFactor: 2 });
   const safePage = await safeContext.newPage();
   safePage.on('pageerror', error => errors.push(`safe-area: ${error.message}`));
   await safePage.addInitScript(() => { window.ResizeObserver = class { observe() {} disconnect() {} }; });
@@ -237,7 +237,7 @@ try {
   assert.equal(await page.evaluate(() => window.__game.paused), false);
 
   // A real touch gesture includes the finger-occlusion offset: the piece floats 1.25 cells above the finger.
-  const touchContext = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const touchContext = await browser.newContext({ locale: 'zh-CN', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const touchPage = await touchContext.newPage();
   touchPage.on('pageerror', error => errors.push(`touch: ${error.message}`));
   await touchPage.goto(`http://127.0.0.1:${port}/?debug=1&home=0&stamina=free`);
