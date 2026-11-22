@@ -45,6 +45,13 @@ const PLAN = [
   ...ARC('GC', 'BGC', 'B'), ...ARC('SB', 'SBC', 'G'), ...ARC('KC', 'KCB', 'S'),
   ...ARC('XG', 'XGB', 'K'), ...ARC('GS', 'KGS', 'X'), ...ARC('KB', 'KBC', 'C'),
   ['XC', 'easy'], ['XC', 'normal'], ['XC', 'hard'], ['L', 'easy'], ['BCG', 'hard'], ['BCSG', 'boss'],
+  // 101–200 (user 2026-11-22: more levels): sixteen more arcs over every pair, four new ones first (steel + combo,
+  // colour + combo, stars + lines, lines + crates), each boss a three-goal mix; levels 1–100 stay as authored.
+  ...ARC('XS', 'XSB', 'C'), ...ARC('KX', 'KXG', 'B'), ...ARC('GL', 'GLC', 'S'), ...ARC('LC', 'LCB', 'K'),
+  ...ARC('BC', 'BCG', 'X'), ...ARC('GB', 'GBK', 'L'), ...ARC('SC', 'SCX', 'G'), ...ARC('KG', 'KGC', 'B'),
+  ...ARC('XB', 'XBC', 'C'), ...ARC('GC', 'GCS', 'K'), ...ARC('SB', 'SBK', 'X'), ...ARC('KC', 'KCX', 'G'),
+  ...ARC('XG', 'XGC', 'S'), ...ARC('GS', 'GSK', 'B'), ...ARC('KB', 'KBX', 'C'), ...ARC('XC', 'XCG', 'L'),
+  ['LCB', 'hard'], ['KX', 'hard'], ['G', 'easy'], ['BCSG', 'boss'],
 ];
 const TIER = { learn: 4, easy: 5, normal: 6, hard: 7, boss: 8 };
 
@@ -70,7 +77,9 @@ const ROLE = {
 const curve = (n, role) => ({
   moves: (26 + 14 * (1 - Math.exp(-n / 30))) * ROLE[role].length,
   pressure: Math.max(0, Math.min(1, .3 + .5 * (n / 100) ** .8 + ROLE[role].pressure)),
-  casual: Math.max(.4, Math.min(.97, .9 - .25 * n / 100 + ROLE[role].casual)),
+  // Past level 100 the casual target stays where level 100 left it: the late band is already the hardest, and
+  // without longer levels (fatigue) a lower target cannot be reached (2026-11-22 audit of 101–200).
+  casual: Math.max(.4, Math.min(.97, .9 - .25 * Math.min(n, 100) / 100 + ROLE[role].casual)),
   expert: ROLE[role].expert,
 });
 
@@ -97,18 +106,28 @@ const MAX_PRESSURE = 1.5;
 const SALT = Number(process.env.AUTHOR_SALT ?? 0);
 
 const NAMES = {
-  L: ['初识消除', '交错成行', '整齐划一', '横平竖直'],
-  B: ['一点就炸', '炸弹开花', '轰隆隆', '连环引爆', '火花四溅', '爆破专家', '烟花大会', '一触即发'],
-  C: ['木箱来了', '敲敲打打', '箱子迷宫', '拆箱达人', '木屑纷飞', '箱阵', '搬空仓库', '木箱成墙', '拆到最后'],
-  G: ['摘星星', '星光点点', '满天星', '星星小路', '追星', '星河', '星落棋盘'],
-  S: ['铁块入门', '铁壁', '钢铁迷阵', '铁围栏', '铁心', '铁角落', '铁轨', '铁桥'],
-  K: ['颜色入门', '红红火火', '一片蓝天', '青青草地', '金色麦田', '紫色梦境', '彩色拼盘', '换个颜色'],
-  X: ['连消入门', '一气呵成', '节奏大师', '连连看齐', '不停手', '乘胜追击', '连击风暴', '手感火热'],
+  L: ['初识消除', '交错成行', '整齐划一', '横平竖直', '一行到底', '纵横交错', '满盘清空'],
+  B: ['一点就炸', '炸弹开花', '轰隆隆', '连环引爆', '火花四溅', '爆破专家', '烟花大会', '一触即发', '引线', '火药桶', '爆米花', '惊天一响'],
+  C: ['木箱来了', '敲敲打打', '箱子迷宫', '拆箱达人', '木屑纷飞', '箱阵', '搬空仓库', '木箱成墙', '拆到最后', '开箱有礼', '木箱山', '敲开它'],
+  G: ['摘星星', '星光点点', '满天星', '星星小路', '追星', '星河', '星落棋盘', '流星雨', '星星口袋', '数星星', '星光大道'],
+  S: ['铁块入门', '铁壁', '钢铁迷阵', '铁围栏', '铁心', '铁角落', '铁轨', '铁桥', '铁砧', '铁锁链', '铁打的阵'],
+  K: ['颜色入门', '红红火火', '一片蓝天', '青青草地', '金色麦田', '紫色梦境', '彩色拼盘', '换个颜色', '调色盘', '彩虹糖', '一色到底'],
+  X: ['连消入门', '一气呵成', '节奏大师', '连连看齐', '不停手', '乘胜追击', '连击风暴', '手感火热', '停不下来', '连珠炮', '一路连胜'],
   mixed: ['炸开木箱', '木箱里的炸弹', '火药仓库', '爆破拆迁', '星星炸弹', '木箱藏星', '星光爆破', '箱底寻星',
     '铁与木', '铁甲炸弹', '铁林寻星', '三重奏', '彩色炸弹', '彩色木箱', '铁色彩虹', '星色交辉', '连环炸弹', '铁中连击',
     '连拆木箱', '连星', '火力全开', '星铁相伴', '彩箱', '连击炸弹', '星箱', '彩铁炸弹', '彩色连击', '铁箱',
     '星爆', '铁星', '连拆', '彩箱炸弹', '炸铁', '星连', '彩木', '星光炸场', '彩星', '铁箱连击', '彩连', '星箱炸弹',
-    '铁雷阵', '终极挑战', '彩虹星', '铁木交错', '星火燎原', '拆弹专家', '万箭齐发', '群星闪耀', '百炼成钢', '决战第一百关'],
+    '铁雷阵', '终极挑战', '彩虹星', '铁木交错', '星火燎原', '拆弹专家', '万箭齐发', '群星闪耀', '百炼成钢', '决战第一百关',
+    // 101–200
+    '铁中连环', '铁轨连击', '铁甲连消', '连击铁阵', '铁炸连环', '彩色节拍', '彩连不断', '一色连击', '彩虹连环', '彩星连击',
+    '星行', '星光成行', '行行有星', '星行天下', '星行木箱', '行箱', '木箱成行', '拆箱成行', '行箱交错', '行箱炸弹',
+    '箱底炸弹', '木箱爆竹', '炸箱寻星', '箱里乾坤', '爆破木箱', '星炸', '星光引线', '炸出星河', '星爆满天', '彩色星爆',
+    '铁封木箱', '铁箱迷宫', '铁中拆箱', '铁箱快拆', '铁箱连拆', '彩星满天', '星色纷飞', '色彩星河', '彩星成双', '彩星木箱',
+    '连环爆破', '连炸', '一路炸过', '连击火药', '炸行连击', '星箱寻宝', '箱中藏星', '星箱满仓', '拆箱摘星', '星箱铁壁',
+    '铁中引线', '铁甲爆破', '铁炸', '铁炸连连', '彩铁爆破', '彩箱连环', '彩色拆迁', '颜色木箱', '彩箱满仓', '彩箱连击',
+    '连星成串', '星连星', '连击摘星', '一路追星', '星行连击', '星铁', '铁林星光', '星铁交辉', '铁星满天', '彩铁星光',
+    '彩炸', '彩色火药', '颜色爆破', '彩弹满天', '彩弹连击', '连拆不停', '连击开箱', '连环拆箱', '一路拆到底', '连箱摘星',
+    '行箱爆破', '彩色连发', '星光收尾', '铁壁连环', '彩光四射', '炸星连连', '箱行天下', '决战第二百关'],
 };
 const LESSON_TEXT = {
   lines: n => `填满整行或整列就能消除，消除 ${n} 条行或列。`,
@@ -446,7 +465,10 @@ if (!isMain) { /* imported */ } else if (process.argv.includes('--verify')) {
   console.log(`${all.length} witnesses replay to three-star wins.`);
 } else if (process.argv.includes('--redo-worker')) {
   // One level for --redo: keeps the shipped title, prints the finished definition and report row as one JSON line.
-  const index = Number(process.argv[process.argv.indexOf('--redo-worker') + 1]) - 1, title = LEVELS[index].title;
+  const index = Number(process.argv[process.argv.indexOf('--redo-worker') + 1]) - 1;
+  // A level not authored yet takes the next name of its kind, counted through the plan as a full run would.
+  let title = LEVELS[index]?.title;
+  if (!title) { const counters = { L: 0, B: 0, C: 0, G: 0, S: 0, K: 0, X: 0, mixed: 0 }; for (let i = 0; i <= index; i++) title = titleFor(PLAN[i][0], counters); }
   const authored = author(index, null, title), level = finalize(authored);
   process.stdout.write(JSON.stringify({ level, row: reportRow(index, authored, level) }) + '\n');
 } else if (process.argv.includes('--redo')) {

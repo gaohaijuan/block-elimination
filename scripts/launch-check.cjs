@@ -27,14 +27,18 @@ for (const r of rows) {
   if (r.earlyLoss > .25 && r.casual < .95) flag(r.n, `early ${pct(r.earlyLoss)}%`);
 }
 const c = n => at(n).casual;
-const groups = [[15, 18], [25, 28], [35, 38], [45, 48], [55, 58], [59, 62], [65, 68], [71, 74], [77, 80], [83, 86], [89, 92]];
-for (const [a, b] of groups) {
+// Rhythm groups come from the plan in the audit rows: a pair run is easy, normal, normal, hard on the same codes.
+for (let k = 0; k + 3 < rows.length; k++) {
+  const run = rows.slice(k, k + 4);
+  if (!run.every(r => r.codes === run[0].codes) || run.map(r => r.role).join() !== 'easy,normal,normal,hard') continue;
+  const [a, , , b] = run.map(r => r.n);
   for (const n of [a + 1, a + 2]) if (c(n) > c(a) + .03) flag(n, `normal ${pct(c(n))} > easy ${a} ${pct(c(a))}`);
   for (const n of [a + 1, a + 2]) if (c(b) > c(n) + .03) flag(b, `hard ${pct(c(b))} > normal ${n} ${pct(c(n))}`);
 }
-for (const n of [63, 69, 75, 81, 87, 93, 100]) {
-  if (c(n) >= c(n - 1)) flag(n, `boss ${pct(c(n))} >= prev ${pct(c(n - 1))}`);
-  if (n < 100 && c(n + 1) < c(n) + .1) flag(n + 1, `breather ${pct(c(n + 1))} < boss+10 (${pct(c(n))})`);
+for (const boss of rows.filter(r => r.role === 'boss')) {
+  const n = boss.n;
+  if (n > 1 && c(n) >= c(n - 1)) flag(n, `boss ${pct(c(n))} >= prev ${pct(c(n - 1))}`);
+  if (n < rows.length && c(n + 1) < c(n) + .1) flag(n + 1, `breather ${pct(c(n + 1))} < boss+10 (${pct(c(n))})`);
 }
 const list = Object.keys(fails).map(Number).sort((a, b) => a - b);
 for (const n of list) console.log(n, at(n).role, at(n).codes, fails[n].join('; '));

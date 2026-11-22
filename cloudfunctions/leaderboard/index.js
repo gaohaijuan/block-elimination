@@ -1,7 +1,7 @@
 const { createHash } = require('node:crypto');
 const savedLimits = require('./levels.json');
 
-const levelIdValid = value => typeof value === 'string' && /^level-(0[1-9]|[1-9]\d|100)$/.test(value);
+const levelIdValid = value => typeof value === 'string' && /^level-(0[1-9]|[1-9]\d|1\d\d|200)$/.test(value);
 const unavailable = message => ({ status: 'error', entries: [], message });
 const identity = openid => createHash('sha256').update(openid).digest('hex');
 function grade(score, thresholds) {

@@ -126,7 +126,7 @@ try {
       return { cards: g.levelButtons().filter(r => r.y >= view.y && r.y + r.h <= view.y + view.h), all: g.levelButtons().length, actions: g.levelMenuButtons(),
         top: g.safeTop, bottom: g.logicalH - g.safeBottom, actualBottom: canvas.bottom, viewportHeight: innerHeight };
     });
-    assert.equal(layout.all, 100, 'the tree map holds every level');
+    assert.equal(layout.all, LEVELS.length, 'the tree map holds every level');
     assert.ok(layout.cards.length >= 6, 'several levels show at once');
     assert.ok(layout.actualBottom <= layout.viewportHeight + .01);
     for (const r of [...layout.cards, ...layout.actions]) {
@@ -174,7 +174,7 @@ try {
       snapshot = await d.read();
       assert.deepEqual(snapshot.state, initial, `${definition.id}: restart restores an untimed challenge normally`);
     }
-    if ([1, 3, 9, 15, 19, 29, 39, 49, 64, 100].includes(definition.number)) {
+    if ([1, 3, 9, 15, 19, 29, 39, 49, 64, 100, 101, 150, 200].includes(definition.number)) {
       await page.waitForTimeout(40); await page.screenshot({ path: `.local/qa/campaign-${definition.id}-start.png` });
     }
     if ([19, 25].includes(definition.number)) {
@@ -244,7 +244,7 @@ try {
     } else {
       await d.click('modalButtons', 0);
       if (index < LEVELS.length - 1) assert.equal((await d.read()).state.level.id, LEVELS[index + 1].id);
-      else assert.equal((await d.read()).overlay, 'levels', 'all one hundred levels return to the completed map');
+      else assert.equal((await d.read()).overlay, 'levels', 'every level returns to the completed map');
     }
   }
   assert.equal(lessonCount, lessonIds.length, 'every mechanic explains itself once, on its first level');
@@ -362,7 +362,7 @@ try {
   assert.deepEqual((await migrated.read()).progress.completed, oldWins, 'wins survive a reload');
   await migrationContext.close();
   assert.deepEqual(errors, []);
-  console.log(`Campaign UI smoke passed: one hundred real-pointer wins (${totalMoves} moves, ${((Date.now() - startedAt) / 1000).toFixed(1)} seconds), no countdown or hidden move limit, pure-score stars, seven one-time lessons, sequential locks, scrolling tree map, replay/continue/reload, stale-clock revival, distributed compact/native multi-goal layouts, best-score isolation and unavailable-storage recovery.`);
+  console.log(`Campaign UI smoke passed: ${LEVELS.length} real-pointer wins (${totalMoves} moves, ${((Date.now() - startedAt) / 1000).toFixed(1)} seconds), no countdown or hidden move limit, pure-score stars, seven one-time lessons, sequential locks, scrolling tree map, replay/continue/reload, stale-clock revival, distributed compact/native multi-goal layouts, best-score isolation and unavailable-storage recovery.`);
 } finally {
   await browser?.close();
   await new Promise(resolve => server.close(resolve));

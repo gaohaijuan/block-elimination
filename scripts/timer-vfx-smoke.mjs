@@ -9,7 +9,7 @@ import { LEVELS } from '../src/core/levels.ts';
 import { advanceLevelTime, createLevel, getLevelTimeBonus, getLevelTimeRemaining } from '../src/core/game.ts';
 
 // The npm entry keeps its old name, but the shipped campaign is now unlimited.
-assert.equal(LEVELS.length, 100);
+assert.equal(LEVELS.length, 200);
 for (const definition of LEVELS) {
   assert.equal(definition.timeLimitSeconds, null, `${definition.id}: every campaign level is unlimited`);
   const state = createLevel(definition.id);
@@ -268,5 +268,5 @@ try {
   await page.clock.runFor(2000); assert.deepEqual(await read(), before); assert.ok(before.timer == null); assert.equal(before.frame, null);
   assert.deepEqual(errors, []);
   await writeFile('.local/qa/timer-vfx/results.json', JSON.stringify({ protocol: 'unlimited-campaign-ui-v1', headers, wins, samples, flight, bulldozer, swept, errors }, null, 2) + '\n');
-  console.log('Unlimited/VFX UI smoke passed: all one hundred levels untimed, no clock before/after real input, evenly spread one/two/three goals at 320/390/414, unclipped native settlements, no time score bonus, bomb arc/impact, progressive three-column bulldozer and reset/destroy guards.');
+  console.log(`Unlimited/VFX UI smoke passed: all ${LEVELS.length} levels untimed, no clock before/after real input, evenly spread one/two/three goals at 320/390/414, unclipped native settlements, no time score bonus, bomb arc/impact, progressive three-column bulldozer and reset/destroy guards.`);
 } finally { await browser?.close(); await new Promise(resolve => server.close(resolve)); }

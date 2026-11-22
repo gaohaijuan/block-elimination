@@ -2,8 +2,8 @@
 export type CampaignProgress = { version: 1; completed: string[]; lessonsSeen: string[] };
 
 export const CAMPAIGN_STORAGE_KEY = 'wood-blocks.campaign.v1';
-/** 100 campaign levels (docs/CAMPAIGN.md); level-01 … level-99, level-100. */
-export const CAMPAIGN_LEVEL_COUNT = 100;
+/** 200 campaign levels (docs/CAMPAIGN.md); level-01 … level-99, level-100 … level-200. */
+export const CAMPAIGN_LEVEL_COUNT = 200;
 export const CAMPAIGN_LEVEL_IDS: readonly string[] = Array.from({ length: CAMPAIGN_LEVEL_COUNT }, (_, index) => `level-${String(index + 1).padStart(2, '0')}`);
 const lessonIds = (ids: readonly string[]) => ids;
 

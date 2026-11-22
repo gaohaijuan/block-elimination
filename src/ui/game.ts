@@ -103,7 +103,8 @@ const PRAISE = ['', '漂亮!', '太棒了!', '完美!', '无敌了!'];
 const SHOW_SCORE = true;
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 /** Tree level map (block-tree-map A): two levels per tier hang off a block trunk; a boss (超难) level sits alone on the trunk. */
-const MAP_ROW = 94, MAP_BOSS_ROW = 150, MAP_BASE = 84, MAP_TOP = 110, MAP_SIDE = 104, TRUNK_W = 48, TRUNK_H = 90;
+// Side levels alternate left / right one step apart (branches at staggered heights); hard and boss levels sit on the trunk.
+const MAP_ROW = 94, MAP_STEP = 60, MAP_BASE = 84, MAP_TOP = 110, MAP_SIDE = 104, TRUNK_W = 48, TRUNK_H = 90;
 // Branch art anchors as fractions of the slice (tree_slices.json): where it meets the trunk and the node.
 const BRANCH = { left: { w: 344, h: 182, trunk: [323, 142], node: [21, 80] }, right: { w: 349, h: 148, trunk: [21, 116], node: [328, 68] } } as const;
 type MapNode = { index: number; side: -1 | 0 | 1; wy: number; kind: 'normal' | 'hard' | 'boss' };
@@ -1875,22 +1876,21 @@ export class GameApp {
     const y = this.safeTop + 46;
     return { x: 14, y, w: 362, h: this.logicalH - this.safeBottom - y - 8 };
   }
-  /** Tree layout in world coordinates (y up from the bottom of the map); bosses get their own tier on the trunk. */
+  /** Tree layout in world coordinates (y up from the bottom of the map): a zigzag of side levels, hard and boss levels centred on the trunk (user 2026-11-22). */
   private mapNodes(): MapNode[] {
     if (this.mapNodesCache) return this.mapNodesCache;
     const nodes: MapNode[] = [];
     let y = MAP_BASE, side: -1 | 1 = -1;
     LEVELS.forEach((level, index) => {
       const role = levelTarget(level.id)?.role;
-      if (role === 'boss') {
-        if (side === 1) y += MAP_ROW;
-        y += (MAP_BOSS_ROW - MAP_ROW) / 2;
-        nodes.push({ index, side: 0, wy: y, kind: 'boss' });
-        y += MAP_BOSS_ROW - (MAP_BOSS_ROW - MAP_ROW) / 2; side = -1; return;
+      if (role === 'boss' || role === 'hard') {
+        const boss = role === 'boss';
+        y += boss ? 48 : 30;
+        nodes.push({ index, side: 0, wy: y, kind: boss ? 'boss' : 'hard' });
+        y += boss ? 100 : 80; return;
       }
-      nodes.push({ index, side, wy: y, kind: role === 'hard' ? 'hard' : 'normal' });
-      if (side === 1) y += MAP_ROW;
-      side = side === -1 ? 1 : -1;
+      nodes.push({ index, side, wy: y, kind: 'normal' });
+      y += MAP_STEP; side = side === -1 ? 1 : -1;
     });
     return (this.mapNodesCache = nodes);
   }
@@ -1972,7 +1972,8 @@ export class GameApp {
           this.pageArt.draw(c, this.treeArt(name), nodeX - spec.node[0] / spec.w * w, cy - spec.node[1] / spec.h * h, w, h);
         } else for (let k = 0; k < 2; k++) this.mapBlock(left ? nodeX + k * 16 : trunkX + k * 16, cy - 7 + k * 4, 14, palette[(i + k) % 5]);
       } else {
-        if (art('cloud_boss')) this.pageArt.fit(c, this.treeArt('cloud_boss'), 195, cy + r.h * .36, 240, 70);
+        const big = node.kind === 'boss';
+        if (art('cloud_boss')) this.pageArt.fit(c, this.treeArt('cloud_boss'), 195, cy + r.h * (big ? .36 : .4), big ? 240 : 170, big ? 70 : 50);
         else { c.fillStyle = 'rgba(180,140,255,.55)'; for (const [dx, rr] of [[-60, 22], [-24, 28], [18, 30], [56, 22]]) { c.beginPath(); c.arc(195 + dx, cy + 34, rr, 0, Math.PI * 2); c.fill(); } }
       }
     });

@@ -81,7 +81,7 @@ test('mechanics stay long enough to settle in but not so long they wear thin (do
   const singles = runs.filter(run => run.length === 1);
   for (const run of singles) {
     const level = LEVELS[run.first - 1];
-    assert.ok(level.difficulty === 8 || level.difficulty === 5 || run.first === 99, `level ${run.first}: one-level visits are only bosses, breathers or the final run-in`);
+    assert.ok(level.difficulty === 8 || level.difficulty === 5 || run.first === 99 || run.first >= LEVELS.length - 3, `level ${run.first}: one-level visits are only bosses, breathers or a final run-in`);
   }
 });
 
@@ -90,15 +90,16 @@ test('difficulty rises through longer levels and a filling board, not a hard ope
   const pressure = (level: LevelDefinition) => level.flow?.pressure ?? 0;
   assert.ok(LEVELS.every(level => pressure(level) >= 0 && pressure(level) <= 1.5), 'supply pressure is a 0–1.5 dial');
   assert.ok(mean(81, 100, pressure) > mean(1, 20, pressure), 'late levels let the board fill up more');
+  assert.ok(mean(181, 200, pressure) >= mean(81, 100, pressure) - .05, 'the second hundred keeps the late squeeze');
   assert.ok(mean(81, 100, level => level.solution.length) > mean(1, 20, level => level.solution.length) * 1.3, 'late levels ask for more work');
   assert.ok(LEVELS.every(level => (level.flow?.openingBatches ?? 0) >= 3), 'every level opens with friendly supply');
   for (const level of LEVELS) if (level.difficulty === 8) assert.ok(level.solution.length <= 80, `${level.id}: even a boss stays a few minutes long`);
 });
 
-test('the campaign has one hundred numbered levels: bombs from level 3, one mechanic at a time, then mixes on a wavy difficulty', () => {
-  assert.equal(LEVELS.length, 100);
-  assert.deepEqual(LEVELS.map(level => level.id), Array.from({ length: 100 }, (_, i) => `level-${String(i + 1).padStart(2, '0')}`));
-  assert.deepEqual(LEVELS.map(level => level.number), Array.from({ length: 100 }, (_, i) => i + 1));
+test('the campaign has two hundred numbered levels: bombs from level 3, one mechanic at a time, then mixes on a wavy difficulty', () => {
+  assert.equal(LEVELS.length, 200);
+  assert.deepEqual(LEVELS.map(level => level.id), Array.from({ length: 200 }, (_, i) => `level-${String(i + 1).padStart(2, '0')}`));
+  assert.deepEqual(LEVELS.map(level => level.number), Array.from({ length: 200 }, (_, i) => i + 1));
   assert.equal(LEVELS[2].mechanic, 'bombs', 'bombs arrive early, at level 3');
   assert.deepEqual(LEVELS.filter(level => level.learning).map(level => level.number), Object.values(FIRST_OF));
   for (const [mechanic, number] of Object.entries(FIRST_OF)) assert.equal(LEVELS[number - 1].mechanic, mechanic, `${mechanic} is introduced at level ${number}`);
@@ -106,7 +107,7 @@ test('the campaign has one hundred numbered levels: bombs from level 3, one mech
   assert.ok(LEVELS.filter(level => level.mechanic === 'mixed').length >= 40, 'mixes take over after every mechanic has been introduced');
   // Wave: every hard level (7–8) is followed within two levels by an easier one, and no long climbs.
   for (let i = 0; i < LEVELS.length - 2; i++) if (LEVELS[i].difficulty >= 7) assert.ok(Math.min(LEVELS[i + 1].difficulty, LEVELS[i + 2].difficulty) < LEVELS[i].difficulty, `${LEVELS[i].id}: a hard level is followed by a breather`);
-  assert.equal(new Set(LEVELS.map(level => level.board.map(row => row.join('')).join('/'))).size, 100, 'each starting board is distinct');
+  assert.equal(new Set(LEVELS.map(level => level.board.map(row => row.join('')).join('/'))).size, 200, 'each starting board is distinct');
   for (const level of LEVELS) {
     if (level.learning) assert.equal(level.difficulty, 4, `${level.id}: learning levels are easy`);
     assert.ok([4, 5, 6, 7, 8].includes(level.difficulty));
