@@ -32,7 +32,8 @@ const SPRITES = [
   ['icon_heart_big', `${B}/stamina/icon_heart_big.png`, 122, 104, null],
   ['icon_coin', `${A}/home/icon_coin.png`, 34, 30, null],
   ['icon_coin_pile', `${S}/icon_coin_pile.png`, 70, 60, null],
-  ['hero_home', 'hero/hero_home_C.png', 372, 330, null],
+  // Landscape, no words (task block-home-r3, user chose A 2026-11-23): one picture for every language.
+  ['hero_home', 'hero/hero_home_wide.png', 380, 238, null],
   ['btn_round', `${A}/home/btn_round.png`, 66, 66, null],
   ['icon_checkin', `${A}/home/icon_checkin.png`, 42, 42, null],
   ['icon_shop', `${A}/home/icon_shop.png`, 42, 42, null],
@@ -163,11 +164,13 @@ const SPRITES = [
 // Languages (docs/I18N.md, task block-i18n-art): every worded sprite has an English version shown at the same size,
 // and blank versions (no words) that the other languages write on.
 const WORDED = ['title_logo', 'title_levels', 'title_rank', 'title_shop', 'title_checkin', 'title_stamina', 'title_stamina_low', 'title_settings',
-  'title_lesson', 'ribbon_win', 'ribbon_lose', 'tag_hard', 'tag_boss', 'tag_extra', 'stamp_claimed', 'hero_home'];
+  'title_lesson', 'ribbon_win', 'ribbon_lose', 'tag_hard', 'tag_boss', 'tag_extra', 'stamp_claimed'];
 const size = name => SPRITES.find(sprite => sprite[0] === name);
-for (const name of WORDED) SPRITES.push([`${name}_en`, `i18n/en/${name}.png`, size(name)[2], size(name)[3], null]);
+// The English logo (Block Spree badge, two staggered lines) shows in a taller box than the Chinese one (game.ts drawHome).
+const EN_SIZE = { title_logo: [360, 180] };
+for (const name of WORDED) SPRITES.push([`${name}_en`, `i18n/en/${name}.png`, ...(EN_SIZE[name] ?? [size(name)[2], size(name)[3]]), null]);
 for (const [name, like] of [['ribbon_blank', 'title_settings'], ['tag_hard_blank', 'tag_hard'], ['tag_boss_blank', 'tag_boss'], ['tag_extra_blank', 'tag_extra'],
-  ['stamp_claimed_blank', 'stamp_claimed'], ['hero_home_blank', 'hero_home']]) SPRITES.push([name, `i18n/blank/${name}.png`, size(like)[2], size(like)[3], null]);
+  ['stamp_claimed_blank', 'stamp_claimed']]) SPRITES.push([name, `i18n/blank/${name}.png`, size(like)[2], size(like)[3], null]);
 
 // The Codex cut-outs carry a thin dark rim (keyed off dark backgrounds, plus the sticker-style edge)
 // that reads as a black outline on screen. Recolour dark pixels within `rim` px of the transparent

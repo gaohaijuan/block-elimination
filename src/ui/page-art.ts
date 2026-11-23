@@ -14,13 +14,11 @@ const DENSITY = 3;
 const RIBBON = 'ribbon_blank';
 const WORDED: Record<string, string | null> = {
   title_logo: null, title_levels: null, title_rank: null, title_shop: null, tag_hard: 'tag_hard_blank', tag_boss: 'tag_boss_blank',
-  tag_extra: 'tag_extra_blank', stamp_claimed: 'stamp_claimed_blank', hero_home: 'hero_home_blank',
+  tag_extra: 'tag_extra_blank', stamp_claimed: 'stamp_claimed_blank',
   title_settings: RIBBON, title_lesson: RIBBON, title_checkin: RIBBON, title_stamina: RIBBON, title_stamina_low: RIBBON, ribbon_win: RIBBON, ribbon_lose: RIBBON,
 };
-/** The brand logo is one English word in every language but Simplified Chinese. */
+/** The brand logo is the English one (Block Spree) in every language, Simplified Chinese included (user 2026-11-23). */
 const BRAND = new Set<string>(['title_logo']);
-/** Pictures whose words are incidental: without a blank version the Chinese one is kept. */
-const PICTURES = new Set<string>(['hero_home']);
 
 /** Page art (home, levels, ranking, check-in, stamina, shop). Draw calls return false until the image has loaded. */
 export class PageArt {
@@ -59,10 +57,10 @@ export class PageArt {
 
   /** The sprite actually drawn for `name` in the current language, or null when none has loaded. */
   private pick(name: PageSprite): PageSprite | null {
+    if (BRAND.has(name)) return this.loaded.has(`${name}_en` as PageSprite) ? `${name}_en` as PageSprite : null;
     if (!(name in WORDED) || this.locale === 'zh-Hans') return this.loaded.has(name) ? name : null;
     const blank = WORDED[name], candidates = this.locale === 'en' || BRAND.has(name) ? [`${name}_en`] : [];
     if (blank) candidates.push(blank);
-    if (PICTURES.has(name)) candidates.push(name);
     for (const candidate of candidates) if (this.loaded.has(candidate as PageSprite)) return candidate as PageSprite;
     return null;
   }

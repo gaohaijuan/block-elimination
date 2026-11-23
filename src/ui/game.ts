@@ -1353,8 +1353,9 @@ export class GameApp {
   private drawLoading(now: number) {
     const c = this.ctx, progress = this.bootProgress(now), top = this.safeTop, bottom = this.logicalH - this.safeBottom;
     this.pageBg();
-    if (this.pageArt.has('title_logo')) this.pageArt.fit(c, 'title_logo', 195, top + 150, 326, 108);
-    else this.outlined(tx('方块消除'), 195, top + 150, 44, '#ffd477');
+    const logoH = this.logoHeight();
+    if (this.pageArt.has('title_logo')) this.pageArt.fit(c, 'title_logo', 195, top + 150, logoH * 2, logoH);
+    else this.outlined('Block Spree', 195, top + 150, 44, '#ffd477');
     const bar = { x: 70, y: bottom - 150, w: 250, h: 16 };
     this.panel(bar, '#0a1d4fcc', 8, '#4fb4ff88');
     // Never draw a sliver narrower than the bar's rounded ends.
@@ -2588,6 +2589,9 @@ export class GameApp {
     c.restore();
   }
 
+  /** The logo is the Block Spree badge (two staggered lines) in every language: 180 tall, 140 on short (667) screens. */
+  private logoHeight() { return Math.round(Math.max(140, Math.min(180, 140 + (this.logicalH - 667) * 40 / 177))); }
+
   private drawHome(now: number) {
     const c = this.ctx, top = this.safeTop, rowY = top + 18, bottom = this.logicalH - this.safeBottom;
     this.refreshMeta();
@@ -2595,9 +2599,10 @@ export class GameApp {
     // Resource chips share the capsule row and stop well short of the WeChat capsule (x < 288).
     this.chip('stamina', { x: 12, y: rowY - 17, w: 116, h: 34 }, 'icon_heart', `${this.meta.stamina}/${STAMINA_MAX}`);
     this.chip('shop', { x: 136, y: rowY - 17, w: 140, h: 34 }, 'icon_coin', String(this.economy.coins));
-    const logoY = top + 102;
-    if (!this.pageArt.has('title_logo')) this.outlined(tx('方块消除'), 195, logoY, 44, '#ffe58a');
-    this.pageArt.fit(c, 'title_logo', 195, logoY, 330, 108);
+    // 20 below the resource chips (they end at top + 35).
+    const logoH = this.logoHeight(), logoY = top + 55 + logoH / 2;
+    if (!this.pageArt.has('title_logo')) this.outlined('Block Spree', 195, logoY, 44, '#ffe58a');
+    this.pageArt.fit(c, 'title_logo', 195, logoY, logoH * 2, logoH);
     // Bottom up: round shortcuts row, 无尽挑战 (best score inside), 闯关; the hero art fills what is left.
     const dockY = bottom - 56, blueY = dockY - 30 - 20 - 74, greenY = blueY - 94;
     const next = getNextLevelIndex(this.campaignProgress);
@@ -2611,7 +2616,7 @@ export class GameApp {
     c.save(); this.pressScale('endless', blue);
     this.outlined(tx('无尽挑战'), 195, blueY + 24, 28); this.outlined(tx('最高分 {0}', this.bestScore), 195, blueY + 49, 15, '#e8f2ff');
     c.restore();
-    const heroTop = logoY + 58, heroBottom = greenY - 10;
+    const heroTop = logoY + logoH / 2 - 12, heroBottom = greenY - 10;
     const heroH = Math.max(120, heroBottom - heroTop);
     this.pageArt.fit(c, 'hero_home', 195, (heroTop + heroBottom) / 2, 380, heroH);
     const status = checkinStatus(this.meta, now);
