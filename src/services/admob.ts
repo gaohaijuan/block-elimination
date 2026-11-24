@@ -7,9 +7,6 @@
 import type { RewardedGateway, RewardPlacement, RewardResult } from './rewarded';
 import type { InterstitialGateway } from './interstitial';
 
-/** Google's published test units: debug builds never show live ads. */
-export const ADMOB_TEST_REWARDED = 'ca-app-pub-3940256099942544/5224354917';
-export const ADMOB_TEST_INTERSTITIAL = 'ca-app-pub-3940256099942544/1033173712';
 const LOAD_TIMEOUT_MS = 30_000;
 
 type Handle = { remove(): Promise<void> | void };

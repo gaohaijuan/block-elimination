@@ -11,7 +11,7 @@
   - 不画模拟的微信胶囊,用手机真实安全区(CSS `env(safe-area-inset-*)`)。
   - `tests/testing.test.ts` 检查开关逻辑和构建产物。
 - **激励视频**:`src/services/admob.ts`,通过原生桥调用 `@capacitor-community/admob`。只有“看完得奖励、再关闭”才算完成,中途关闭算取消,加载失败算不可用;测试在 `tests/admob.test.ts`。
-  - 调试包只用 Google 公开的**测试**广告:App ID `ca-app-pub-3940256099942544~3347511713`(`AndroidManifest.xml`),激励视频位 `ca-app-pub-3940256099942544/5224354917`。正式广告位等 AdMob 账号建好后再换,换之前不要发正式包。
+  - 调试包只用 Google 公开的**测试**广告:App ID `ca-app-pub-3940256099942544~3347511713`,激励视频位 `ca-app-pub-3940256099942544/5224354917`。正式 ID 填在 `store-release.json`,只进正式包(见下面「正式包」)。
 - **隐私同意**:第一次请求广告前走 Google UMP(`createAdMobSession`),欧洲经济区/英国/瑞士弹同意表;拒绝也能玩,只是不请求广告(看视频入口提示暂不可用)。需要时设置里出现“隐私选项”。正式上线前要在 AdMob 后台“隐私和消息”里建好 GDPR 消息。
 - **插屏**:规则见 SYSTEMS.md §6;测试位 `ca-app-pub-3940256099942544/1033173712`。
 - **内购**:`@capgo/native-purchases` 7.19.3(Play 结算库 8.3)。商品表与规则见 SYSTEMS.md §5;Play 后台要按表建 8 个“一次性商品”(id 必须一字不差)。电脑预览用假结算(立即成功)。
@@ -23,7 +23,27 @@
 
 ## 包名
 - 调试包:`dev.blockspree.debug`(独立标识,不占用正式包名)。
-- 正式包名未定,等用户确认后在 `capacitor.config.json` 和 `android/app/build.gradle` 里改。
+- 正式包名填在 `store-release.json` 的 `packageName`,只在正式包里生效(Gradle 改 applicationId);调试包始终是 `dev.blockspree.debug`。
+
+## 正式包(0.4.4 起)
+公司给的正式信息只填一个文件 `store-release.json`(仓库根目录,不是密钥,可以提交):
+```
+{ "packageName": "com.xxx.blockspree", "admobAppId": "ca-app-pub-<16位>~<10位>",
+  "rewardedUnitId": "ca-app-pub-<16位>/<10位>", "interstitialUnitId": "ca-app-pub-<16位>/<10位>" }
+```
+AdMob 用公司现有账号,方块消除单独建 Android 应用和两个广告位(激励视频、插屏)。
+
+| | 调试包 `npm run mobile:apk` | 正式包 `npm run mobile:release` |
+|---|---|---|
+| 网页构建 | `npm run build`:Google 测试广告位,测试模式 | `npm run build:release`:`store-release.json` 的广告位,非测试模式 |
+| 包名 | dev.blockspree.debug | `packageName` |
+| AdMob App ID(清单) | Google 测试 App ID | `admobAppId` |
+| 拦截 | 网页里没有 Google 测试 ID 就**不让打**(防止调试包放正式广告) | 文件没填全、格式不对、仍是 Google 测试 ID、三个 ID 不属于同一账号、两个广告位相同、调试包名,`build:release` 直接报错;Gradle `checkStoreRelease` 再查一遍,网页里还有测试 ID 或没有这两个正式广告位就**不让打** |
+
+- 检查规则在 `src/config/store-release.ts`(`releaseProblems`),测试 `tests/store-release.test.ts`;Gradle 端在 `android/app/build.gradle`。
+- 打过正式包后想回到调试包:`npm run build && npx cap sync android`,否则调试包会被拦。
+- 正式包还要签名(上传密钥),等包名定了再做;没签名时 `bundleRelease` 只出未签名的包。
+- 2026-11-25 用假 ID 验过四种情况:空配置拦截正式包;填好后正式包包名、App ID、网页广告位都换成正式值且不含测试 ID;正式网页打调试包被拦;调试网页打正式包被拦。
 
 ## 出调试包
 需要 JDK 21 和 Android SDK(platform 36、build-tools 35/36)。本机装在 `/home/dev/toolchains/`。

@@ -9,7 +9,7 @@
 
 Effective date: [Effective date]
 
-This policy explains how the mobile game **Block Spree** ("the game") handles information. The game is published by [Company English legal name] ("we", "us"), Zhengzhou, China. Contact: **tengdagames@gmail.com**.
+This policy explains how the mobile game **Block Spree** ("the game") handles information. The game is published by [Company English legal name] ("we", "us"), Zhengzhou, China (www.tengdagames.com). Contact: **tengdagames@gmail.com**.
 
 ## Summary
 - You do not need an account to play, and we do not ask for your name, email address or other contact details.
@@ -67,4 +67,5 @@ We may update this policy. The new version will be posted at this address with a
 
 ## Contact
 [Company English legal name]
+Website: www.tengdagames.com
 Email: tengdagames@gmail.com

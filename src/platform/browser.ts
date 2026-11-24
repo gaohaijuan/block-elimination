@@ -4,7 +4,8 @@ import { CAMPAIGN_STORAGE_KEY, sanitizeCampaign, type CampaignProgress } from '.
 import { ECONOMY_STORAGE_KEY, sanitizeEconomy, type EconomyState } from '../services/economy';
 import { createUnavailableLeaderboard } from '../services/leaderboard';
 import { isBrowserTestConvenience, isBrowserTestUnlock, STORE_BUILD } from '../services/testing';
-import { ADMOB_TEST_INTERSTITIAL, ADMOB_TEST_REWARDED, createAdMobInterstitial, createAdMobRewarded, createAdMobSession, nativeAdMob } from '../services/admob';
+import { createAdMobInterstitial, createAdMobRewarded, createAdMobSession, nativeAdMob } from '../services/admob';
+import type { AdUnits } from '../config/store-release';
 import { nativeAnalytics } from '../services/analytics';
 import { createPlayBilling, createPreviewBilling, nativePurchases } from '../services/billing';
 import { detectLocale, isLocale, LOCALE_STORAGE_KEY, setLocale, t, type Locale } from '../i18n';
@@ -51,6 +52,7 @@ function writeEconomy(economy: EconomyState) {
 }
 
 declare const __APP_VERSION__: string;
+declare const __ADMOB_UNITS__: AdUnits | undefined;
 const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
 const SOUND_KEY = 'wood-blocks.sound.v1';
 const META_KEY = 'wood-blocks.meta.v1';
@@ -104,16 +106,18 @@ if (PHONE_MODE) {
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const holder = canvas.parentElement!;
 const previewParams = new URLSearchParams(SEARCH);
-// Store app: rewarded video through AdMob (debug builds use Google's test unit); elsewhere no ads.
-const admob = STORE_BUILD ? nativeAdMob() : null;
-// Store app: consent first (UMP), then the SDK; an interstitial stays preloaded. Test units until AdMob is set up.
-const adSession = admob ? createAdMobSession(admob, true) : null;
-const interstitial = admob && adSession ? createAdMobInterstitial(admob, ADMOB_TEST_INTERSTITIAL, true, adSession) : undefined;
+// Store app: rewarded video through AdMob; elsewhere no ads. The units are compiled in by scripts/build.mjs: Google's
+// test units, or the company's in `npm run build:release` (src/config/store-release.ts).
+const AD_UNITS = typeof __ADMOB_UNITS__ !== 'undefined' ? __ADMOB_UNITS__ : null;
+const admob = STORE_BUILD && AD_UNITS ? nativeAdMob() : null;
+// Store app: consent first (UMP), then the SDK; an interstitial stays preloaded.
+const adSession = admob && AD_UNITS ? createAdMobSession(admob, AD_UNITS.testing) : null;
+const interstitial = admob && adSession && AD_UNITS ? createAdMobInterstitial(admob, AD_UNITS.interstitial, AD_UNITS.testing, adSession) : undefined;
 interstitial?.preload();
 // Store app: Google Play Billing. Local preview: instant fake purchases. Plain web: coins-only shop.
 const playBilling = STORE_BUILD ? nativePurchases() : null;
 const billing = playBilling ? createPlayBilling(playBilling) : !STORE_BUILD && isBrowserTestConvenience(LOCAL_HOST, SEARCH) ? createPreviewBilling() : undefined;
-const app = new GameApp({ canvas, imageFactory: typeof Image === 'function' ? () => new Image() : undefined, assetBasePath: './assets/ui/', width: holder.clientWidth, height: holder.clientHeight, pixelRatio: window.devicePixelRatio || 1, ...PHONE, initialBest: readBest(), onBest: writeBest, tutorialSeen: readTutorialSeen(), onTutorialSeen: writeTutorialSeen, initialCampaign: readCampaign(), onCampaignChange: writeCampaign, initialEconomy: readEconomy(), onEconomyChange: writeEconomy, leaderboard: createUnavailableLeaderboard(), testUnlockAll: isBrowserTestUnlock(LOCAL_HOST, SEARCH), testConvenience: isBrowserTestConvenience(LOCAL_HOST, SEARCH), rewarded: admob && adSession ? createAdMobRewarded(admob, ADMOB_TEST_REWARDED, true, adSession) : createUnavailableRewarded(), billing, interstitial, analytics: STORE_BUILD ? nativeAnalytics() ?? undefined : undefined, ...(adSession ? { privacy: { required: adSession.privacyRequired, show: adSession.showPrivacyOptions } } : {}), ...(STORE_BUILD ? { adsAvailable: () => admob !== null } : {}), ...(previewParams.get('ads') === 'off' ? { adsAvailable: () => false } : {}), audioFactory: browserAudio, initialSound: readSound(), onSoundChange: writeSound, version: APP_VERSION, locale: LOCALE, onLocaleChange: writeLocale, initialMeta: readMeta(), onMetaChange: writeMeta, initialTuner: readTuner(), onTunerChange: writeTuner, startScreen: previewParams.get('home') === '0' ? 'game' : 'home', staminaFree: previewParams.get('stamina') === 'free', onFeedback: kind => { try { navigator.vibrate?.(kind === 'tick' || kind === 'place' ? 10 : 25); } catch { /* optional */ } }, requestFrame: cb => requestAnimationFrame(cb), cancelFrame: id => cancelAnimationFrame(id), onStatus: text => { document.querySelector('#status')!.textContent = text; } });
+const app = new GameApp({ canvas, imageFactory: typeof Image === 'function' ? () => new Image() : undefined, assetBasePath: './assets/ui/', width: holder.clientWidth, height: holder.clientHeight, pixelRatio: window.devicePixelRatio || 1, ...PHONE, initialBest: readBest(), onBest: writeBest, tutorialSeen: readTutorialSeen(), onTutorialSeen: writeTutorialSeen, initialCampaign: readCampaign(), onCampaignChange: writeCampaign, initialEconomy: readEconomy(), onEconomyChange: writeEconomy, leaderboard: createUnavailableLeaderboard(), testUnlockAll: isBrowserTestUnlock(LOCAL_HOST, SEARCH), testConvenience: isBrowserTestConvenience(LOCAL_HOST, SEARCH), rewarded: admob && adSession && AD_UNITS ? createAdMobRewarded(admob, AD_UNITS.rewarded, AD_UNITS.testing, adSession) : createUnavailableRewarded(), billing, interstitial, analytics: STORE_BUILD ? nativeAnalytics() ?? undefined : undefined, ...(adSession ? { privacy: { required: adSession.privacyRequired, show: adSession.showPrivacyOptions } } : {}), ...(STORE_BUILD ? { adsAvailable: () => admob !== null } : {}), ...(previewParams.get('ads') === 'off' ? { adsAvailable: () => false } : {}), audioFactory: browserAudio, initialSound: readSound(), onSoundChange: writeSound, version: APP_VERSION, locale: LOCALE, onLocaleChange: writeLocale, initialMeta: readMeta(), onMetaChange: writeMeta, initialTuner: readTuner(), onTunerChange: writeTuner, startScreen: previewParams.get('home') === '0' ? 'game' : 'home', staminaFree: previewParams.get('stamina') === 'free', onFeedback: kind => { try { navigator.vibrate?.(kind === 'tick' || kind === 'place' ? 10 : 25); } catch { /* optional */ } }, requestFrame: cb => requestAnimationFrame(cb), cancelFrame: id => cancelAnimationFrame(id), onStatus: text => { document.querySelector('#status')!.textContent = text; } });
 const point = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 let activePointer: number | null = null;
 canvas.addEventListener('pointerdown', e => { if (e.button !== 0 || activePointer !== null) return; e.preventDefault(); activePointer = e.pointerId; canvas.focus(); canvas.setPointerCapture(e.pointerId); const p = point(e); app.pointerDown(p.x, p.y, e.pointerType === 'touch'); });

@@ -1,6 +1,7 @@
 import { build, context } from 'esbuild';
 import { mkdir, copyFile, stat, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { pagePack, PRAISE_PACK, SUBPACKAGES } from '../src/ui/packs.ts';
+import { ADMOB_TEST_UNITS, GOOGLE_TEST_PUBLISHER, releaseAdUnits, releaseProblems } from '../src/config/store-release.ts';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -13,6 +14,9 @@ const entries = [
   // The store app (Capacitor, docs/MOBILE.md): the browser entry with test tools and preview switches compiled out.
   ['src/platform/browser.ts', 'dist/mobile/app.js', 'iife', { __STORE_BUILD__: 'true' }],
 ];
+// `--release` (npm run build:release): the store bundle gets the company's ad units from store-release.json and the
+// build stops if they are missing or still Google's test IDs. Otherwise it gets Google's test units.
+const release = process.argv.includes('--release');
 const runtimeAssets = ['tiles.png', 'icons.png', 'ui.png', 'background.png', 'atlas.json'];
 
 export async function copyRuntimeAssets() {
@@ -56,14 +60,23 @@ async function reportMinigameSize() {
   if (main > 4 * 1048576) console.warn('WARNING: minigame main package is over 4 MB');
 }
 
+async function storeAdUnits() {
+  if (!release) return ADMOB_TEST_UNITS;
+  const config = JSON.parse(await readFile(path.join(root, 'store-release.json'), 'utf8'));
+  const problems = releaseProblems(config);
+  if (problems.length) throw new Error(`store-release.json is not ready for a release build:\n- ${problems.join('\n- ')}`);
+  return releaseAdUnits(config);
+}
+
 export async function buildAll(watch = false) {
+  const storeDefine = { __ADMOB_UNITS__: JSON.stringify(await storeAdUnits()) };
   for (const dir of ['dist/web', 'dist/mobile']) {
     await mkdir(path.join(root, dir), { recursive: true });
     await copyFile(path.join(root, 'web/index.html'), path.join(root, dir, 'index.html'));
   }
   await copyRuntimeAssets();
   for (const [entry, outfile, format, define = {}] of entries) {
-    const options = { entryPoints: [path.join(root, entry)], outfile: path.join(root, outfile), bundle: true, minify: true, format, target: 'es2018', charset: 'utf8', legalComments: 'none', logLevel: 'warning', define: { __APP_VERSION__: JSON.stringify(version), ...define } };
+    const options = { entryPoints: [path.join(root, entry)], outfile: path.join(root, outfile), bundle: true, minify: true, format, target: 'es2018', charset: 'utf8', legalComments: 'none', logLevel: 'warning', define: { __APP_VERSION__: JSON.stringify(version), ...define, ...(define.__STORE_BUILD__ ? storeDefine : {}) } };
     if (watch) {
       const ctx = await context(options);
       await ctx.watch();
@@ -72,6 +85,8 @@ export async function buildAll(watch = false) {
       console.log(`${outfile}: ${((await stat(path.join(root, outfile))).size / 1024).toFixed(1)} KB`);
     }
   }
+  if (release && !watch && (await readFile(path.join(root, 'dist/mobile/app.js'), 'utf8')).includes(GOOGLE_TEST_PUBLISHER)) throw new Error('dist/mobile/app.js still contains a Google test ad ID');
+  if (release) console.log('dist/mobile: release ad units from store-release.json');
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await buildAll();

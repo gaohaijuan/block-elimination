@@ -1,5 +1,11 @@
 apply plugin: 'com.android.application'
 
+// Store release identity (docs/MOBILE.md「正式包」, checked in full by src/config/store-release.ts). Debug builds keep the
+// debug package and Google's test ads; a release takes the package name and AdMob App ID from store-release.json.
+def storeRelease = new groovy.json.JsonSlurper().parse(rootProject.file('../store-release.json'))
+def googleTestPublisher = '3940256099942544'
+def webBundle = file('src/main/assets/public/app.js')
+
 android {
     namespace "dev.blockspree.debug"
     compileSdk rootProject.ext.compileSdkVersion
@@ -8,8 +14,9 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // versionName follows package.json; versionCode = major*10000 + minor*100 + patch.
-        versionCode 403
-        versionName "0.4.3"
+        versionCode 404
+        versionName "0.4.4"
+        manifestPlaceholders = [admobAppId: 'ca-app-pub-3940256099942544~3347511713']
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -24,6 +31,34 @@ android {
         }
     }
 }
+
+androidComponents {
+    onVariants(selector().withBuildType('release')) { variant ->
+        if (storeRelease.packageName) variant.applicationId.set(storeRelease.packageName)
+        variant.manifestPlaceholders.put('admobAppId', storeRelease.admobAppId ?: '')
+    }
+}
+
+// A release never ships Google's test ads or the debug package; a debug app never shows live ads.
+tasks.register('checkStoreRelease') {
+    doLast {
+        def problems = []
+        def pkg = storeRelease.packageName ?: ''
+        if (!(pkg ==~ /[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+/) || pkg.endsWith('.debug')) problems << "packageName '${pkg}' in store-release.json"
+        def appId = storeRelease.admobAppId ?: ''
+        if (!(appId ==~ /ca-app-pub-\d{16}~\d{10}/) || appId.contains(googleTestPublisher)) problems << "admobAppId '${appId}' in store-release.json"
+        def web = webBundle.exists() ? webBundle.text : ''
+        if (!web || web.contains(googleTestPublisher) || !web.contains(storeRelease.rewardedUnitId ?: '-') || !web.contains(storeRelease.interstitialUnitId ?: '-')) problems << 'web bundle is not the release build: run npm run build:release, then npx cap sync android'
+        if (problems) throw new GradleException('Store release blocked:\n- ' + problems.join('\n- '))
+    }
+}
+tasks.register('checkDebugAds') {
+    doLast {
+        if (!webBundle.exists() || !webBundle.text.contains(googleTestPublisher)) throw new GradleException('Debug build blocked: the web bundle has no Google test ads (a release bundle?). Run npm run build, then npx cap sync android')
+    }
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach { dependsOn 'checkStoreRelease' }
+tasks.matching { it.name == 'preDebugBuild' }.configureEach { dependsOn 'checkDebugAds' }
 
 repositories {
     flatDir{
