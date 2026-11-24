@@ -38,3 +38,6 @@ cd android && ./gradlew assembleDebug   # → android/app/build/outputs/apk/debu
 
 ## 测试
 真机测试清单:`docs/MOBILE_TEST.md`。
+
+## Play 后台申报
+权限核对、应用内容(广告、内容分级、目标受众、广告 ID)、数据安全表:`docs/PLAY_CONSOLE.md`;隐私政策英文草稿:`docs/privacy-policy.md`。
