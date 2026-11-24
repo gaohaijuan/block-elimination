@@ -22,6 +22,8 @@ test('Super Pack grants coins and tools and marks itself; No Ads only flips the 
   assert.equal(pack.coins, 3000);
   assert.deepEqual(pack.inventory, { hint: 8, rotate: 8, refresh: 8, bomb: 3, bulldozer: 3 });
   assert.equal(pack.purchases.superPack, true);
+  assert.equal(grantPurchase(pack, bought('super_pack')), null, 'a replayed callback of the same order pays nothing');
+  assert.equal(grantPurchase(sanitizeEconomy(null), bought('super_pack', 'order-B'))?.coins, 3000, 'the limit is per save: a new save may buy it again with a new order');
   const ads = grantPurchase(pack, bought('no_ads'))!;
   assert.equal(ads.coins, 3000);
   assert.equal(ads.purchases.noAds, true);

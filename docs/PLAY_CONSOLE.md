@@ -65,7 +65,21 @@
 - **不勾**“个人信息”:没有姓名、邮箱、账号;Firebase 不设置用户 ID,Google 信号保持关闭。
 - 只要 Firebase 没装,就删掉“购买记录”那一行,其余照填;Firebase 装上后重新提交一次数据安全表。
 
-## 5. 还缺的(公司提供)
+## 5. 内购商品(Play 后台 → 一次性商品;id 一字不差,默认语言英文)
+名称 ≤ 55 字、描述 ≤ 200 字。超值礼包的描述必须写 **Once per save**:限购按本机存档,卸载重装、清除数据或换机后可以再买,不能写成每个账号一次。游戏里礼包卡上的小角标“限购1次 / Limit 1”保留。
+
+| id | 名称 | 描述(英文) | 中文对照 | 参考价 USD |
+|---|---|---|---|---|
+| coins_600 | 600 Coins | 600 coins for boosters and life refills in Block Spree. | 600 金币,可买道具和补体力 | 0.99 |
+| coins_3400 | 3,400 Coins | 3,400 coins for boosters and life refills in Block Spree. | 3400 金币 | 4.99 |
+| coins_7500 | 7,500 Coins | 7,500 coins for boosters and life refills in Block Spree. | 7500 金币 | 9.99 |
+| coins_15500 | 15,500 Coins | 15,500 coins for boosters and life refills in Block Spree. | 15500 金币 | 19.99 |
+| coins_41500 | 41,500 Coins | 41,500 coins for boosters and life refills in Block Spree. | 41500 金币 | 49.99 |
+| coins_89000 | 89,000 Coins | 89,000 coins for boosters and life refills in Block Spree. | 89000 金币 | 99.99 |
+| super_pack | Super Pack | 3,000 coins + 5 Hint, 5 Rotate, 5 Swap, 3 Bomb and 3 Bulldozer. New-player offer, available for 72 hours after first launch. Once per save. | 3000 金币 + 提示/旋转/换块各 5 + 炸弹/推土机各 3。首次启动后 72 小时内的新手优惠。每份存档限购一次 | 4.99 |
+| no_ads | No Ads | Removes interstitial ads. Rewards that need a video are granted instantly. Restore it with the same Google Play account. | 去掉插屏广告;需要看视频的奖励直接领取;用同一个 Google Play 账号可恢复 | 3.99 |
+
+## 6. 还缺的(公司提供)
 1. 隐私政策公开网址(草稿已备,替换公司英文全称、生效日期后发布;可放公司官网 www.tengdagames.com 下的游戏专属页)。
 2. 在公司现有 AdMob 账号下建方块消除 Android 应用、两个广告位、GDPR 和美国州法规消息。
 3. Firebase 项目和 `google-services.json`(之后补装统计插件,见 MOBILE.md)。
