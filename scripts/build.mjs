@@ -10,11 +10,13 @@ const entries = [
   ['src/platform/browser.ts', 'dist/web/app.js', 'iife'],
   ['src/platform/wechat-miniprogram.ts', 'platforms/miniprogram/pages/game/game.js', 'cjs'],
   ['src/platform/wechat-game.ts', 'platforms/minigame/game.js', 'cjs'],
+  // The store app (Capacitor, docs/MOBILE.md): the browser entry with test tools and preview switches compiled out.
+  ['src/platform/browser.ts', 'dist/mobile/app.js', 'iife', { __STORE_BUILD__: 'true' }],
 ];
 const runtimeAssets = ['tiles.png', 'icons.png', 'ui.png', 'background.png', 'atlas.json'];
 
 export async function copyRuntimeAssets() {
-  for (const output of ['dist/web/assets/ui', 'platforms/miniprogram/assets/ui', 'platforms/minigame/assets/ui']) {
+  for (const output of ['dist/web/assets/ui', 'dist/mobile/assets/ui', 'platforms/miniprogram/assets/ui', 'platforms/minigame/assets/ui']) {
     await mkdir(path.join(root, output), { recursive: true });
     await Promise.all(runtimeAssets.map(name => copyFile(path.join(root, 'assets/ui', name), path.join(root, output, name))));
     // Praise word art and page art live beside the UI atlas: <platform>/assets/{praise,pages}/.
@@ -55,11 +57,13 @@ async function reportMinigameSize() {
 }
 
 export async function buildAll(watch = false) {
-  await mkdir(path.join(root, 'dist/web'), { recursive: true });
-  await copyFile(path.join(root, 'web/index.html'), path.join(root, 'dist/web/index.html'));
+  for (const dir of ['dist/web', 'dist/mobile']) {
+    await mkdir(path.join(root, dir), { recursive: true });
+    await copyFile(path.join(root, 'web/index.html'), path.join(root, dir, 'index.html'));
+  }
   await copyRuntimeAssets();
-  for (const [entry, outfile, format] of entries) {
-    const options = { entryPoints: [path.join(root, entry)], outfile: path.join(root, outfile), bundle: true, minify: true, format, target: 'es2018', charset: 'utf8', legalComments: 'none', logLevel: 'warning', define: { __APP_VERSION__: JSON.stringify(version) } };
+  for (const [entry, outfile, format, define = {}] of entries) {
+    const options = { entryPoints: [path.join(root, entry)], outfile: path.join(root, outfile), bundle: true, minify: true, format, target: 'es2018', charset: 'utf8', legalComments: 'none', logLevel: 'warning', define: { __APP_VERSION__: JSON.stringify(version), ...define } };
     if (watch) {
       const ctx = await context(options);
       await ctx.watch();

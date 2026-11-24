@@ -28,3 +28,18 @@ test('local test convenience defaults on but supports real-flow testing and neve
     for (const search of ['', '?test=on', '?unlock=all&test=on']) assert.equal(isBrowserTestConvenience(hostname, search), false);
   }
 });
+
+test('the store app (Capacitor, served from https://localhost) never turns on test tools or free grants', () => {
+  for (const search of ['', '?unlock=all', '?test=on', '?play=levels&unlock=all&debug=1']) {
+    assert.equal(isBrowserTestUnlock('localhost', search, true), false);
+    assert.equal(isBrowserTestConvenience('localhost', search, true), false);
+  }
+});
+
+test('only the store bundle has the store switch compiled in', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const mobile = await readFile(new URL('../dist/mobile/app.js', import.meta.url), 'utf8');
+  const web = await readFile(new URL('../dist/web/app.js', import.meta.url), 'utf8');
+  assert.ok(!mobile.includes('__STORE_BUILD__'), 'dist/mobile/app.js is built with __STORE_BUILD__ = true');
+  assert.ok(web.includes('__STORE_BUILD__'), 'the web preview keeps local test tools');
+});

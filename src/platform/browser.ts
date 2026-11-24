@@ -3,9 +3,12 @@ import { createUnavailableRewarded } from '../services/rewarded';
 import { CAMPAIGN_STORAGE_KEY, sanitizeCampaign, type CampaignProgress } from '../services/campaign';
 import { ECONOMY_STORAGE_KEY, sanitizeEconomy, type EconomyState } from '../services/economy';
 import { createUnavailableLeaderboard } from '../services/leaderboard';
-import { isBrowserTestConvenience, isBrowserTestUnlock } from '../services/testing';
+import { isBrowserTestConvenience, isBrowserTestUnlock, STORE_BUILD } from '../services/testing';
+import { ADMOB_TEST_REWARDED, createAdMobRewarded, nativeAdMob } from '../services/admob';
 import { detectLocale, isLocale, LOCALE_STORAGE_KEY, setLocale, t, type Locale } from '../i18n';
 
+/** Preview switches (?lang, ?debug, ?stamina=free, …) exist only outside the store app. */
+const SEARCH = STORE_BUILD ? '' : location.search;
 const BEST_SCORE_KEY = 'wood-blocks.best.v1';
 const TUTORIAL_SEEN_KEY = 'wood-blocks.tutorial-seen.v1';
 function readBest() {
@@ -62,7 +65,7 @@ function browserAudio(): AudioContext | null {
 }
 /** `?lang=en` (tests) beats the saved choice, which beats the browser language (docs/I18N.md). */
 function readLocale(): Locale {
-  const asked = new URLSearchParams(location.search).get('lang');
+  const asked = new URLSearchParams(SEARCH).get('lang');
   if (isLocale(asked)) return asked;
   try { const saved = localStorage.getItem(LOCALE_STORAGE_KEY); if (isLocale(saved)) return saved; } catch { /* private mode */ }
   return detectLocale(navigator.language);
@@ -78,8 +81,17 @@ const LOCAL_HOST = location.protocol === 'file:' ? 'localhost' : location.hostna
  * Phone imitation (default; `?device=plain` turns it off): 44px status bar, home-indicator inset and a
  * stand-in WeChat capsule, so the reserved top-right corner is visible while testing on desktop.
  */
-const PHONE_MODE = new URLSearchParams(location.search).get('device') !== 'plain';
-const PHONE = PHONE_MODE ? { safeTop: 44, safeBottom: 20, headerCenterY: 64 } : { safeTop: 12, safeBottom: 12, headerCenterY: undefined };
+const PHONE_MODE = !STORE_BUILD && new URLSearchParams(SEARCH).get('device') !== 'plain';
+/** The store app uses the device's real safe areas (CSS env insets, read once at start). */
+function deviceInsets() {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)';
+  document.body.appendChild(probe);
+  const style = getComputedStyle(probe), top = parseFloat(style.paddingTop) || 0, bottom = parseFloat(style.paddingBottom) || 0;
+  probe.remove();
+  return { safeTop: Math.max(12, top), safeBottom: Math.max(12, bottom), headerCenterY: undefined };
+}
+const PHONE = PHONE_MODE ? { safeTop: 44, safeBottom: 20, headerCenterY: 64 } : STORE_BUILD ? deviceInsets() : { safeTop: 12, safeBottom: 12, headerCenterY: undefined };
 if (PHONE_MODE) {
   const capsule = document.createElement('div');
   capsule.setAttribute('aria-hidden', 'true');
@@ -89,8 +101,10 @@ if (PHONE_MODE) {
 }
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const holder = canvas.parentElement!;
-const previewParams = new URLSearchParams(location.search);
-const app = new GameApp({ canvas, imageFactory: typeof Image === 'function' ? () => new Image() : undefined, assetBasePath: './assets/ui/', width: holder.clientWidth, height: holder.clientHeight, pixelRatio: window.devicePixelRatio || 1, ...PHONE, initialBest: readBest(), onBest: writeBest, tutorialSeen: readTutorialSeen(), onTutorialSeen: writeTutorialSeen, initialCampaign: readCampaign(), onCampaignChange: writeCampaign, initialEconomy: readEconomy(), onEconomyChange: writeEconomy, leaderboard: createUnavailableLeaderboard(), testUnlockAll: isBrowserTestUnlock(LOCAL_HOST, location.search), testConvenience: isBrowserTestConvenience(LOCAL_HOST, location.search), rewarded: createUnavailableRewarded(), ...(previewParams.get('ads') === 'off' ? { adsAvailable: () => false } : {}), audioFactory: browserAudio, initialSound: readSound(), onSoundChange: writeSound, version: APP_VERSION, locale: LOCALE, onLocaleChange: writeLocale, initialMeta: readMeta(), onMetaChange: writeMeta, initialTuner: readTuner(), onTunerChange: writeTuner, startScreen: previewParams.get('home') === '0' ? 'game' : 'home', staminaFree: previewParams.get('stamina') === 'free', onFeedback: kind => { try { navigator.vibrate?.(kind === 'tick' || kind === 'place' ? 10 : 25); } catch { /* optional */ } }, requestFrame: cb => requestAnimationFrame(cb), cancelFrame: id => cancelAnimationFrame(id), onStatus: text => { document.querySelector('#status')!.textContent = text; } });
+const previewParams = new URLSearchParams(SEARCH);
+// Store app: rewarded video through AdMob (debug builds use Google's test unit); elsewhere no ads.
+const admob = STORE_BUILD ? nativeAdMob() : null;
+const app = new GameApp({ canvas, imageFactory: typeof Image === 'function' ? () => new Image() : undefined, assetBasePath: './assets/ui/', width: holder.clientWidth, height: holder.clientHeight, pixelRatio: window.devicePixelRatio || 1, ...PHONE, initialBest: readBest(), onBest: writeBest, tutorialSeen: readTutorialSeen(), onTutorialSeen: writeTutorialSeen, initialCampaign: readCampaign(), onCampaignChange: writeCampaign, initialEconomy: readEconomy(), onEconomyChange: writeEconomy, leaderboard: createUnavailableLeaderboard(), testUnlockAll: isBrowserTestUnlock(LOCAL_HOST, SEARCH), testConvenience: isBrowserTestConvenience(LOCAL_HOST, SEARCH), rewarded: admob ? createAdMobRewarded(admob, ADMOB_TEST_REWARDED, true) : createUnavailableRewarded(), ...(STORE_BUILD ? { adsAvailable: () => admob !== null } : {}), ...(previewParams.get('ads') === 'off' ? { adsAvailable: () => false } : {}), audioFactory: browserAudio, initialSound: readSound(), onSoundChange: writeSound, version: APP_VERSION, locale: LOCALE, onLocaleChange: writeLocale, initialMeta: readMeta(), onMetaChange: writeMeta, initialTuner: readTuner(), onTunerChange: writeTuner, startScreen: previewParams.get('home') === '0' ? 'game' : 'home', staminaFree: previewParams.get('stamina') === 'free', onFeedback: kind => { try { navigator.vibrate?.(kind === 'tick' || kind === 'place' ? 10 : 25); } catch { /* optional */ } }, requestFrame: cb => requestAnimationFrame(cb), cancelFrame: id => cancelAnimationFrame(id), onStatus: text => { document.querySelector('#status')!.textContent = text; } });
 const point = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 let activePointer: number | null = null;
 canvas.addEventListener('pointerdown', e => { if (e.button !== 0 || activePointer !== null) return; e.preventDefault(); activePointer = e.pointerId; canvas.focus(); canvas.setPointerCapture(e.pointerId); const p = point(e); app.pointerDown(p.x, p.y, e.pointerType === 'touch'); });

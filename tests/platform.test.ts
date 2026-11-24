@@ -352,6 +352,7 @@ function browserStorageHarness(storedCampaign?: unknown, failStorage = false, st
     GameApp: class { constructor(options: any) { instances.push({ options }); } },
     createUnavailableRewarded: () => ({}), CAMPAIGN_STORAGE_KEY, sanitizeCampaign, ECONOMY_STORAGE_KEY, sanitizeEconomy, createUnavailableLeaderboard, isBrowserTestUnlock, isBrowserTestConvenience,
     detectLocale, isLocale, LOCALE_STORAGE_KEY, setLocale, t, navigator: { language: 'zh-CN' },
+    STORE_BUILD: false, nativeAdMob: () => null, createAdMobRewarded: () => ({}), ADMOB_TEST_REWARDED: 'test-unit',
     document: { documentElement: {}, querySelector: (selector: string) => selector === '#game' ? canvas : { appendChild() {} }, addEventListener() {}, createElement: () => ({ style: {}, setAttribute() {} }) },
     window: { devicePixelRatio: 1, addEventListener() {} },
     localStorage: {
