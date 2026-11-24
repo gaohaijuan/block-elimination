@@ -10,7 +10,10 @@ export type EconomyState = {
   claimedRuns: string[];
   doubledRuns: string[];
   pendingDoubles: { runId: string; coins: number }[];
+  /** Store purchases (src/services/purchases.ts): tokens already granted, and the one-time unlocks. */
+  purchases: PurchaseLedger;
 };
+export type PurchaseLedger = { tokens: string[]; noAds: boolean; superPack: boolean };
 export type CompletionReward = {
   state: EconomyState;
   stars: number;
@@ -21,18 +24,19 @@ export type CompletionReward = {
 };
 
 export const ECONOMY_STORAGE_KEY = 'wood-blocks.economy.v1';
-export const TOOL_PRICES: Readonly<Record<InventoryKind, number>> = Object.freeze({ hint: 10, rotate: 15, refresh: 20, bomb: 30, bulldozer: 40 });
+export const TOOL_PRICES: Readonly<Record<InventoryKind, number>> = Object.freeze({ hint: 50, rotate: 75, refresh: 100, bomb: 150, bulldozer: 200 });
 const INVENTORY_KINDS: readonly InventoryKind[] = ['hint', 'rotate', 'refresh', 'bomb', 'bulldozer'];
 const CHEST_KINDS: readonly InventoryKind[] = ['hint', 'rotate', 'refresh'];
 const TOTAL_COINS = [0, 10, 15, 40];
 const HISTORY_LIMIT = 100;
 const validRun = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 128 && value === value.trim();
+const validToken = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 512;
 const nonnegative = (value: unknown, fallback = 0): number => Number.isSafeInteger(value) && (value as number) >= 0 ? value as number : fallback;
 const isKind = (kind: unknown): kind is InventoryKind => INVENTORY_KINDS.includes(kind as InventoryKind);
 const add = (value: number, increment: number) => Math.min(Number.MAX_SAFE_INTEGER, value + increment);
 
 function initialEconomy(): EconomyState {
-  return { version: 1, coins: 0, inventory: { hint: 3, rotate: 3, refresh: 3, bomb: 0, bulldozer: 0 }, levels: {}, claimedRuns: [], doubledRuns: [], pendingDoubles: [] };
+  return { version: 1, coins: 0, inventory: { hint: 3, rotate: 3, refresh: 3, bomb: 0, bulldozer: 0 }, levels: {}, claimedRuns: [], doubledRuns: [], pendingDoubles: [], purchases: { tokens: [], noAds: false, superPack: false } };
 }
 
 /** Saves own all nested data. Invalid versions start clean and never invent rewards. */
@@ -60,8 +64,11 @@ export function sanitizeEconomy(value: unknown): EconomyState {
         !Number.isSafeInteger(item.coins) || item.coins <= 0 || item.coins > 40) continue;
       pending.set(item.runId, item.coins);
     }
+    const bought = source.purchases && typeof source.purchases === 'object' ? source.purchases : {};
+    const purchases = { tokens: [...new Set(Array.isArray(bought.tokens) ? bought.tokens.filter(validToken) : [])].slice(-HISTORY_LIMIT) as string[],
+      noAds: bought.noAds === true, superPack: bought.superPack === true };
     return { version: 1, coins: nonnegative(source.coins), inventory, levels, claimedRuns, doubledRuns,
-      pendingDoubles: [...pending].slice(-HISTORY_LIMIT).map(([runId, coins]) => ({ runId, coins })) };
+      pendingDoubles: [...pending].slice(-HISTORY_LIMIT).map(([runId, coins]) => ({ runId, coins })), purchases };
   } catch { return initialEconomy(); }
 }
 

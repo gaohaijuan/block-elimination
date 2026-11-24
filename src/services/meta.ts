@@ -1,14 +1,15 @@
 import { sanitizeEconomy, type EconomyState, type InventoryKind } from './economy.ts';
+import { sanitizeTasks, type TaskDay } from './tasks.ts';
 
 /** Stamina, daily check-in and shop limits (docs/SYSTEMS.md). Pure functions; `now` is epoch ms. */
 export const META_STORAGE_KEY = 'wood-blocks.meta.v1';
 export const STAMINA_MAX = 5;
 export const STAMINA_CAP = 99;
 export const STAMINA_MS = 10 * 60 * 1000;
-export const STAMINA_REFILL_PRICE = 100;
+export const STAMINA_REFILL_PRICE = 300;
 export const PACK_PRICE = 300;
 export const PACK_CONTENTS: Readonly<Partial<Record<InventoryKind, number>>> = { hint: 3, rotate: 3, refresh: 3 };
-export const FREE_COINS = 100;
+export const FREE_COINS = 50;
 export const FREE_COIN_DAILY = 3;
 
 export type Reward = { coins?: number; stamina?: number } & Partial<Record<InventoryKind, number>>;
@@ -29,6 +30,10 @@ export type MetaState = {
   freeCoinDate: string;
   freeCoinUsed: number;
   lastHomeDate: string;
+  /** First launch (epoch ms): starts the new-player Super Pack window. */
+  firstSeenAt: number;
+  /** Today's daily tasks (src/services/tasks.ts); another day's record reads as a fresh day. */
+  tasks: TaskDay;
 };
 
 const int = (value: unknown, min: number, max: number, fallback: number) =>
@@ -54,6 +59,8 @@ export function sanitizeMeta(value: unknown, now: number): MetaState {
     freeCoinDate: day(r.freeCoinDate),
     freeCoinUsed: int(r.freeCoinUsed, 0, FREE_COIN_DAILY, 0),
     lastHomeDate: day(r.lastHomeDate),
+    firstSeenAt: int(r.firstSeenAt, 0, now, now),
+    tasks: sanitizeTasks(r.tasks, dayKey(now)),
   };
 }
 

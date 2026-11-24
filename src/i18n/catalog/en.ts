@@ -287,5 +287,17 @@ const catalog: readonly string[] = [
   "Green",
   "Blue",
   "Purple",
+  "Free · Get 1",
+  "Ads removed: claim instantly",
+  "Revive for free",
+  "Free · 2× coins",
+  "Ads removed! Video rewards are now instant",
+  "Purchased: {0}",
+  "Not available right now. Try again later",
+  "Payment pending: you'll get it once it completes",
+  "Restoring purchases…",
+  "Free · 2× reward",
+  "Free · +1 life",
+  "Privacy options",
 ];
 export default catalog;

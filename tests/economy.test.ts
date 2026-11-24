@@ -10,7 +10,7 @@ const initial = () => sanitizeEconomy(undefined);
 
 test('new economy starts with zero coins and three of each ordinary tool only', () => {
   assert.deepEqual(initial(), { version: 1, coins: 0, inventory: { hint: 3, rotate: 3, refresh: 3, bomb: 0, bulldozer: 0 },
-    levels: {}, claimedRuns: [], doubledRuns: [], pendingDoubles: [] });
+    levels: {}, claimedRuns: [], doubledRuns: [], pendingDoubles: [], purchases: { tokens: [], noAds: false, superPack: false } });
   for (const value of [undefined, null, '', '{', [], 5, { version: 2, coins: 900 }]) assert.deepEqual(sanitizeEconomy(value), initial());
 });
 
@@ -193,7 +193,7 @@ test('existing v1 saves gain empty destructive inventories without replenishing 
 });
 
 test('each tool can be bought for its exact coin price as one atomic immutable operation', () => {
-  assert.deepEqual(TOOL_PRICES, { hint: 10, rotate: 15, refresh: 20, bomb: 30, bulldozer: 40 });
+  assert.deepEqual(TOOL_PRICES, { hint: 50, rotate: 75, refresh: 100, bomb: 150, bulldozer: 200 });
   for (const kind of Object.keys(TOOL_PRICES) as InventoryKind[]) {
     const source = completeLevel(initial(), first.id, 0, `purchase-${kind}`)!.state;
     source.coins = TOOL_PRICES[kind];

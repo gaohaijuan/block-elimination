@@ -287,5 +287,17 @@ const catalog: readonly string[] = [
   "Yeşil",
   "Mavi",
   "Mor",
+  "Ücretsiz · 1 al",
+  "Reklamsız: hemen al",
+  "Ücretsiz canlan",
+  "Ücretsiz · 2× altın",
+  "Reklamlar kaldırıldı! Video ödülleri artık anında",
+  "Satın alındı: {0}",
+  "Şu an alınamıyor. Daha sonra dene",
+  "Ödeme bekliyor: tamamlanınca gelecek",
+  "Satın alımlar geri yükleniyor…",
+  "Ücretsiz · 2× ödül",
+  "Ücretsiz · +1 can",
+  "Gizlilik seçenekleri",
 ];
 export default catalog;

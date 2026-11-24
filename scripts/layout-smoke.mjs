@@ -65,7 +65,7 @@ try {
     await page.mouse.move(points.start.x, points.start.y); await page.mouse.down();
     await page.mouse.move(points.end.x, points.end.y, { steps: 5 }); await page.mouse.up();
   };
-  const fixture = async (coins = 100, inventory = {}) => page.evaluate(({ coins, inventory }) => {
+  const fixture = async (coins = 500, inventory = {}) => page.evaluate(({ coins, inventory }) => {
     const g = window.__game;
     g.stopRotation(); g.pointerCancel();
     const board = Array.from({ length: 8 }, () => Array(8).fill(0));

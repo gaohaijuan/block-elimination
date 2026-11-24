@@ -287,5 +287,17 @@ const catalog: readonly string[] = [
   "xanh lá",
   "xanh dương",
   "tím",
+  "Miễn phí · Nhận 1",
+  "Không quảng cáo: nhận ngay",
+  "Hồi sinh miễn phí",
+  "Miễn phí · Xu ×2",
+  "Đã gỡ quảng cáo! Nhận thưởng video ngay",
+  "Đã mua: {0}",
+  "Chưa thể mua. Hãy thử lại sau",
+  "Đang xử lý thanh toán: sẽ nhận khi hoàn tất",
+  "Đang khôi phục giao dịch…",
+  "Miễn phí · Thưởng ×2",
+  "Miễn phí · +1 mạng",
+  "Tùy chọn quyền riêng tư",
 ];
 export default catalog;

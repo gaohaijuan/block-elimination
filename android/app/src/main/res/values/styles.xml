@@ -13,6 +13,10 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- Target 36 draws edge to edge; the WebView is inset (adjustMarginsForEdgeToEdge) and the bars show the game's blue. -->
+        <item name="android:windowBackground">@color/gameBackground</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
 
 

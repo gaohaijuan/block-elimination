@@ -287,5 +287,17 @@ const catalog: readonly string[] = [
   "Grüne",
   "Blaue",
   "Lila",
+  "Gratis · 1 holen",
+  "Werbefrei: sofort abholen",
+  "Gratis wiederbeleben",
+  "Gratis · 2× Münzen",
+  "Werbung entfernt! Video-Belohnungen gibt es jetzt sofort",
+  "Gekauft: {0}",
+  "Gerade nicht verfügbar. Später erneut versuchen",
+  "Zahlung ausstehend: kommt automatisch nach Abschluss",
+  "Käufe werden wiederhergestellt…",
+  "Gratis · 2× Belohnung",
+  "Gratis · +1 Leben",
+  "Datenschutzoptionen",
 ];
 export default catalog;

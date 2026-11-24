@@ -1,0 +1,76 @@
+/**
+ * Real-money store items (docs/SYSTEMS.md §5). Prices always come from the store (Google Play's localized strings);
+ * `usd` is only the default price entered in Play Console and the browser preview's stand-in.
+ * Grants are pure and keyed by purchase token, so a purchase that is reported twice (the buy call, then the
+ * startup reconcile before it was consumed) is granted once.
+ */
+import { sanitizeEconomy, type EconomyState, type InventoryKind } from './economy.ts';
+
+export type ProductId = 'coins_600' | 'coins_3400' | 'coins_7500' | 'coins_15500' | 'coins_41500' | 'coins_89000' | 'super_pack' | 'no_ads';
+export type ProductDef = {
+  id: ProductId;
+  coins: number;
+  items?: Readonly<Partial<Record<InventoryKind, number>>>;
+  /** Consumed after granting (can be bought again); otherwise acknowledged and restored from the store. */
+  consumable: boolean;
+  usd: number;
+};
+export const PRODUCTS: readonly ProductDef[] = [
+  { id: 'coins_600', coins: 600, consumable: true, usd: 0.99 },
+  { id: 'coins_3400', coins: 3400, consumable: true, usd: 4.99 },
+  { id: 'coins_7500', coins: 7500, consumable: true, usd: 9.99 },
+  { id: 'coins_15500', coins: 15500, consumable: true, usd: 19.99 },
+  { id: 'coins_41500', coins: 41500, consumable: true, usd: 49.99 },
+  { id: 'coins_89000', coins: 89000, consumable: true, usd: 99.99 },
+  // New-player offer (SUPER_PACK_HOURS after the first launch), one per save: consumed like coins and hidden once
+  // bought, so nothing is granted twice on restore.
+  { id: 'super_pack', coins: 3000, items: { hint: 5, rotate: 5, refresh: 5, bomb: 3, bulldozer: 3 }, consumable: true, usd: 4.99 },
+  // No interstitials, and rewarded entries pay out at once without a video. Restored from the store on a new install.
+  { id: 'no_ads', coins: 0, consumable: false, usd: 3.99 },
+];
+export const COIN_PACKS = PRODUCTS.filter(p => p.id.startsWith('coins_'));
+export const SUPER_PACK_HOURS = 72;
+/** Milliseconds left on the new-player Super Pack offer (0 = over). */
+export const superPackLeft = (firstSeenAt: number, now: number) => Math.max(0, firstSeenAt + SUPER_PACK_HOURS * 3600_000 - now);
+export const productDef = (id: unknown) => PRODUCTS.find(p => p.id === id) ?? null;
+
+/** A store price: the localized display string and the amount in the store's currency. */
+export type StorePrice = { price: string; amount: number };
+export type Purchase = { productId: string; token: string; state: 'purchased' | 'pending'; acknowledged: boolean };
+export type BuyResult = { status: 'purchased'; purchase: Purchase } | { status: 'pending' | 'cancelled' | 'unavailable' };
+export interface BillingGateway {
+  /** Localized prices by product id; products the store doesn't return are missing (not buyable). */
+  prices(): Promise<Partial<Record<ProductId, StorePrice>>>;
+  buy(id: ProductId): Promise<BuyResult>;
+  /** Completed purchases not yet consumed, acknowledged non-consumables, and pending ones. */
+  owned(): Promise<Purchase[]>;
+  /** Consume (consumables) or acknowledge (others). Call only after the grant is saved. */
+  finish(purchase: Purchase): Promise<void>;
+}
+
+/** Applies a completed purchase; null when it was already granted, is pending or unknown. */
+export function grantPurchase(economy: EconomyState, purchase: Purchase): EconomyState | null {
+  const def = productDef(purchase.productId);
+  if (!def || purchase.state !== 'purchased' || typeof purchase.token !== 'string' || !purchase.token) return null;
+  const state = sanitizeEconomy(economy);
+  if (state.purchases.tokens.includes(purchase.token)) return null;
+  state.coins = Math.min(Number.MAX_SAFE_INTEGER, state.coins + def.coins);
+  for (const [kind, count] of Object.entries(def.items ?? {}) as [InventoryKind, number][])
+    state.inventory[kind] = Math.min(Number.MAX_SAFE_INTEGER, state.inventory[kind] + count);
+  if (def.id === 'no_ads') state.purchases.noAds = true;
+  if (def.id === 'super_pack') state.purchases.superPack = true;
+  state.purchases.tokens = [...state.purchases.tokens, purchase.token].slice(-100);
+  return state;
+}
+
+/**
+ * Extra coins over the smallest pack at the store's real prices, rounded down to a multiple of 5 so the label
+ * never claims more than the player gets; null when it can't be computed or is under 5%.
+ */
+export function coinBonus(def: ProductDef, prices: Partial<Record<ProductId, StorePrice>>): number | null {
+  const base = prices.coins_600, own = prices[def.id];
+  if (def.id === 'coins_600' || !base || !own || !(base.amount > 0) || !(own.amount > 0)) return null;
+  const ratio = (def.coins / own.amount) / (600 / base.amount);
+  const bonus = Math.floor((ratio - 1) * 100 / 5 + 1e-9) * 5;
+  return bonus >= 5 ? bonus : null;
+}

@@ -23,14 +23,14 @@ test('stamina: spend from full starts the clock, regenerates every 10 minutes up
   assert.equal(addStamina(m, 9, T0).stamina, 9, 'rewards may exceed the cap');
 });
 
-test('stamina refill costs 100 coins and only when not full', () => {
+test('stamina refill costs 300 coins and only when not full', () => {
   const m = { ...sanitizeMeta(null, T0), stamina: 1 };
-  const rich = { ...sanitizeEconomy(null), coins: 150 };
+  const rich = { ...sanitizeEconomy(null), coins: 350 };
   const r = refillStamina(m, rich, T0)!;
   assert.equal(r.meta.stamina, 5);
   assert.equal(r.economy.coins, 50);
   assert.equal(refillStamina(r.meta, r.economy, T0), null);
-  assert.equal(refillStamina(m, { ...rich, coins: 99 }, T0), null);
+  assert.equal(refillStamina(m, { ...rich, coins: 299 }, T0), null);
 });
 
 test('check-in: one claim per day, gaps do not reset, cycle wraps after day 7, double grants x2', () => {
@@ -58,7 +58,7 @@ test('shop: pack once, free coins three times a day', () => {
   assert.equal(p.economy.inventory.rotate, e.inventory.rotate + 3);
   assert.equal(buyPack(p.meta, p.economy, T0), null);
   for (let i = 0; i < 3; i++) { const r = claimFreeCoins(m, e, T0)!; m = r.meta; e = r.economy; }
-  assert.equal(e.coins, 900);
+  assert.equal(e.coins, 750, 'three videos at 50 coins');
   assert.equal(claimFreeCoins(m, e, T0), null);
   assert.equal(freeCoinsLeft(m, T0 + DAY), 3);
 });

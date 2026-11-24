@@ -287,5 +287,17 @@ const catalog: readonly string[] = [
   "verdes",
   "azuis",
   "roxos",
+  "Grátis · Ganhe 1",
+  "Sem anúncios: resgate já",
+  "Reviver grátis",
+  "Grátis · Moedas ×2",
+  "Anúncios removidos! Prêmios de vídeo agora são imediatos",
+  "Compra feita: {0}",
+  "Indisponível agora. Tente mais tarde",
+  "Pagamento pendente: você recebe ao concluir",
+  "Restaurando compras…",
+  "Grátis · Prêmio ×2",
+  "Grátis · +1 vida",
+  "Opções de privacidade",
 ];
 export default catalog;

@@ -287,5 +287,17 @@ const catalog: readonly string[] = [
   "verts",
   "bleus",
   "violets",
+  "Gratuit · Obtenir 1",
+  "Sans pub : obtenez-le tout de suite",
+  "Revivre gratuitement",
+  "Gratuit · Pièces ×2",
+  "Pubs supprimées ! Les récompenses vidéo sont immédiates",
+  "Achat réussi : {0}",
+  "Indisponible pour le moment. Réessayez plus tard",
+  "Paiement en attente : vous le recevrez une fois terminé",
+  "Restauration des achats…",
+  "Gratuit · Récompense ×2",
+  "Gratuit · +1 vie",
+  "Options de confidentialité",
 ];
 export default catalog;

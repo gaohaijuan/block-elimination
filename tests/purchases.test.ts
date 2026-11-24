@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { COIN_PACKS, PRODUCTS, coinBonus, grantPurchase, productDef, type Purchase } from '../src/services/purchases.ts';
+import { createPlayBilling, createPreviewBilling } from '../src/services/billing.ts';
+import { sanitizeEconomy } from '../src/services/economy.ts';
+
+const bought = (productId: string, token = `t-${productId}`): Purchase => ({ productId, token, state: 'purchased', acknowledged: false });
+
+test('a purchase is granted once per token, pending and unknown ones never', () => {
+  const start = sanitizeEconomy(null);
+  const once = grantPurchase(start, bought('coins_3400'));
+  assert.equal(once?.coins, 3400);
+  assert.equal(grantPurchase(once!, bought('coins_3400')), null, 'same token again');
+  assert.equal(grantPurchase(once!, bought('coins_3400', 't2'))?.coins, 6800, 'a new purchase of the same pack');
+  assert.equal(grantPurchase(start, { ...bought('coins_600'), state: 'pending' }), null);
+  assert.equal(grantPurchase(start, bought('coins_999')), null);
+  assert.equal(start.coins, 0, 'the input save is not mutated');
+});
+
+test('Super Pack grants coins and tools and marks itself; No Ads only flips the flag', () => {
+  const pack = grantPurchase(sanitizeEconomy(null), bought('super_pack'))!;
+  assert.equal(pack.coins, 3000);
+  assert.deepEqual(pack.inventory, { hint: 8, rotate: 8, refresh: 8, bomb: 3, bulldozer: 3 });
+  assert.equal(pack.purchases.superPack, true);
+  const ads = grantPurchase(pack, bought('no_ads'))!;
+  assert.equal(ads.coins, 3000);
+  assert.equal(ads.purchases.noAds, true);
+});
+
+test('the ledger survives a save round trip and drops junk', () => {
+  const granted = grantPurchase(sanitizeEconomy(null), bought('no_ads'))!;
+  const back = sanitizeEconomy(JSON.parse(JSON.stringify(granted)));
+  assert.deepEqual(back.purchases, { tokens: ['t-no_ads'], noAds: true, superPack: false });
+  assert.deepEqual(sanitizeEconomy({ ...granted, purchases: { tokens: [3, '', 't'], noAds: 'yes' } }).purchases, { tokens: ['t'], noAds: false, superPack: false });
+  assert.deepEqual(sanitizeEconomy({ ...granted, purchases: undefined }).purchases, { tokens: [], noAds: false, superPack: false });
+});
+
+test('bonus labels follow the real prices and never round up', () => {
+  const usd = Object.fromEntries(PRODUCTS.map(p => [p.id, { price: `$${p.usd}`, amount: p.usd }]));
+  assert.deepEqual(COIN_PACKS.map(p => coinBonus(p, usd)), [null, 10, 20, 25, 35, 45]);
+  // A local price where the big pack is relatively dearer: the label shrinks with it.
+  assert.equal(coinBonus(productDef('coins_3400')!, { coins_600: { price: '', amount: 100 }, coins_3400: { price: '', amount: 560 } }), null);
+  assert.equal(coinBonus(productDef('coins_3400')!, { coins_3400: usd.coins_3400 }), null, 'no base price, no label');
+});
+
+/** The native plugin, recording calls; `buy` decides how purchaseProduct settles. */
+function fakePlugin(buy: 'ok' | 'pending' | 'cancel' = 'ok') {
+  const calls: string[] = [];
+  return {
+    calls,
+    plugin: {
+      async getProducts(o: { productIdentifiers: string[] }) { calls.push(`products ${o.productIdentifiers.length}`); return { products: [{ identifier: 'coins_600', price: 0.99, priceString: 'US$0.99' }, { identifier: 'other', price: 1, priceString: 'x' }] }; },
+      async purchaseProduct(o: any) {
+        calls.push(`buy ${o.productIdentifier} consumable=${o.isConsumable} ack=${o.autoAcknowledgePurchases}`);
+        if (buy === 'pending') throw new Error('Purchase is pending');
+        if (buy === 'cancel') throw new Error('Purchase is not purchased');
+        return { productIdentifier: o.productIdentifier, purchaseToken: 'tok', purchaseState: '1', isAcknowledged: false };
+      },
+      async getPurchases() { return { purchases: [{ productIdentifier: 'no_ads', purchaseToken: 'a', purchaseState: '1', isAcknowledged: true }, { productIdentifier: 'coins_600', purchaseToken: 'b', purchaseState: '2' }] }; },
+      async consumePurchase(o: { purchaseToken: string }) { calls.push(`consume ${o.purchaseToken}`); },
+      async acknowledgePurchase(o: { purchaseToken: string }) { calls.push(`ack ${o.purchaseToken}`); },
+    },
+  };
+}
+
+test('Play billing never auto-finishes, maps pending and cancel, and finishes by product kind', async () => {
+  const f = fakePlugin();
+  const play = createPlayBilling(f.plugin);
+  assert.deepEqual(await play.prices(), { coins_600: { price: 'US$0.99', amount: 0.99 } });
+  const r = await play.buy('coins_600');
+  assert.equal(r.status, 'purchased');
+  assert.ok(f.calls.includes('buy coins_600 consumable=false ack=false'));
+  assert.deepEqual(await play.owned(), [
+    { productId: 'no_ads', token: 'a', state: 'purchased', acknowledged: true },
+    { productId: 'coins_600', token: 'b', state: 'pending', acknowledged: false },
+  ]);
+  await play.finish(bought('coins_600', 'c1'));
+  await play.finish(bought('no_ads', 'n1'));
+  await play.finish({ ...bought('no_ads', 'n2'), acknowledged: true });
+  await play.finish({ ...bought('coins_600', 'p'), state: 'pending' });
+  assert.deepEqual(f.calls.filter(c => /^(consume|ack)/.test(c)), ['consume c1', 'ack n1']);
+  assert.equal((await createPlayBilling(fakePlugin('pending').plugin).buy('coins_600')).status, 'pending');
+  assert.equal((await createPlayBilling(fakePlugin('cancel').plugin).buy('coins_600')).status, 'cancelled');
+});
+
+test('preview billing keeps a non-consumable until restore and drops finished consumables', async () => {
+  const preview = createPreviewBilling();
+  assert.equal((await preview.prices()).coins_89000?.price, '$99.99');
+  const coins = await preview.buy('coins_600'), ads = await preview.buy('no_ads');
+  assert.equal(coins.status, 'purchased'); assert.equal(ads.status, 'purchased');
+  if (coins.status === 'purchased') await preview.finish(coins.purchase);
+  if (ads.status === 'purchased') await preview.finish(ads.purchase);
+  assert.deepEqual((await preview.owned()).map(p => [p.productId, p.acknowledged]), [['no_ads', true]]);
+});

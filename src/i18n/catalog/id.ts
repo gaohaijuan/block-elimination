@@ -287,5 +287,17 @@ const catalog: readonly string[] = [
   "hijau",
   "biru",
   "ungu",
+  "Gratis · Dapat 1",
+  "Tanpa iklan: klaim langsung",
+  "Hidup lagi gratis",
+  "Gratis · Koin 2×",
+  "Iklan dihapus! Hadiah video langsung didapat",
+  "Berhasil dibeli: {0}",
+  "Belum tersedia. Coba lagi nanti",
+  "Pembayaran diproses: masuk otomatis setelah selesai",
+  "Memulihkan pembelian…",
+  "Gratis · Hadiah 2×",
+  "Gratis · +1 nyawa",
+  "Opsi privasi",
 ];
 export default catalog;
