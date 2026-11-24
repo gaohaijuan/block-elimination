@@ -3,7 +3,7 @@
   "compileType": "miniprogram",
   "miniprogramRoot": "./",
   "appid": "touristappid",
-  "projectname": "方块木语-小程序",
+  "projectname": "方块消除-小程序",
   "setting": {
     "urlCheck": true,
     "es6": true,

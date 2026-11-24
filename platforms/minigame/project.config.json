@@ -3,7 +3,7 @@
   "compileType": "game",
   "miniprogramRoot": "./",
   "appid": "touristappid",
-  "projectname": "方块木语-小游戏",
+  "projectname": "方块消除-小游戏",
   "setting": {
     "urlCheck": true,
     "es6": true,

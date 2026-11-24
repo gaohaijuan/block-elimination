@@ -123,10 +123,8 @@ try {
   const rewardFixture = async finalScore => page.evaluate(finalScore => {
     const g = window.__game; g.reset();
     const board = Array.from({ length: 8 }, () => Array(8).fill(0)); board[0] = [1, 1, 1, 1, 1, 1, 1, 0];
-    // Ten displayed seconds add 100 on this final drop. Keep the target band
-    // inclusive of the genuine one-time clock reward, rather than bypassing it.
-    g.state = { ...g.state, board, score: finalScore - 130, combo: 0, moves: 0, lines: g.levelDefinition.goals[0].target - 1,
-      level: { ...g.state.level, timeRemainingMs: 10_000 },
+    // The final drop (one cell, one line) scores 30; levels have no clock reward any more.
+    g.state = { ...g.state, board, score: finalScore - 30, combo: 0, moves: 0, lines: g.levelDefinition.goals[0].target - 1,
       pieces: [{ id: 'score-band-drop', color: 1, cells: [{ x: 0, y: 0 }] }, null, null], status: 'playing' };
     g.overlay = null; g.particles = []; g.clearFx = null; g.placeFx = null; g.pop.at = 0; g.invalidate();
   }, finalScore);
@@ -216,7 +214,14 @@ try {
   await page.reload(); await page.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));
   assert.deepEqual((await d.read()).economy, savedEconomy, 'currency, stock and best stars survive reload');
 
-  await d.map(); await d.click('rankButton');
+  // Ranking lives on the home screen's round 排行榜 button (the map's old rank button is gone): click it for real.
+  await page.evaluate(() => { const g = window.__game; g.overlay = null; g.goHome(); g.overlay = null; g.invalidate(); });
+  await page.waitForFunction(() => window.__game.hits.some(h => h.id === 'rank'));
+  const rank = await page.evaluate(() => {
+    const g = window.__game, r = g.hits.find(h => h.id === 'rank').rect, canvas = document.querySelector('canvas').getBoundingClientRect();
+    return { x: canvas.left + g.offsetX + (r.x + r.w / 2) * g.scale, y: canvas.top + g.offsetY + (r.y + r.h / 2) * g.scale };
+  });
+  await page.mouse.click(rank.x, rank.y);
   await page.waitForFunction(() => window.__game.rankingResult && !window.__game.rankingLoading);
   assert.equal(await page.evaluate(() => window.__game.rankingResult.status), 'unconfigured');
   assert.deepEqual(await page.evaluate(() => window.__game.rankingResult.entries), [], 'preview has no fabricated global users');

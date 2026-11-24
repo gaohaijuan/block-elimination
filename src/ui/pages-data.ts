@@ -4,7 +4,7 @@
  */
 export const PAGE_SPRITES = {
   bg: { file: 'bg.jpg', w: 1170, h: 2532 },
-  title_logo: { file: 'title_logo.png', w: 978, h: 354 },
+  title_logo_en: { file: 'title_logo_en.png', w: 1080, h: 575 },
   title_levels: { file: 'title_levels.png', w: 579, h: 192 },
   title_rank: { file: 'title_rank.png', w: 576, h: 234 },
   title_shop: { file: 'title_shop.png', w: 635, h: 240 },
@@ -142,7 +142,6 @@ export const PAGE_SPRITES = {
   tag_boss: { file: 'tag_boss.png', w: 174, h: 83 },
   leaf_a: { file: 'leaf_a.png', w: 112, h: 66 },
   leaf_b: { file: 'leaf_b.png', w: 87, h: 66 },
-  title_logo_en: { file: 'title_logo_en.png', w: 1080, h: 575 },
   title_levels_en: { file: 'title_levels_en.png', w: 583, h: 192 },
   title_rank_en: { file: 'title_rank_en.png', w: 573, h: 234 },
   title_shop_en: { file: 'title_shop_en.png', w: 635, h: 240 },

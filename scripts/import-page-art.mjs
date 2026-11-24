@@ -17,7 +17,8 @@ const DENSITY = 3;
 // [runtime name, source, max logical display width, height, nine-slice insets in source px | null]
 const SPRITES = [
   ['bg', `${A}/home/bg_home.png`, 390, 844, null],
-  ['title_logo', `${A}/home/title_logo.png`, 326, 108, null],
+  // The brand logo is the English Block Spree badge in every language (user 2026-11-23); no Chinese logo ships.
+  ['title_logo_en', 'i18n/en/title_logo.png', 360, 180, null],
   ['title_levels', `${A}/levels/title_levels.png`, 190, 64, null],
   ['title_rank', `${A}/rank/title_rank.png`, 190, 78, null],
   ['title_shop', `${S}/title_shop.png`, 210, 80, null],
@@ -163,12 +164,10 @@ const SPRITES = [
 ];
 // Languages (docs/I18N.md, task block-i18n-art): every worded sprite has an English version shown at the same size,
 // and blank versions (no words) that the other languages write on.
-const WORDED = ['title_logo', 'title_levels', 'title_rank', 'title_shop', 'title_checkin', 'title_stamina', 'title_stamina_low', 'title_settings',
+const WORDED = ['title_levels', 'title_rank', 'title_shop', 'title_checkin', 'title_stamina', 'title_stamina_low', 'title_settings',
   'title_lesson', 'ribbon_win', 'ribbon_lose', 'tag_hard', 'tag_boss', 'tag_extra', 'stamp_claimed'];
 const size = name => SPRITES.find(sprite => sprite[0] === name);
-// The English logo (Block Spree badge, two staggered lines) shows in a taller box than the Chinese one (game.ts drawHome).
-const EN_SIZE = { title_logo: [360, 180] };
-for (const name of WORDED) SPRITES.push([`${name}_en`, `i18n/en/${name}.png`, ...(EN_SIZE[name] ?? [size(name)[2], size(name)[3]]), null]);
+for (const name of WORDED) SPRITES.push([`${name}_en`, `i18n/en/${name}.png`, size(name)[2], size(name)[3], null]);
 for (const [name, like] of [['ribbon_blank', 'title_settings'], ['tag_hard_blank', 'tag_hard'], ['tag_boss_blank', 'tag_boss'], ['tag_extra_blank', 'tag_extra'],
   ['stamp_claimed_blank', 'stamp_claimed']]) SPRITES.push([name, `i18n/blank/${name}.png`, size(like)[2], size(like)[3], null]);
 

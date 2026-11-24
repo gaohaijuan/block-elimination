@@ -2,7 +2,7 @@
   "pages": ["pages/game/game"],
   "window": {
     "navigationStyle": "custom",
-    "navigationBarTitleText": "方块木语",
+    "navigationBarTitleText": "方块消除",
     "backgroundColor": "#f7f1e7",
     "backgroundTextStyle": "dark"
   },

@@ -1354,7 +1354,7 @@ export class GameApp {
     const c = this.ctx, progress = this.bootProgress(now), top = this.safeTop, bottom = this.logicalH - this.safeBottom;
     this.pageBg();
     const logoH = this.logoHeight();
-    if (this.pageArt.has('title_logo')) this.pageArt.fit(c, 'title_logo', 195, top + 150, logoH * 2, logoH);
+    if (this.pageArt.has('title_logo_en')) this.pageArt.fit(c, 'title_logo_en', 195, top + 150, logoH * 2, logoH);
     else this.outlined('Block Spree', 195, top + 150, 44, '#ffd477');
     const bar = { x: 70, y: bottom - 150, w: 250, h: 16 };
     this.panel(bar, '#0a1d4fcc', 8, '#4fb4ff88');
@@ -2601,8 +2601,8 @@ export class GameApp {
     this.chip('shop', { x: 136, y: rowY - 17, w: 140, h: 34 }, 'icon_coin', String(this.economy.coins));
     // 20 below the resource chips (they end at top + 35).
     const logoH = this.logoHeight(), logoY = top + 55 + logoH / 2;
-    if (!this.pageArt.has('title_logo')) this.outlined('Block Spree', 195, logoY, 44, '#ffe58a');
-    this.pageArt.fit(c, 'title_logo', 195, logoY, logoH * 2, logoH);
+    if (!this.pageArt.has('title_logo_en')) this.outlined('Block Spree', 195, logoY, 44, '#ffe58a');
+    this.pageArt.fit(c, 'title_logo_en', 195, logoY, logoH * 2, logoH);
     // Bottom up: round shortcuts row, 无尽挑战 (best score inside), 闯关; the hero art fills what is left.
     const dockY = bottom - 56, blueY = dockY - 30 - 20 - 74, greenY = blueY - 94;
     const next = getNextLevelIndex(this.campaignProgress);
