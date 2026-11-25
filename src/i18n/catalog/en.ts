@@ -299,5 +299,12 @@ const catalog: readonly string[] = [
   "Free · 2× reward",
   "Free · +1 life",
   "Privacy options",
+  "Clear {0} lines",
+  "Win {0} levels",
+  "Use {0} item",
+  "Get 3 stars on {0} level",
+  "Make {0} combos",
+  "Score {0} in one Endless run",
+  "Play {0} games",
 ];
 export default catalog;

@@ -299,5 +299,12 @@ const catalog: readonly string[] = [
   "Gratis · Hadiah 2×",
   "Gratis · +1 nyawa",
   "Opsi privasi",
+  "Hapus {0} baris",
+  "Menangkan {0} level",
+  "Gunakan {0} item",
+  "Menangkan {0} level dengan 3 bintang",
+  "Buat {0} kombo",
+  "Raih {0} poin dalam satu permainan Tanpa Akhir",
+  "Main {0} kali",
 ];
 export default catalog;

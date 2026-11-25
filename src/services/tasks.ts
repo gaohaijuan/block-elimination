@@ -4,16 +4,18 @@
  * Pure: the caller applies the returned rewards (meta.ts applyReward) and saves.
  */
 export type TaskKind = 'lines' | 'wins' | 'booster' | 'stars3' | 'combo' | 'endless' | 'games';
+import { N } from '../i18n/index.ts';
+
 export type TaskDef = { kind: TaskKind; target: number; label: string };
-/** Labels are i18n keys ({0} = target). */
+/** Labels are i18n keys ({0} = target); the translations use the plural forms of these targets, so recheck them when a target changes. */
 export const TASK_POOL: Readonly<Record<TaskKind, TaskDef>> = {
-  lines: { kind: 'lines', target: 30, label: '消除 {0} 行或列' },
-  wins: { kind: 'wins', target: 2, label: '闯关成功 {0} 次' },
-  booster: { kind: 'booster', target: 1, label: '使用 {0} 次道具' },
-  stars3: { kind: 'stars3', target: 1, label: '三星过关 {0} 次' },
-  combo: { kind: 'combo', target: 3, label: '打出 {0} 次连消' },
-  endless: { kind: 'endless', target: 1500, label: '无尽模式一局得 {0} 分' },
-  games: { kind: 'games', target: 3, label: '玩 {0} 局' },
+  lines: { kind: 'lines', target: 30, label: N('消除 {0} 行或列') },
+  wins: { kind: 'wins', target: 2, label: N('闯关成功 {0} 次') },
+  booster: { kind: 'booster', target: 1, label: N('使用 {0} 次道具') },
+  stars3: { kind: 'stars3', target: 1, label: N('三星过关 {0} 次') },
+  combo: { kind: 'combo', target: 3, label: N('打出 {0} 次连消') },
+  endless: { kind: 'endless', target: 1500, label: N('无尽挑战一局得 {0} 分') },
+  games: { kind: 'games', target: 3, label: N('玩 {0} 局') },
 };
 export const TASK_COINS = 50;
 export const TASK_CHEST = Object.freeze({ coins: 100, bomb: 1 });

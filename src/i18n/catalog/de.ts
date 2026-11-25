@@ -299,5 +299,12 @@ const catalog: readonly string[] = [
   "Gratis · 2× Belohnung",
   "Gratis · +1 Leben",
   "Datenschutzoptionen",
+  "Räume {0} Reihen ab",
+  "Schaffe {0} Level",
+  "Nutze {0} Item",
+  "Schaffe {0} Level mit 3 Sternen",
+  "Mache {0} Combos",
+  "Erziele {0} Punkte in einer Endlos-Runde",
+  "Spiele {0} Runden",
 ];
 export default catalog;

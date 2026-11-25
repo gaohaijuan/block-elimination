@@ -299,5 +299,12 @@ const catalog: readonly string[] = [
   "Ücretsiz · 2× ödül",
   "Ücretsiz · +1 can",
   "Gizlilik seçenekleri",
+  "{0} çizgi temizle",
+  "{0} bölüm geç",
+  "{0} öğe kullan",
+  "{0} bölümü 3 yıldızla geç",
+  "{0} kombo yap",
+  "Sonsuz modda tek oyunda {0} puan yap",
+  "{0} oyun oyna",
 ];
 export default catalog;

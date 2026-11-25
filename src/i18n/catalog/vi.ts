@@ -299,5 +299,12 @@ const catalog: readonly string[] = [
   "Miễn phí · Thưởng ×2",
   "Miễn phí · +1 mạng",
   "Tùy chọn quyền riêng tư",
+  "Xóa {0} hàng",
+  "Qua {0} màn",
+  "Dùng {0} vật phẩm",
+  "Qua {0} màn đạt 3 sao",
+  "Tạo {0} combo",
+  "Đạt {0} điểm trong một ván Vô tận",
+  "Chơi {0} ván",
 ];
 export default catalog;
