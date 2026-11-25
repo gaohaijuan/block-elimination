@@ -20,6 +20,7 @@ import { isLevelUntimed } from '../core/game';
 import { Sound } from './sound';
 import { PraiseArt, digitSprites, wordSprite } from './praise';
 import { PageArt } from './page-art';
+import { SpriteCache, StillLayer, type LayerFactory } from './bake';
 import { SUBPACKAGES, PRAISE_PACK, type ArtPack } from './packs';
 import type { PageSprite } from './pages-data';
 import {
@@ -83,6 +84,13 @@ type Options = {
   assetBasePath?: string;
   /** Mini game subpackages (src/ui/packs.ts). Without it every image loads from assetBasePath at once. */
   assetPacks?: AssetPacks;
+  /** Off-screen canvases for still layers and soft shadows (src/ui/bake.ts); absent = everything drawn each frame. */
+  createLayer?: LayerFactory;
+  /**
+   * Test builds only: frame meter (docs/PERFORMANCE.md). Each move, from the touch to the end of its effects, is timed
+   * frame by frame; the result shows under the tools and goes to `onFrames` (the console, so `adb logcat` sees it).
+   */
+  frameMeter?: boolean; onFrames?: (line: string) => void;
 };
 export type AssetPacks = {
   /** Downloads one subpackage; resolves false on failure. `onProgress` gets 0–1. */
@@ -151,6 +159,16 @@ export class GameApp {
   private options: Options;
   private ctx: CanvasRenderingContext2D;
   private assets: UiAssets;
+  private sprites: SpriteCache;
+  private stillScene: StillLayer;
+  private stillBg: StillLayer;
+  private stillBoard: StillLayer;
+  /** This frame's still scene already holds the board tray (drawBoard skips it). */
+  private trayInScene = false;
+  /** Frame meter (test builds): timestamps of the move being timed, and the last move's result. */
+  private meter: { stamps: number[]; until: number; lines: number } | null = null;
+  private meterText = '';
+  private prebakeTimer: ReturnType<typeof setTimeout> | null = null;
   private width = 390;
   private height = 844;
   private ratio = 1;
@@ -322,6 +340,7 @@ export class GameApp {
     }
     this.sound.enabled = options.initialSound !== false;
     this.ctx = options.canvas.getContext('2d');
+    this.sprites = new SpriteCache(options.createLayer); this.stillScene = new StillLayer(options.createLayer, true); this.stillBg = new StillLayer(options.createLayer, true); this.stillBoard = new StillLayer(options.createLayer);
     this.assets = new UiAssets(options.imageFactory, options.assetBasePath, arrived);
     this.checkBoot();
     this.resize(options.width, options.height, options.pixelRatio, options.safeTop, options.safeBottom, options.headerCenterY);
@@ -361,6 +380,7 @@ export class GameApp {
     this.powerButtons = [this.dock[1], this.dock[2]];
     this.options.canvas.width = Math.round(width * this.ratio);
     this.options.canvas.height = Math.round(height * this.ratio);
+    this.sprites.clear();
     this.invalidate();
   }
 
@@ -373,6 +393,7 @@ export class GameApp {
       this.draw();
       const now = Date.now();
       if ((this.rotationMode && !this.overlay && this.state.status === 'playing') || (this.overlay === 'leaderboard' && this.rankingResult?.presentation === 'open-data') || (this.guideVisible() && now - this.guideAt! < GUIDE_ANIMATION_MS) || this.particles.length || now - this.flashAt < 320 || now - this.pop.at < 1000 || now - this.toast.at < 2300 || now - this.scoreAt < 420 || now - this.goalPulseAt < 700 || now - this.earnedStarAt < 850 || now - this.acquiredAt < 700 || now - this.rejected.at < 280 || (this.clearFx && now - this.clearFx.at < 1400) || (this.destructionFx && now - this.destructionFx.at < 1200) || (this.blastFx && now - this.blastFx.at < 700 + this.blastFx.centers.length * BLAST_STAGGER) || (this.placeFx && now - this.placeFx.at < FEEL.landMs) || (this.gainFx && now - this.gainFx.at < 780) || (this.returnFx && now - this.returnFx.at < 230) || (this.state.status !== 'playing' && now - this.resultAt < 1300) || this.floats.length || now - this.shake.at < FEEL.shakeMs || Math.round(this.displayScore) !== this.state.score || (this.drag?.moved && now - this.drag.liftAt < FEEL.liftMs + 30) || (this.overlay === 'stamina' && this.meta.stamina < STAMINA_MAX) || (this.overlay === 'levels' && this.mapFling)) this.invalidate();
+      else this.prebakeSoon();
     });
   }
   /**
@@ -400,7 +421,7 @@ export class GameApp {
   }
   pause() { this.sound.suspend(); this.updateLevelClock(); this.paused = true; this.stopLevelClock(); this.pointerCancel(); if (this.frame !== null) this.options.cancelFrame(this.frame); this.frame = null; }
   resume() { if (this.disposed) return; this.sound.resume(); this.paused = false; this.levelClockAt = null; this.postponeGuide(); this.refreshStore(); this.invalidate(); }
-  destroy() { this.stopAutoplay(); this.stopLiveCheck(); if (this.diagTimer) clearTimeout(this.diagTimer); if (this.homeTimer !== null) clearTimeout(this.homeTimer); this.homeTimer = null; if (this.bootTimer !== null) clearTimeout(this.bootTimer); this.bootTimer = null; this.pause(); this.disposed = true; this.pendingDestruction = null; this.assets.dispose(); this.sessionVersion++; this.rankingVersion++; this.options.rewarded?.dispose(); this.leaderboard.dispose?.(); this.particles = []; this.clearFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; }
+  destroy() { this.stopAutoplay(); this.stopLiveCheck(); if (this.diagTimer) clearTimeout(this.diagTimer); if (this.prebakeTimer !== null) clearTimeout(this.prebakeTimer); if (this.homeTimer !== null) clearTimeout(this.homeTimer); this.homeTimer = null; if (this.bootTimer !== null) clearTimeout(this.bootTimer); this.bootTimer = null; this.pause(); this.disposed = true; this.pendingDestruction = null; this.assets.dispose(); this.sessionVersion++; this.rankingVersion++; this.options.rewarded?.dispose(); this.leaderboard.dispose?.(); this.particles = []; this.clearFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; this.sprites.clear(); this.stillScene.clear(); this.stillBg.clear(); this.stillBoard.clear(); }
   private stopLevelClock() {
     if (this.levelClockTimer !== null) clearTimeout(this.levelClockTimer);
     this.levelClockTimer = null; this.levelClockAt = null;
@@ -692,6 +713,7 @@ export class GameApp {
       this.beginLevelClock();
       this.selected = index; this.ghost = null;
       this.drag = { index, startX: p.x, startY: p.y, x: p.x, y: p.y, touch: isTouch, moved: false, liftAt: 0, lineKey: '' };
+      this.startMeter();
       this.invalidate(); return;
     }
     if (within(p, this.board) && this.selected >= 0) {
@@ -810,10 +832,10 @@ export class GameApp {
       if (moved) {
         this.updateGhost(); const target = this.ghost, position = this.dragPosition(), piece = this.state.pieces[index]!; this.drag = null;
         if (target && this.commit(target)) return;
-        this.returnFx = { at: Date.now(), index, piece, ...position }; this.sound.drop();
+        this.returnFx = { at: Date.now(), index, piece, ...position }; this.sound.drop(); this.stopMeter(0);
         this.notify(this.state.tutorial ? target?.index === TUTORIAL_MOVE.index ? tx('对齐虚线空位再试试') : tx('这块放不下，换个形状试试') : tx('这里放不下，换个位置试试')); this.ghost = null; this.selected = -1;
       } else {
-        this.drag = null;
+        this.drag = null; this.stopMeter(0);
         if (this.rotationMode && within(p, this.slots[index])) this.tryRotation(index);
         if (this.state.tutorial && index !== TUTORIAL_MOVE.index) this.notify(tx('这块放不下，换个形状试试'));
       }
@@ -828,7 +850,31 @@ export class GameApp {
       this.invalidate();
     }
   }
-  pointerCancel() { this.drag = null; this.pendingBoard = false; this.pendingButton = -1; this.ghost = null; this.returnFx = null; this.postponeGuide(); this.invalidate(); }
+  /** Frame meter: a frame callback of its own records every frame until the move's effects are over. */
+  private startMeter() {
+    if (!this.options.frameMeter) return;
+    const meter = this.meter = { stamps: [] as number[], until: Infinity, lines: 0 };
+    const tick = (time?: number) => {
+      if (this.meter !== meter || this.disposed) return;
+      // The frame's own timestamp (when given) is steadier than reading the clock inside the callback.
+      const now = typeof time === 'number' && time > 0 ? time : typeof performance === 'object' ? performance.now() : Date.now();
+      meter.stamps.push(now);
+      if (now < meter.until) { this.options.requestFrame(tick); return; }
+      const gaps = meter.stamps.slice(1).map((t, i) => t - meter.stamps[i]);
+      const janky = gaps.filter(g => g > 1000 / 60 * 1.2).length, longest = Math.round(Math.max(0, ...gaps));
+      // Test builds only, so the words stay Chinese like the other test pages.
+      this.meterText = `${meter.lines ? `消${meter.lines}行` : '落子'} · ${gaps.length}帧 · 卡顿${janky} · 最长${longest}ms`;
+      try { this.options.onFrames?.(`move lines=${meter.lines} frames=${gaps.length} janky=${janky} longest=${longest}ms`); } catch { /* Reporting is optional. */ }
+      this.meter = null; this.invalidate();
+    };
+    this.options.requestFrame(tick);
+  }
+  /** Ends the timed move 1.4 s from now (its effects last that long); `lines` it cleared. */
+  private stopMeter(lines: number) {
+    if (!this.meter || this.meter.until !== Infinity) return;
+    this.meter.until = (typeof performance === 'object' ? performance.now() : Date.now()) + 1400; this.meter.lines = lines;
+  }
+  pointerCancel() { if (this.meter?.until === Infinity) this.meter = null; this.drag = null; this.pendingBoard = false; this.pendingButton = -1; this.ghost = null; this.returnFx = null; this.postponeGuide(); this.invalidate(); }
   private get cell() { return this.board.w / 8; }
   private dragPosition() {
     const d = this.drag!; const bounds = getPieceBounds(this.state.pieces[d.index]!);
@@ -974,6 +1020,7 @@ export class GameApp {
       this.shake = { at: now, power: Math.min(12, 6 + result.blasts.length * 1.5) };
     }
     this.feedback(lines ? 'clear' : 'place');
+    this.stopMeter(lines);
     const ending = this.state.status === 'won' ? tx('挑战成功！') : this.state.status !== 'lost' ? '' : this.levelDefinition ? tx('挑战结束，可以重试本关或选择其他玩法。') : tx('没有可放位置，可看广告复活或重新挑战。');
     this.announce((this.levelDefinition ? tx('第 {0} 关：{1}', this.levelDefinition.number, getLevelGoals(this.state).map(goal => `${this.goalName(goal.kind, goal.color)} ${Math.min(goal.current, goal.target)}/${goal.target}`).join(tx('，'))) + tx('。')
       : tx('{0}分，已消除{1}条线。', this.state.score, this.state.lines)) + ending);
@@ -1240,6 +1287,94 @@ export class GameApp {
     this.notify(pending.kind === 'bomb' ? tx('炸弹已清除一片 3×3 区域') : tx('推土机已清除底部三排'));
     if (this.state.status === 'won') { this.finishCampaignVictory(); this.feedback('win'); this.celebrate(); }
   }
+  /**
+   * A lifted piece with its soft shadow as one baked image (a blurred shadow per tile per frame made drags stutter),
+   * drawn at (x, y) w×h. Without arguments it only bakes the image, so the first drag of a new piece does not pay for it.
+   */
+  private lifted(piece: Piece, x = 0, y = 0, w = 0, h = 0) {
+    const bounds = getPieceBounds(piece), cell = this.cell, shape = piece.cells.map(p => `${p.x}${p.y}`).join('');
+    const key = `lift|${piece.color ?? 0}|${piece.star ? 1 : 0}|${piece.bomb ? 1 : 0}|${shape}`, pad = this.px(30) + 1;
+    const paint = () => { const g = this.ctx; g.shadowColor = '#02081f88'; g.shadowBlur = 18; g.shadowOffsetY = 12; this.piece(piece, 0, 0, cell, .96); };
+    if (w) this.baked(key, x, y, bounds.width * cell, bounds.height * cell, pad, paint, w, h);
+    else this.sprites.get(`${key}|${this.pageArt.progress.done}`, bounds.width * cell, bounds.height * cell, pad, this.scale * this.ratio, ctx => this.paintOn(ctx, paint));
+  }
+  /** Once the screen is idle, bakes the lifted images of the pieces waiting in the tray. */
+  private prebakeSoon() {
+    if (!this.sprites.enabled || this.prebakeTimer !== null || this.screen !== 'game') return;
+    this.prebakeTimer = setTimeout(() => {
+      this.prebakeTimer = null;
+      if (this.disposed || this.paused || this.drag || this.screen !== 'game' || this.frame !== null) return;
+      for (const piece of this.state.pieces) if (piece) this.lifted(piece);
+    }, 150);
+  }
+  /** Runs `paint` (which draws on this.ctx) against another context: an off-screen copy (src/ui/bake.ts). */
+  private paintOn(ctx: CanvasRenderingContext2D, paint: () => void) {
+    const main = this.ctx; this.ctx = ctx;
+    try { paint(); } finally { this.ctx = main; }
+  }
+  /** Logical units for `n` device pixels (shadow blur and offsets are in device pixels). */
+  private px(n: number) { return n / (this.scale * this.ratio); }
+  /**
+   * Draws `paint` — the w×h box at the origin, its soft shadow reaching `pad` beyond — at (x, y), scaled to dw×dh.
+   * Painted once into the sprite cache and reused while `key` (plus the box and resolution) holds: a blurred shadow
+   * or a filter drawn every frame costs phone GPUs an extra off-screen pass. Without off-screen canvases it draws directly.
+   * `still` drawings (page words, plates) keep their exact sub-pixel place; moving ones share one image.
+   */
+  private baked(key: string, x: number, y: number, w: number, h: number, pad: number, paint: () => void, dw = w, dh = h, still = false) {
+    // Art still arriving changes the key, so nothing baked before its image loaded is kept.
+    const c = this.ctx, k = this.scale * this.ratio, fx = dw / w, fy = dh / h, key2 = `${key}|${this.pageArt.progress.done}`;
+    const m = this.sprites.enabled ? c.getTransform() : null, paintOn = (ctx: CanvasRenderingContext2D) => this.paintOn(ctx, paint);
+    // Unscaled and unrotated (plates, page words): blit on whole device pixels with the sub-pixel offset painted in, so it stays sharp.
+    if (still && m && fx === 1 && fy === 1 && !m.b && !m.c && Math.abs(m.a - k) < 1e-6 && Math.abs(m.d - k) < 1e-6) {
+      const X = m.a * x + m.e, Y = m.d * y + m.f, ix = Math.floor(X), iy = Math.floor(Y);
+      const sprite = this.sprites.get(key2, w, h, pad, k, paintOn, Math.round((X - ix) * 8) / 8, Math.round((Y - iy) * 8) / 8);
+      if (sprite) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(sprite.canvas, ix - sprite.origin, iy - sprite.origin); c.restore(); return; }
+    }
+    const sprite = m && this.sprites.get(key2, w, h, pad, k, paintOn);
+    if (!sprite) { c.save(); c.translate(x, y); c.scale(fx, fy); paint(); c.restore(); return; }
+    const o = sprite.origin / k;
+    c.drawImage(sprite.canvas, x - o * fx, y - o * fy, sprite.canvas.width / k * fx, sprite.canvas.height / k * fy);
+  }
+  /**
+   * Strokes the current path with a soft halo of `glow` about `blur` device pixels wide (three wider, fainter strokes
+   * instead of shadowBlur), then the `core` line of `width` on top when given.
+   */
+  private softStroke(glow: string, blur: number, core?: string, width = 1) {
+    const c = this.ctx, alpha = c.globalAlpha, spread = this.px(blur);
+    c.save(); c.strokeStyle = glow;
+    for (const [reach, strength] of [[1, .12], [.62, .2], [.3, .3]]) { c.globalAlpha = alpha * strength; c.lineWidth = width + spread * reach * 2; c.stroke(); }
+    c.restore();
+    if (core) { c.strokeStyle = core; c.lineWidth = width; c.stroke(); }
+  }
+  /** A small star with a soft glow (sizes rounded to half units so the sprites are shared). */
+  private spark(x: number, y: number, r: number, color: string, glow = color, blur = 6) {
+    r = Math.max(.5, Math.round(r * 2) / 2);
+    this.baked(`spark|${color}|${glow}|${blur}`, x - r, y - r, r * 2, r * 2, this.px(blur) + 1, () => {
+      const c = this.ctx; c.shadowColor = glow; c.shadowBlur = blur; this.star(r, r, r, color);
+    });
+  }
+  /** Nine-slice plate with a coloured glow of `blur` device pixels around it. */
+  private glowPlate(name: PageSprite, r: Rect, glow: string, blur: number) {
+    this.baked(`glow|${name}|${glow}|${blur}`, r.x, r.y, r.w, r.h, this.px(blur) + 1, () => {
+      const c = this.ctx; c.shadowColor = glow; c.shadowBlur = blur; this.pageArt.nine(c, name, 0, 0, r.w, r.h);
+    }, r.w, r.h, true);
+  }
+  /**
+   * Centred words with a soft shadow, painted once per text: `fill` is a colour (ink-centred like text()) or makes a
+   * gradient for the words' box, top to bottom.
+   */
+  private shadowText(text: string, x: number, y: number, size: number, weight: number, fill: string | ((c: CanvasRenderingContext2D, top: number, bottom: number) => CanvasGradient),
+    shadow: { color: string; blur: number; offsetY?: number }, maxWidth = 360) {
+    const c = this.ctx; this.fitFont(text, weight, size, x, 'center', maxWidth);
+    const w = Math.min(maxWidth, typeof c.measureText === 'function' ? c.measureText(text).width : text.length * size) + 4, h = size * 1.6;
+    const pad = this.px(shadow.blur + (shadow.offsetY ?? 0)) + 1;
+    this.baked(`text|${text}|${size}|${weight}|${typeof fill === 'string' ? fill : 'gradient'}|${shadow.color}|${shadow.blur}|${shadow.offsetY ?? 0}|${FONT}`, x - w / 2, y - h / 2, w, h, pad, () => {
+      const g = this.ctx; g.shadowColor = shadow.color; g.shadowBlur = shadow.blur; g.shadowOffsetY = shadow.offsetY ?? 0;
+      if (typeof fill === 'string') { this.text(text, w / 2, h / 2, size, fill, 'center', weight, maxWidth); return; }
+      g.font = `${weight} ${size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = fill(g, h / 2 - size / 2, h / 2 + size / 2); g.fillText(text, w / 2, h / 2, maxWidth);
+    });
+  }
   private rounded(x: number, y: number, w: number, h: number, r: number) {
     const c = this.ctx; r = Math.min(r, w / 2, h / 2);
     c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
@@ -1253,11 +1388,15 @@ export class GameApp {
   private icon(id: string, cx: number, cy: number, w: number, h = w) {
     this.assets.fit(this.ctx, id, cx - w / 2, cy - h / 2, w, h);
   }
-  private drawRotateGlyph(x: number, y: number, size: number, now: number) {
+  private drawRotateGlyph(x: number, y: number, size: number, now: number, shadow?: { color: string; blur: number }) {
     const angle = Math.max(0, now - this.rotationGuideAt) / 1200 * Math.PI * 2;
     this.ctx.save(); this.ctx.translate(x, y); this.ctx.rotate(angle);
-    // Same glyph as the dock's rotate tool, so the spinning hint reads as that tool.
-    if (this.pageArt.has('tool_rotate')) this.pageArt.fit(this.ctx, 'tool_rotate', 0, 0, size, size); else this.icon('icon_rotate', 0, 0, size);
+    // Same glyph as the dock's rotate tool, so the spinning hint reads as that tool; a shadowed one spins as a baked image.
+    const glyph = (cx: number, cy: number) => { if (this.pageArt.has('tool_rotate')) this.pageArt.fit(this.ctx, 'tool_rotate', cx, cy, size, size); else this.icon('icon_rotate', cx, cy, size); };
+    if (shadow) this.baked(`rotate|${shadow.color}|${shadow.blur}|${this.pageArt.has('tool_rotate')}`, -size / 2, -size / 2, size, size, this.px(shadow.blur) + 1, () => {
+      const g = this.ctx; g.shadowColor = shadow.color; g.shadowBlur = shadow.blur; glyph(size / 2, size / 2);
+    });
+    else glyph(0, 0);
     this.ctx.restore();
   }
   private button(r: Rect, label: string, style: 'primary' | 'secondary' | 'gold' = 'primary', enabled = true, textSize = 14) {
@@ -1318,6 +1457,11 @@ export class GameApp {
   private tile(x: number, y: number, size: number, tone = 0, muted = false) {
     const c = this.ctx, color = ((tone % TILE_IDS.length) + TILE_IDS.length) % TILE_IDS.length;
     c.save();
+    if (muted && this.sprites.enabled && this.pageArt.has(TILE_IDS[color])) {
+      c.globalAlpha *= .42;
+      this.baked(`grey|${TILE_IDS[color]}`, x, y, size, size, 0, () => { const g = this.ctx; g.filter = 'grayscale(1)'; this.pageArt.draw(g, TILE_IDS[color], 0, 0, size, size); });
+      c.restore(); return;
+    }
     if (muted) { c.globalAlpha *= .42; if ('filter' in c) c.filter = 'grayscale(1)'; }
     if (!this.pageArt.draw(c, TILE_IDS[color], x, y, size, size) && !this.assets.draw(c, TILE_IDS[color], x, y, size, size))
       this.panel({ x: x + 1, y: y + 1, w: size - 2, h: size - 2 }, muted ? '#b9a497' : TONES[color].base, size * .1);
@@ -1363,8 +1507,15 @@ export class GameApp {
     if (bomb) this.bombMark(x + (bomb.x + .5) * size, y + (bomb.y + .5) * size, size);
     const star = piece.star && piece.cells[0];
     if (star) {
-      this.ctx.save(); if (muted) { this.ctx.globalAlpha *= .42; if ('filter' in this.ctx) this.ctx.filter = 'grayscale(1)'; }
-      this.collectibleStar(x + (star.x + .5) * size, y + (star.y + .5) * size, size, piece.color ?? 0);
+      const sx = x + (star.x + .5) * size, sy = y + (star.y + .5) * size;
+      this.ctx.save();
+      if (muted && this.sprites.enabled) {
+        this.ctx.globalAlpha *= .42;
+        this.baked(`greyStar|${piece.color ?? 0}`, sx - size / 2, sy - size / 2, size, size, 0, () => { this.ctx.filter = 'grayscale(1)'; this.collectibleStar(size / 2, size / 2, size, piece.color ?? 0); });
+      } else {
+        if (muted) { this.ctx.globalAlpha *= .42; if ('filter' in this.ctx) this.ctx.filter = 'grayscale(1)'; }
+        this.collectibleStar(sx, sy, size, piece.color ?? 0);
+      }
       this.ctx.restore();
     }
     this.ctx.restore();
@@ -1398,9 +1549,9 @@ export class GameApp {
           if (!rows.includes(y) && !columns.includes(x) || !this.state.board[y][x] || this.state.board[y][x] > TILE_IDS.length) continue;
           this.tile(this.board.x + x * this.cell, this.board.y + y * this.cell, this.cell, piece.color ?? 0);
         }
-        c.save(); c.globalAlpha = .05 + .09 * pulse; c.shadowColor = color; c.shadowBlur = 14;
-        for (const y of rows) this.panel({ x: this.board.x, y: this.board.y + y * this.cell, w: this.board.w, h: this.cell }, '#ffffff', 4);
-        for (const x of columns) this.panel({ x: this.board.x + x * this.cell, y: this.board.y, w: this.cell, h: this.board.h }, '#ffffff', 4);
+        c.save(); c.globalAlpha = .05 + .09 * pulse;
+        const bands = [...rows.map(y => ({ x: this.board.x, y: this.board.y + y * this.cell, w: this.board.w, h: this.cell })), ...columns.map(x => ({ x: this.board.x + x * this.cell, y: this.board.y, w: this.cell, h: this.board.h }))];
+        for (const r of bands) { this.panel(r, '#ffffff', 4); this.softStroke(color, 14); }
         c.restore();
       }
     }
@@ -1409,9 +1560,11 @@ export class GameApp {
     const c = this.ctx; const now = Date.now();
     this.advanceDestruction(now); this.updateLevelClock(now);
     c.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
-    c.fillStyle = '#ebc5af'; c.fillRect(0, 0, this.width, this.height);
+    const game = this.screen === 'game' && !this.booting;
+    // The game page's still background covers every pixel itself.
+    if (!game || !this.stillBg.enabled || !this.pageArt.has('bg_game')) { c.fillStyle = '#ebc5af'; c.fillRect(0, 0, this.width, this.height); }
     c.translate(this.offsetX, this.offsetY); c.scale(this.scale, this.scale);
-    if (this.screen === 'game' && !this.booting) this.gameBg();
+    if (game) this.gameBg(now);
     if (this.booting) { this.drawLoading(now); return; }
     if (this.state.status !== this.lastStatus) {
       if (this.state.status === 'lost') this.sound.over(); else if (this.state.status === 'won') this.sound.win();
@@ -1482,15 +1635,15 @@ export class GameApp {
       // Lift: grow from tray size to board size while flying up to the finger.
       const piece = this.state.pieces[this.drag.index]!, target = this.dragPosition(), from = this.trayPlacement(this.drag.index, piece);
       const k = easeOut(Math.min(1, (now - this.drag.liftAt) / FEEL.liftMs));
-      const size = from.size + (this.cell - from.size) * k;
-      c.save(); c.shadowColor = '#02081f88'; c.shadowBlur = 8 + 10 * k; c.shadowOffsetY = 4 + 8 * k;
-      this.piece(piece, from.x + (target.x - from.x) * k, from.y + (target.y - from.y) * k, size, .96); c.restore();
+      const size = from.size + (this.cell - from.size) * k, bounds = getPieceBounds(piece);
+      this.lifted(piece, from.x + (target.x - from.x) * k, from.y + (target.y - from.y) * k, bounds.width * size, bounds.height * size);
     }
     this.drawReturn(now);
     this.drawParticles(now);
     this.drawGain(now);
     this.drawPop(now);
     this.drawFloats(now);
+    if (this.options.frameMeter && this.meterText) this.text(`帧追踪 ${this.meterText}`, 195, this.logicalH - Math.max(7, this.safeBottom / 2), 10, C.muted, 'center', 700);
     if (now - this.toast.at < 2300 && this.state.status === 'playing' && !this.overlay) {
       c.save(); c.globalAlpha = Math.min(1, (2300 - (now - this.toast.at)) / 220);
       const tw = Math.min(350, this.toast.text.length * 13 + 40); const ty = this.board.y + this.board.h - 44;
@@ -1529,11 +1682,10 @@ export class GameApp {
     this.pageArt.nine(c, 'plate_level', 195 - titleW / 2, top - 4, titleW, 44);
     this.text(title, 195, top + 18, 24, C.ink, 'center', 800, titleW - 34);
     const { plate, cells } = this.goalLayout();
-    c.save();
     // A goal that just moved glows warm for a moment.
-    c.shadowColor = '#ffd56a'; c.shadowBlur = Math.max(0, 1 - (now - this.goalPulseAt) / 700) * 14;
+    const pulse = Math.max(0, 1 - (now - this.goalPulseAt) / 700);
+    if (pulse > 0 && this.pageArt.has('plate_goal')) { c.save(); c.globalAlpha = pulse; this.glowPlate('plate_goal', plate, '#ffd56a', 14); c.restore(); }
     if (!this.pageArt.nine(c, 'plate_goal', plate.x, plate.y, plate.w, plate.h)) this.skin(plate, 'ui_task_strip');
-    c.restore();
     if (this.state.tutorial) { this.text(tx('填满整行或整列即可消除'), 195, plate.y + plate.h / 2, 15, C.ink, 'center', 700, plate.w - 30); return; }
     const goals = getLevelGoals(this.state), countSize = this.headerScale < 1 ? 22 : 25;
     goals.forEach((goal, i) => {
@@ -1565,10 +1717,8 @@ export class GameApp {
     const c = this.ctx, shown = Math.round(this.displayScore), rolling = shown !== this.state.score;
     // In WeChat the capsule owns the top row's right end, so the best score moves under the score.
     const score = { x: 62, y: top - 5, w: 146, h: 46 }, best = this.nativeHeader ? { x: 113, y: top + 50, w: 164, h: 40 } : { x: 214, y: top - 3, w: 164, h: 42 };
-    c.save();
-    c.shadowColor = '#ffd56a'; c.shadowBlur = this.newBestShown ? 10 : 0;
-    this.pageArt.nine(c, 'plate_score_big', score.x, score.y, score.w, score.h);
-    c.restore();
+    if (this.newBestShown && this.pageArt.has('plate_score_big')) this.glowPlate('plate_score_big', score, '#ffd56a', 10);
+    else this.pageArt.nine(c, 'plate_score_big', score.x, score.y, score.w, score.h);
     this.text(String(shown), score.x + score.w / 2, score.y + score.h / 2, rolling ? 32 : 30, C.ink, 'center', 800, score.w - 28);
     this.pageArt.nine(c, 'plate_level', best.x, best.y, best.w, best.h);
     this.pageArt.fit(c, 'crown_small', best.x + 26, best.y + best.h / 2 - 1, 30, 24);
@@ -1590,28 +1740,44 @@ export class GameApp {
     else if (kind === 'combo') this.text(tx('连'), x, y + 1, 19, C.warn, 'center', 900);
     else this.icon(kind === 'bombs' ? 'icon_bomb' : kind === 'lines' ? 'goal_lines' : 'goal_star_outline', x, y, 26);
   }
-  private drawBoard(now: number) {
-    const b = this.board, c = this.ctx;
-    c.save();
+  /** Board shake after big clears, plus the small downward nudge of a landing (logical units). */
+  private boardShift(now: number) {
     const impact = now - this.shake.at;
+    let x = 0, y = 0;
     if (impact < FEEL.shakeMs) {
       const power = this.shake.power * (1 - impact / FEEL.shakeMs) ** 2;
-      c.translate(Math.sin(impact * .11) * power, Math.cos(impact * .15) * power * .6);
+      x = Math.sin(impact * .11) * power; y = Math.cos(impact * .15) * power * .6;
     }
     // Landing: the whole board gives a tiny downward nudge, like a block knocked into a tray.
     const landed = this.placeFx ? now - this.placeFx.at : 1000;
-    if (landed < FEEL.nudgeMs) c.translate(0, Math.sin(landed / FEEL.nudgeMs * Math.PI) * 2.2);
-    // The cream clay tray (B_game): its rim sits about a third of a cell outside the wells; the lip is deeper at the bottom.
-    const rim = this.cell * .34;
-    if (!this.pageArt.nine(c, 'board_frame', b.x - rim, b.y - rim, b.w + rim * 2, b.h + rim * 2 + 4)) {
+    if (landed < FEEL.nudgeMs) y += Math.sin(landed / FEEL.nudgeMs * Math.PI) * 2.2;
+    return { x, y };
+  }
+  /** The cream clay tray (B_game): its rim sits about a third of a cell outside the wells; the lip is deeper at the bottom. */
+  private trayBox() { const b = this.board, rim = this.cell * .34; return { x: b.x - rim, y: b.y - rim, w: b.w + rim * 2, h: b.h + rim * 2 + 4 }; }
+  private paintTray() {
+    const b = this.board, c = this.ctx, r = this.trayBox(), well = this.pageArt.has('cell_empty');
+    if (!this.pageArt.nine(c, 'board_frame', r.x, r.y, r.w, r.h)) {
       this.skin({ x: b.x - 9, y: b.y - 9, w: b.w + 18, h: b.h + 18 }, 'ui_icon_button');
       this.panel({ x: b.x - 1, y: b.y - 1, w: b.w + 2, h: b.h + 2 }, '#071b45', 6);
     }
-    const well = this.pageArt.has('cell_empty');
-    const placing = this.placeFx && now - this.placeFx.at < FEEL.landMs ? this.placeFx : null;
     for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
       if (well) this.pageArt.draw(c, 'cell_empty', b.x + x * this.cell, b.y + y * this.cell, this.cell, this.cell);
       else this.assets.draw(c, 'ui_empty_cell', b.x + x * this.cell, b.y + y * this.cell, this.cell, this.cell);
+    }
+  }
+  private drawBoard(now: number) {
+    const b = this.board, c = this.ctx, shift = this.boardShift(now);
+    c.save();
+    // The tray and its 64 wells never change during play: part of the still scene at rest, a still layer while moving.
+    if (!this.trayInScene) {
+      const still = this.stillBoard.enabled && this.pageArt.has('cell_empty') && this.pageArt.has('board_frame')
+        && this.stillBoard.draw(c, `board|${b.x}|${b.y}|${b.w}`, c.getTransform(), this.trayBox(), ctx => this.paintOn(ctx, () => this.paintTray()), shift.x, shift.y);
+      c.translate(shift.x, shift.y);
+      if (!still) this.paintTray();
+    }
+    const placing = this.placeFx && now - this.placeFx.at < FEEL.landMs ? this.placeFx : null;
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
       const value = this.state.board[y][x];
       if (value > TILE_IDS.length) this.special(b.x + x * this.cell, b.y + y * this.cell, this.cell, value - 1);
       else if (value && !placing?.cells.some(p => p.x === x && p.y === y)) this.tile(b.x + x * this.cell, b.y + y * this.cell, this.cell, value - 1);
@@ -1666,11 +1832,11 @@ export class GameApp {
       }
       else this.panel({ x: cx - size * 1.5, y: cy - size * 1.5, w: size * 3, h: size * 3 }, '#ffb347aa', size * .3);
       c.globalAlpha = 1 - t;
-      c.shadowColor = '#ff9a3c'; c.shadowBlur = 24; c.strokeStyle = '#fff3c4'; c.lineWidth = 5 * (1 - t) + 1;
-      c.beginPath(); c.arc(cx, cy, size * (.4 + 1.9 * Math.min(1, t * 1.8)), 0, Math.PI * 2); c.stroke();
+      c.beginPath(); c.arc(cx, cy, size * (.4 + 1.9 * Math.min(1, t * 1.8)), 0, Math.PI * 2);
+      this.softStroke('#ff9a3c', 24, '#fff3c4', 5 * (1 - t) + 1);
       for (let k = 0; k < 8; k++) {
         const a = k * Math.PI / 4 + i, d = size * (.6 + 2.2 * t);
-        this.star(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 2 + (1 - t) * 5, k % 2 ? '#ffe6a6' : '#ffffff');
+        this.spark(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 2 + (1 - t) * 5, k % 2 ? '#ffe6a6' : '#ffffff', '#ff9a3c', 24);
       }
       c.restore();
     });
@@ -1690,24 +1856,27 @@ export class GameApp {
       c.globalAlpha = .35; c.strokeStyle = '#ffdc87'; c.lineWidth = 1.5;
       this.rounded(x + 2, y + 2, w - 4, h - 4, 7); c.stroke();
       c.globalAlpha = 1; c.translate(bx, by); c.rotate(-.35 + t * 1.1);
-      c.shadowColor = '#ffcb64'; c.shadowBlur = 12;
-      const d = 46 * (1 - t * .12);
-      if (!this.pageArt.has('tool_bomb')) this.icon('icon_bomb', 0, 0, d); else this.pageArt.fit(c, 'tool_bomb', 0, 0, d, d);
+      const d = 46 * (1 - t * .12), glowing = (size: number) => {
+        const g = this.ctx; g.shadowColor = '#ffcb64'; g.shadowBlur = 12;
+        if (!this.pageArt.has('tool_bomb')) this.icon('icon_bomb', 0, 0, size); else this.pageArt.fit(g, 'tool_bomb', 0, 0, size, size);
+      };
+      if (this.sprites.enabled) this.baked(`flyingBomb|${this.pageArt.has('tool_bomb')}`, -23, -23, 46, 46, this.px(12) + 1, () => { this.ctx.translate(23, 23); glowing(46); }, d, d);
+      else glowing(d);
       c.restore();
       return;
     }
     const t = fx.kind === 'bomb' ? (age - 460) / 660 : age / 1100;
     if (t >= 1) { this.destructionFx = null; return; }
-    c.save(); this.rounded(this.board.x, this.board.y, this.board.w, this.board.h, 6); c.clip();
+    c.save(); c.beginPath(); c.rect(this.board.x, this.board.y, this.board.w, this.board.h); c.clip();
     if (fx.kind === 'bomb') {
       c.globalAlpha = Math.max(0, 1 - t);
       this.panel({ x, y, w, h }, '#ffb65a55', 4);
       const radius = Math.max(2, w * .64 * Math.min(1, t * 2));
-      c.shadowColor = '#ffad54'; c.shadowBlur = 24; c.strokeStyle = '#fff0b4'; c.lineWidth = 4 * (1 - t) + 1;
-      c.beginPath(); c.arc(x + w / 2, y + h / 2, radius, 0, Math.PI * 2); c.stroke();
+      c.beginPath(); c.arc(x + w / 2, y + h / 2, radius, 0, Math.PI * 2);
+      this.softStroke('#ffad54', 24, '#fff0b4', 4 * (1 - t) + 1);
       for (let i = 0; i < 10; i++) {
         const angle = i * Math.PI / 5;
-        this.star(x + w / 2 + Math.cos(angle) * radius, y + h / 2 + Math.sin(angle) * radius, 2 + (1 - t) * 4, '#ffe6a6');
+        this.spark(x + w / 2 + Math.cos(angle) * radius, y + h / 2 + Math.sin(angle) * radius, 2 + (1 - t) * 4, '#ffe6a6', '#ffad54', 24);
       }
     } else {
       const modelW = this.cell * 3, modelH = modelW * .9;
@@ -1715,8 +1884,8 @@ export class GameApp {
       c.globalAlpha = Math.min(1, (1 - t) * 5);
       this.panel({ x: x, y: y + 2, w: Math.max(0, sweep - x), h: h - 4 }, '#ffe29a22', 3);
       this.icon('icon_bulldozer', sweep, y + h / 2, modelW, modelH);
-      c.shadowColor = '#ffe08e'; c.shadowBlur = 10;
-      this.line(sweep + modelW * .41, y + 6, sweep + modelW * .41, y + h - 6, '#fff0b488', 3);
+      c.beginPath(); c.moveTo(sweep + modelW * .41, y + 6); c.lineTo(sweep + modelW * .41, y + h - 6);
+      this.softStroke('#ffe08e', 10, '#fff0b488', 3);
     }
     c.restore();
   }
@@ -1776,8 +1945,7 @@ export class GameApp {
       }
       if (this.rotationMode && !(this.drag?.index === i && this.drag.moved)) {
         c.save(); c.globalAlpha = .5;
-        c.shadowColor = '#5a332255'; c.shadowBlur = 5;
-        this.drawRotateGlyph(slot.x + slot.w / 2, slot.y + slot.h / 2, 30, now); c.restore();
+        this.drawRotateGlyph(slot.x + slot.w / 2, slot.y + slot.h / 2, 30, now, { color: '#5a332255', blur: 5 }); c.restore();
       }
     });
   }
@@ -1831,7 +1999,8 @@ export class GameApp {
       c.translate(x + this.cell / 2, y + this.cell / 2); c.rotate(k * .7 * ((p.x + p.y) % 2 ? 1 : -1));
       this.tile(-size / 2, -size / 2, size, p.tone); c.restore();
     }
-    this.rounded(b.x, b.y, b.w, b.h, 4); c.clip();
+    // A plain rectangle clips cheaply (the wells' 4-unit corners sit under the tray's rim anyway).
+    c.beginPath(); c.rect(b.x, b.y, b.w, b.h); c.clip();
     // A warm light band sweeps each cleared row or column (fx_line_clear, B P04); code light is the fallback.
     const flash = Math.max(0, 1 - elapsed / 120), travel = Math.min(1, Math.max(0, (elapsed - 35) / 430));
     c.globalAlpha = flash * .55;
@@ -1853,9 +2022,8 @@ export class GameApp {
     if (multiple) {
       // Several lines or a combo: the clay tray glows in the cleared colour for a moment.
       c.save(); c.globalAlpha = Math.sin(Math.min(1, elapsed / duration) * Math.PI) * .7;
-      c.shadowColor = tone.base; c.shadowBlur = 20;
       this.rounded(b.x - 4, b.y - 4, b.w + 8, b.h + 8, 10);
-      c.strokeStyle = tone.light; c.lineWidth = 3; c.stroke();
+      this.softStroke(tone.base, 20, tone.light, 3);
       c.restore();
     }
   }
@@ -1867,14 +2035,23 @@ export class GameApp {
     const c = this.ctx, tone = TONES[fx.tone % TONES.length];
     const goal = this.goalLayout().cells[fx.goalIndex ?? 0];
     const endX = this.levelDefinition && goal ? goal.x + goal.w / 2 - 20 : 135, endY = this.levelDefinition && goal ? goal.cy : this.safeTop + 18;
-    c.save(); c.shadowColor = tone.base; c.shadowBlur = 12;
+    c.save();
+    const glow = this.px(12) + 1;
     for (let tail = 0; tail < 6; tail++) {
       const at = Math.max(0, t - tail * .035), eased = at * at * (3 - 2 * at);
       const x = fx.x + (endX - fx.x) * eased + Math.sin(eased * Math.PI) * 32;
       const y = fx.y + (endY - fx.y) * eased;
       c.globalAlpha = (1 - tail / 7) * Math.sin(Math.min(1, t * 2) * Math.PI / 2) * Math.min(1, (1 - t) * 5);
-      if (fx.star && !tail) { if (!this.pageArt.fit(c, 'goal_star', x, y, 22, 22).w) this.icon('goal_star_outline', x, y, 19); }
-      else { c.fillStyle = tail ? tone.light : '#ffffff'; c.beginPath(); c.arc(x, y, Math.max(1, 3.4 - tail * .45), 0, Math.PI * 2); c.fill(); }
+      // Each glowing dot is a baked image (shadowBlur per dot per frame cost phones a pass each).
+      if (fx.star && !tail) this.baked(`gainStar|${fx.tone}`, x - 11, y - 11, 22, 22, glow, () => {
+        const g = this.ctx; g.shadowColor = tone.base; g.shadowBlur = 12; if (!this.pageArt.fit(g, 'goal_star', 11, 11, 22, 22).w) this.icon('goal_star_outline', 11, 11, 19);
+      });
+      else {
+        const r = Math.max(1, 3.4 - tail * .45), fill = tail ? tone.light : '#ffffff';
+        this.baked(`gainDot|${fx.tone}|${fill}`, x - r, y - r, r * 2, r * 2, glow, () => {
+          const g = this.ctx; g.shadowColor = tone.base; g.shadowBlur = 12; g.fillStyle = fill; g.beginPath(); g.arc(r, r, r, 0, Math.PI * 2); g.fill();
+        });
+      }
     }
     c.restore();
   }
@@ -1889,7 +2066,7 @@ export class GameApp {
     if (word && this.praiseArt.drawRun(c, [word], 0, 0, word === 'praise_tutorial' ? 50 : 58)) {
       let below = 40;
       if (this.pop.combo) { this.praiseArt.drawRun(c, ['combo_label', 'glyph_x', ...digitSprites(this.pop.combo)], 0, below, 30, 2); below += 34; }
-      if (this.pop.detail) { c.shadowColor = '#fff3e2'; c.shadowBlur = 6; this.text(this.pop.detail, 0, below, Math.min(20, 330 / this.pop.detail.length), C.ink, 'center', 800); }
+      if (this.pop.detail) this.shadowText(this.pop.detail, 0, below, Math.min(20, 330 / this.pop.detail.length), 800, C.ink, { color: '#fff3e2', blur: 6 });
       c.restore();
       return;
     }
@@ -1898,13 +2075,13 @@ export class GameApp {
     c.font = `850 ${size}px ${FONT}`;
     const wide = typeof c.measureText === 'function' ? c.measureText(label).width : 0;
     if (wide > 300) { size = Math.max(16, Math.floor(size * 300 / wide)); c.font = `850 ${size}px ${FONT}`; }
-    // Languages without word art: thick clay-coloured words with a soft warm shadow (no outline, user rule).
-    c.textAlign = 'center'; c.textBaseline = 'middle';
-    const fill = c.createLinearGradient(0, -size / 2, 0, size / 2);
-    fill.addColorStop(0, scoring ? '#ffd45c' : '#f07b3a'); fill.addColorStop(1, scoring ? '#e59a17' : '#c2452c');
-    c.shadowColor = '#5a332288'; c.shadowBlur = 8; c.shadowOffsetY = 3;
-    c.fillStyle = fill; c.fillText(label, 0, 0);
-    if (this.pop.detail) { c.shadowBlur = 6; this.text(this.pop.detail, 0, 33, Math.min(20, 330 / this.pop.detail.length), C.ink, 'center', 800); }
+    // Languages without word art: thick clay-coloured words with a soft warm shadow (no outline, user rule), baked once.
+    this.shadowText(label, 0, 0, size, 850, (g, top, bottom) => {
+      const fill = g.createLinearGradient(0, top, 0, bottom);
+      fill.addColorStop(0, scoring ? '#ffd45c' : '#f07b3a'); fill.addColorStop(1, scoring ? '#e59a17' : '#c2452c');
+      return fill;
+    }, { color: '#5a332288', blur: 8, offsetY: 3 }, 300);
+    if (this.pop.detail) this.shadowText(this.pop.detail, 0, 33, Math.min(20, 330 / this.pop.detail.length), 800, C.ink, { color: '#5a332288', blur: 6, offsetY: 3 });
     if (!scoring) { this.star(-88, -22, 5, '#ffcf4a'); this.star(91, 12, 4, '#f39a4a'); }
     c.restore();
   }
@@ -1930,10 +2107,9 @@ export class GameApp {
       const pop = this.acquiredKind === kind && elapsed < 700 ? Math.sin(elapsed / 700 * Math.PI) : 0;
       c.save(); c.globalAlpha = this.state.tutorial ? .44 : 1;
       c.save(); c.translate(cx, r.y + 30); c.scale(1 + pop * .12, 1 + pop * .12);
-      if (active) { c.shadowColor = '#ffcf5a'; c.shadowBlur = 14; }
       if (this.pageArt.has('slot_tool') && this.pageArt.has(`tool_${kind}` as PageSprite)) {
-        this.pageArt.fit(c, 'slot_tool', 0, 2, 62, 62);
-        c.shadowBlur = 0;
+        if (active) this.baked('toolGlow', -31, -29, 62, 62, this.px(14) + 1, () => { const g = this.ctx; g.shadowColor = '#ffcf5a'; g.shadowBlur = 14; this.pageArt.fit(g, 'slot_tool', 31, 31, 62, 62); });
+        else this.pageArt.fit(c, 'slot_tool', 0, 2, 62, 62);
         this.pageArt.fit(c, `tool_${kind}` as PageSprite, 0, 2, kind === 'bulldozer' ? 50 : 42, 42);
       } else { this.skin({ x: -28, y: -25, w: 56, h: 56 }, 'ui_icon_button'); this.toolIcon(kind, 0, 2, 1.65); }
       c.restore();
@@ -2753,11 +2929,30 @@ export class GameApp {
 
   // ---------- page drawing helpers ----------
   /** Game page (B_game): apricot with the arch, lantern and tree along the top; extra height shows more plain apricot below. */
-  private gameBg() {
+  private paintGameBg() {
     const c = this.ctx, left = -this.offsetX / this.scale, w = this.width / this.scale;
     c.fillStyle = '#ebc5af'; c.fillRect(left, 0, w, this.logicalH);
     const art = this.pageArt.size('bg_game'), k = Math.max(w / art.w, this.logicalH / art.h);
     if (!this.pageArt.draw(c, 'bg_game', left + (w - art.w * k) / 2, 0, art.w * k, art.h * k)) this.assets.background(c, left, 0, w, this.logicalH);
+  }
+  /**
+   * The page behind the game. Painted once per size into a still layer (repainting the full-screen picture and the
+   * board's 64 wells each frame was most of a frame on phones); while the board rests the same image holds the tray too.
+   */
+  private gameBg(now: number) {
+    const box = { x: -this.offsetX / this.scale, y: 0, w: this.width / this.scale, h: this.logicalH };
+    this.trayInScene = false;
+    if (!this.stillBg.enabled || !this.pageArt.has('bg_game')) { this.paintGameBg(); return; }
+    const m = this.ctx.getTransform(), shift = this.boardShift(now), b = this.board, tray = this.pageArt.has('board_frame') && this.pageArt.has('cell_empty');
+    const bg = (ctx: CanvasRenderingContext2D) => this.paintOn(ctx, () => this.paintGameBg());
+    if (!shift.x && !shift.y && tray && this.stillScene.draw(this.ctx, `scene|${b.x}|${b.y}|${b.w}`, m, box, ctx => this.paintOn(ctx, () => { this.paintGameBg(); this.paintTray(); }))) {
+      this.trayInScene = true;
+      // The layers for a moving board are painted now, while the board is still, not on the first landing.
+      this.stillBg.prepare('bg', m, box, bg);
+      this.stillBoard.prepare(`board|${b.x}|${b.y}|${b.w}`, m, this.trayBox(), ctx => this.paintOn(ctx, () => this.paintTray()));
+      return;
+    }
+    if (!this.stillBg.draw(this.ctx, 'bg', m, box, bg)) this.paintGameBg();
   }
   private pageBg() {
     const c = this.ctx, left = -this.offsetX / this.scale, w = this.width / this.scale, h = this.logicalH;
@@ -2776,8 +2971,20 @@ export class GameApp {
     c.save();
     const room = this.fitFont(text, 800, size, x, align, maxWidth);
     c.textAlign = align; y = this.inkY(text, y);
-    // Dark ink needs no shadow; cream words on clay buttons get a soft warm-brown one.
-    if (color !== C.ink) { c.shadowColor = '#5a332266'; c.shadowBlur = Math.max(2, size * .1); c.shadowOffsetY = Math.max(1, size * .05); }
+    // Dark ink needs no shadow; cream words on clay buttons get a soft warm-brown one, baked once (pages scroll).
+    const blur = Math.max(2, size * .1), drop = Math.max(1, size * .05);
+    if (color !== C.ink && this.sprites.enabled && typeof c.measureText === 'function') {
+      const w = Math.min(room ?? Infinity, c.measureText(text).width) + 4, top = size * 1.25, h = size * 1.75;
+      const left = align === 'center' ? x - w / 2 : align === 'right' || align === 'end' ? x - w + 2 : x - 2;
+      const font = c.font, baseline = c.textBaseline, at = x - left;
+      this.baked(`words|${text}|${font}|${align}|${baseline}|${color}|${room ?? 0}`, left, y - top, w, h, this.px(blur + drop) + 1, () => {
+        const g = this.ctx; g.font = font; g.textAlign = align; g.textBaseline = baseline;
+        g.shadowColor = '#5a332266'; g.shadowBlur = blur; g.shadowOffsetY = drop; g.fillStyle = color;
+        if (room) g.fillText(text, at, top, room); else g.fillText(text, at, top);
+      }, w, h, true);
+      c.restore(); return;
+    }
+    if (color !== C.ink) { c.shadowColor = '#5a332266'; c.shadowBlur = blur; c.shadowOffsetY = drop; }
     c.fillStyle = color;
     if (room) c.fillText(text, x, y, room); else c.fillText(text, x, y);
     c.restore();
@@ -3493,9 +3700,7 @@ export class GameApp {
       c.save(); c.globalAlpha = t > .7 ? (1 - t) / .3 : 1;
       c.translate(f.x, f.y - t * 30); c.scale(pop, pop);
       if (f.sprites && this.praiseArt.drawRun(c, f.sprites, 0, 0, f.size * (f.sprites.length === 1 ? 1.5 : 1.15), -2)) { c.restore(); continue; }
-      c.font = `850 ${f.size}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.shadowColor = '#5a332288'; c.shadowBlur = f.size * .18; c.shadowOffsetY = f.size * .08;
-      c.fillStyle = f.color; c.fillText(tx(f.text), 0, 0); c.restore();
+      this.shadowText(tx(f.text), 0, 0, f.size, 850, f.color, { color: '#5a332288', blur: f.size * .18, offsetY: f.size * .08 }); c.restore();
     }
   }
   private burst(cells: (Cell & { tone?: number })[], combo = 0, cx = 3.5, cy = 3.5) {
@@ -3546,7 +3751,7 @@ export class GameApp {
         this.pageArt.fit(c, p.chip, 0, 0, p.size, p.size); c.restore();
         continue;
       }
-      const elapsed = (now - p.born) / 1000; c.save(); c.globalAlpha = Math.min(1, (p.life - (now - p.born)) / 200); c.shadowColor = p.color; c.shadowBlur = p.star ? 6 : 0; c.translate(p.x + p.vx * elapsed, p.y + p.vy * elapsed + 150 * elapsed * elapsed); c.rotate(elapsed * 3); c.fillStyle = p.color; if (p.star) this.star(0, 0, p.size * 1.4, p.color); else c.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * .65); c.restore();
+      const elapsed = (now - p.born) / 1000; c.save(); c.globalAlpha = Math.min(1, (p.life - (now - p.born)) / 200); c.translate(p.x + p.vx * elapsed, p.y + p.vy * elapsed + 150 * elapsed * elapsed); c.rotate(elapsed * 3); c.fillStyle = p.color; if (p.star) this.spark(0, 0, p.size * 1.4, p.color); else c.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * .65); c.restore();
     }
   }
 }

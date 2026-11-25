@@ -24,7 +24,8 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   page.on('response', response => { if (response.status() >= 400) errors.push(`HTTP ${response.status()}: ${response.url()}`); });
   await page.addInitScript(() => localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true'));
-  await page.goto(`http://127.0.0.1:${server.address().port}/?debug=1&home=0&stamina=free&unlock=all&test=off`);
+  // layers=off: every drawing goes straight to the screen canvas, where this smoke records it (src/ui/bake.ts caches some off-screen).
+  await page.goto(`http://127.0.0.1:${server.address().port}/?debug=1&home=0&stamina=free&unlock=all&test=off&layers=off`);
   await page.waitForFunction(() => (window.__game?.assets?.ready && !window.__game.booting));
   const read = () => page.evaluate(() => {
     const g = window.__game;

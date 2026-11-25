@@ -25,7 +25,7 @@ function boot(kind: 'miniprogram' | 'minigame') {
     for (const value of args) if (typeof value === 'number') assert.ok(Number.isFinite(value));
   };
   const ctx: any = {};
-  for (const method of ['setTransform', 'translate', 'scale', 'rotate', 'fillRect', 'beginPath', 'moveTo', 'lineTo', 'arcTo', 'arc', 'bezierCurveTo', 'closePath', 'clip', 'stroke', 'strokeText', 'fill', 'setLineDash']) {
+  for (const method of ['setTransform', 'translate', 'scale', 'rotate', 'fillRect', 'beginPath', 'moveTo', 'lineTo', 'arcTo', 'arc', 'bezierCurveTo', 'rect', 'closePath', 'clip', 'stroke', 'strokeText', 'fill', 'setLineDash']) {
     ctx[method] = (...args: any[]) => { finite(args); if (method === 'fillRect') paints++; };
   }
   // Record the visible board and candidate geometry rather than hard-coding
