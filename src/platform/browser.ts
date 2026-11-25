@@ -4,7 +4,7 @@ import { CAMPAIGN_STORAGE_KEY, sanitizeCampaign, type CampaignProgress } from '.
 import { ECONOMY_STORAGE_KEY, sanitizeEconomy, type EconomyState } from '../services/economy';
 import { createUnavailableLeaderboard } from '../services/leaderboard';
 import { isBrowserTestConvenience, isBrowserTestUnlock, STORE_BUILD } from '../services/testing';
-import { createAdMobInterstitial, createAdMobRewarded, createAdMobSession, nativeAdMob } from '../services/admob';
+import { createAdLog, createAdMobInterstitial, createAdMobRewarded, createAdMobSession, nativeAdMob, nativeConsent, type AdDiagnostics, type ConsentDebug } from '../services/admob';
 import type { AdUnits } from '../config/store-release';
 import { nativeAnalytics } from '../services/analytics';
 import { createPlayBilling, createPreviewBilling, nativePurchases } from '../services/billing';
@@ -110,14 +110,31 @@ const previewParams = new URLSearchParams(SEARCH);
 // test units, or the company's in `npm run build:release` (src/config/store-release.ts).
 const AD_UNITS = typeof __ADMOB_UNITS__ !== 'undefined' ? __ADMOB_UNITS__ : null;
 const admob = STORE_BUILD && AD_UNITS ? nativeAdMob() : null;
-// Store app: consent first (UMP), then the SDK; an interstitial stays preloaded.
-const adSession = admob && AD_UNITS ? createAdMobSession(admob, AD_UNITS.testing) : null;
-const interstitial = admob && adSession && AD_UNITS ? createAdMobInterstitial(admob, AD_UNITS.interstitial, AD_UNITS.testing, adSession) : undefined;
-interstitial?.preload();
+// Test builds (Google's test units) log consent and ad steps and may pick a UMP debug region; a release has neither.
+const adLog = admob && AD_UNITS?.testing ? createAdLog() : null;
+const CONSENT_DEBUG_KEY = 'wood-blocks.consent-debug.v1';
+function readConsentDebug(): ConsentDebug {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CONSENT_DEBUG_KEY) ?? '{}') as Partial<ConsentDebug>;
+    return { region: (['eea', 'other', 'us_state'] as const).find(r => r === saved.region) ?? '', fail: saved.fail === 'update' || saved.fail === 'form' ? saved.fail : '' };
+  } catch { return { region: '', fail: '' }; }
+}
+// Store app: consent first (UMP, every launch), then the SDK only if canRequestAds; an interstitial stays preloaded.
+const adSession = admob && AD_UNITS ? createAdMobSession(admob, nativeConsent(), AD_UNITS.testing, { log: adLog?.add, debug: readConsentDebug }) : null;
+const interstitial = admob && adSession && AD_UNITS ? createAdMobInterstitial(admob, AD_UNITS.interstitial, AD_UNITS.testing, adSession, adLog?.add) : undefined;
+const adDiagnostics: AdDiagnostics | undefined = adLog && adSession ? {
+  lines: adLog.lines, state: adSession.state, allowed: adSession.allowed, blocked: adSession.blocked, debug: readConsentDebug,
+  setDebug(debug) { try { localStorage.setItem(CONSENT_DEBUG_KEY, JSON.stringify(debug)); } catch { /* private mode */ } },
+  recheck: reset => adSession.restart(reset).finally(() => interstitial?.preload()),
+  privacyOptions: adSession.showPrivacyOptions,
+} : undefined;
 // Store app: Google Play Billing. Local preview: instant fake purchases. Plain web: coins-only shop.
 const playBilling = STORE_BUILD ? nativePurchases() : null;
 const billing = playBilling ? createPlayBilling(playBilling) : !STORE_BUILD && isBrowserTestConvenience(LOCAL_HOST, SEARCH) ? createPreviewBilling() : undefined;
-const app = new GameApp({ canvas, imageFactory: typeof Image === 'function' ? () => new Image() : undefined, assetBasePath: './assets/ui/', width: holder.clientWidth, height: holder.clientHeight, pixelRatio: window.devicePixelRatio || 1, ...PHONE, initialBest: readBest(), onBest: writeBest, tutorialSeen: readTutorialSeen(), onTutorialSeen: writeTutorialSeen, initialCampaign: readCampaign(), onCampaignChange: writeCampaign, initialEconomy: readEconomy(), onEconomyChange: writeEconomy, leaderboard: createUnavailableLeaderboard(), testUnlockAll: isBrowserTestUnlock(LOCAL_HOST, SEARCH), testConvenience: isBrowserTestConvenience(LOCAL_HOST, SEARCH), rewarded: admob && adSession && AD_UNITS ? createAdMobRewarded(admob, AD_UNITS.rewarded, AD_UNITS.testing, adSession) : createUnavailableRewarded(), billing, interstitial, analytics: STORE_BUILD ? nativeAnalytics() ?? undefined : undefined, ...(adSession ? { privacy: { required: adSession.privacyRequired, show: adSession.showPrivacyOptions } } : {}), ...(STORE_BUILD ? { adsAvailable: () => admob !== null } : {}), ...(previewParams.get('ads') === 'off' ? { adsAvailable: () => false } : {}), audioFactory: browserAudio, initialSound: readSound(), onSoundChange: writeSound, version: APP_VERSION, locale: LOCALE, onLocaleChange: writeLocale, initialMeta: readMeta(), onMetaChange: writeMeta, initialTuner: readTuner(), onTunerChange: writeTuner, startScreen: previewParams.get('home') === '0' ? 'game' : 'home', staminaFree: previewParams.get('stamina') === 'free', onFeedback: kind => { try { navigator.vibrate?.(kind === 'tick' || kind === 'place' ? 10 : 25); } catch { /* optional */ } }, requestFrame: cb => requestAnimationFrame(cb), cancelFrame: id => cancelAnimationFrame(id), onStatus: text => { document.querySelector('#status')!.textContent = text; } });
+const app = new GameApp({ canvas, imageFactory: typeof Image === 'function' ? () => new Image() : undefined, assetBasePath: './assets/ui/', width: holder.clientWidth, height: holder.clientHeight, pixelRatio: window.devicePixelRatio || 1, ...PHONE, initialBest: readBest(), onBest: writeBest, tutorialSeen: readTutorialSeen(), onTutorialSeen: writeTutorialSeen, initialCampaign: readCampaign(), onCampaignChange: writeCampaign, initialEconomy: readEconomy(), onEconomyChange: writeEconomy, leaderboard: createUnavailableLeaderboard(), testUnlockAll: isBrowserTestUnlock(LOCAL_HOST, SEARCH), testConvenience: isBrowserTestConvenience(LOCAL_HOST, SEARCH), rewarded: admob && adSession && AD_UNITS ? createAdMobRewarded(admob, AD_UNITS.rewarded, AD_UNITS.testing, adSession, adLog?.add) : createUnavailableRewarded(), billing, interstitial, adDiagnostics, analytics: STORE_BUILD ? nativeAnalytics() ?? undefined : undefined, ...(adSession ? { privacy: { required: adSession.privacyRequired, show: adSession.showPrivacyOptions } } : {}), ...(STORE_BUILD ? { adsAvailable: () => admob !== null && !adSession?.blocked() } : {}), ...(previewParams.get('ads') === 'off' ? { adsAvailable: () => false } : {}), audioFactory: browserAudio, initialSound: readSound(), onSoundChange: writeSound, version: APP_VERSION, locale: LOCALE, onLocaleChange: writeLocale, initialMeta: readMeta(), onMetaChange: writeMeta, initialTuner: readTuner(), onTunerChange: writeTuner, startScreen: previewParams.get('home') === '0' ? 'game' : 'home', staminaFree: previewParams.get('stamina') === 'free', onFeedback: kind => { try { navigator.vibrate?.(kind === 'tick' || kind === 'place' ? 10 : 25); } catch { /* optional */ } }, requestFrame: cb => requestAnimationFrame(cb), cancelFrame: id => cancelAnimationFrame(id), onStatus: text => { document.querySelector('#status')!.textContent = text; } });
+// Consent runs at every launch without holding up play (the tutorial works offline); a refusal hides the ad entries.
+if (adSession) void adSession.start().catch(() => undefined).finally(() => app.adsChanged());
+interstitial?.preload();
 const point = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 let activePointer: number | null = null;
 canvas.addEventListener('pointerdown', e => { if (e.button !== 0 || activePointer !== null) return; e.preventDefault(); activePointer = e.pointerId; canvas.focus(); canvas.setPointerCapture(e.pointerId); const p = point(e); app.pointerDown(p.x, p.y, e.pointerType === 'touch'); });

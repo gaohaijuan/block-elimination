@@ -12,7 +12,12 @@
   - `tests/testing.test.ts` 检查开关逻辑和构建产物。
 - **激励视频**:`src/services/admob.ts`,通过原生桥调用 `@capacitor-community/admob`。只有“看完得奖励、再关闭”才算完成,中途关闭算取消,加载失败算不可用;测试在 `tests/admob.test.ts`。
   - 调试包只用 Google 公开的**测试**广告:App ID `ca-app-pub-3940256099942544~3347511713`,激励视频位 `ca-app-pub-3940256099942544/5224354917`。正式 ID 填在 `store-release.json`,只进正式包(见下面「正式包」)。
-- **隐私同意**:第一次请求广告前走 Google UMP(`createAdMobSession`),欧洲经济区/英国/瑞士弹同意表;拒绝也能玩,只是不请求广告(看视频入口提示暂不可用)。需要时设置里出现“隐私选项”。正式上线前要在 AdMob 后台“隐私和消息”里建好 GDPR 消息。
+- **隐私同意(0.5.1 起)**:Google UMP 3.2.0(`play-services-ads` 24.7.0 解析到的版本),经应用自带的原生插件 `AdConsentPlugin.java`(`window.Capacitor.Plugins.AdConsent`)调用;AdMob 插件自带的同意接口在更新失败时拿不到 SDK 存的资格,所以不用。门控在 `createAdMobSession`(`src/services/admob.ts`),测试在 `tests/admob.test.ts`:
+  - 每次启动先更新同意信息(不挡游戏,离线也能直接玩教学);更新成功后调 `loadAndShowConsentFormIfRequired`,只在 UMP 认为需要时弹表。
+  - 只有 `canRequestAds` 为真才初始化广告 SDK、加载激励和插屏。更新或表单失败时只用 SDK 自己存的资格(`canRequestAds()`);状态未知或不允许就**零广告请求**,看视频提示“视频暂不可用”,下一次看视频时再试更新。
+  - 更新成功但不允许(拒绝)时隐藏看视频入口,直到“隐私选项”改了选择;隐私选项入口按 `privacyOptionsRequirementStatus` 出现在设置里,改完立刻按新状态放行或拦截。
+  - 隐私政策:应用里还没有链接(公开网址未定,见 PLAY_CONSOLE.md);定了网址后在设置里加一行。
+  - **测试包诊断**(只在调试包,Google 测试广告位):设置 →“广告同意诊断”。显示 UMP 状态、canRequestAds、隐私选项需要与否、上次结果和错误码,以及同意和广告请求的先后记录(不含任何 ID,也写到 logcat `[ads]`)。可选测试地区(真实网络 / EEA / 其他地区 / 美国受管州,UMP debugGeography)、模拟更新失败或表单失败,以及重置同意后重查。地区覆盖和重置只在可调试的包里生效,正式包的原生插件忽略它们,JS 也不传。
 - **插屏**:规则见 SYSTEMS.md §6;测试位 `ca-app-pub-3940256099942544/1033173712`。
 - **内购**:`@capgo/native-purchases` 7.19.3(Play 结算库 8.3)。商品表与规则见 SYSTEMS.md §5;Play 后台要按表建 8 个“一次性商品”(id 必须一字不差)。电脑预览用假结算(立即成功)。
 - **数据统计**:`src/services/analytics.ts` 已埋点(level_start / level_end / endless_end / tutorial_complete / ad_rewarded / ad_interstitial / shop_open / purchase_granted)。要真正上报:建 Firebase 项目(公司账号)→ 下载 `google-services.json` 放进 `android/app/` → `npm i @capacitor-firebase/analytics@7.5.0 firebase` → `npx cap sync android`。没装之前什么都不发。

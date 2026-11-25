@@ -12,6 +12,7 @@ import type { AnalyticsGateway, AnalyticsParams } from '../services/analytics';
 import { chestReady, claimChest, claimTask, recordTask, sanitizeTasks, tasksBadge, tasksFor, TASK_CHEST, TASK_COINS, type TaskKind } from '../services/tasks';
 import { adShown, countBreak, interstitialDue, startPacing, type AdPacing, type InterstitialGateway } from '../services/interstitial';
 import { coinBonus, COIN_PACKS, grantPurchase, productDef, superPackLeft, type BillingGateway, type ProductId, type StorePrice } from '../services/purchases';
+import type { AdDiagnostics, ConsentDebug } from '../services/admob';
 import { createUnavailableLeaderboard, type LeaderboardGateway, type LeaderboardResult, type LeaderboardScope } from '../services/leaderboard';
 import { COLOR_NAMES, TILE_IDS, STAR_TILE_IDS } from '../core/colors';
 import { UiAssets } from './assets';
@@ -67,6 +68,8 @@ type Options = {
   analytics?: AnalyticsGateway;
   /** Store app: Google UMP privacy options (a settings entry appears when the region requires it). */
   privacy?: { required(): boolean; show(): Promise<void> };
+  /** Store test builds only: the consent and ad diagnostics page (src/services/admob.ts). */
+  adDiagnostics?: AdDiagnostics;
   /** Cloud ad switch (src/services/remote-ads.ts); false hides every ad entry. Absent = shown (previews). */
   adsAvailable?: () => boolean;
   initialBest?: number; onBest?: (score: number) => void;
@@ -223,10 +226,11 @@ export class GameApp {
   private bestScore = 0;
   private pop: { text: string; at: number; detail?: string; combo?: number } = { text: '', at: 0 };
   private toast = { text: '', at: 0 };
-  private overlay: 'levels' | 'lesson' | 'leaderboard' | 'settings' | 'acquire' | 'checkin' | 'stamina' | 'shop' | 'tasks' | 'homeSettings' | 'language' | 'tuner' | null = null;
+  private overlay: 'levels' | 'lesson' | 'leaderboard' | 'settings' | 'acquire' | 'checkin' | 'stamina' | 'shop' | 'tasks' | 'homeSettings' | 'language' | 'tuner' | 'adDiag' | null = null;
   /** Difficulty tuner (test builds): chosen versions, the level on screen and a running bot demo. */
   private tuner: TunerState = { preset: 'standard', picks: {} };
   private tunerLevel = 0;
+  private diagTimer: ReturnType<typeof setTimeout> | 0 = 0;
   private autoplay: { kind: 'expert' | 'casual'; random: () => number; timer: ReturnType<typeof setTimeout> | null } | null = null;
   private tunerView: 'level' | 'grid' = 'level';
   /** Live check on the tuner page: the first games of the audit's list (src/core/bots.ts), played a slice per frame. */
@@ -382,6 +386,7 @@ export class GameApp {
     this.pointerCancel();
     if (o === 'language') this.overlay = 'homeSettings';
     else if (o === 'checkin' || o === 'stamina' || o === 'shop' || o === 'homeSettings' || o === 'tuner') this.overlay = null;
+    else if (o === 'adDiag') this.overlay = 'homeSettings';
     else if (o === 'leaderboard') { this.closeRanking(); return true; }
     else if (o === 'levels') { if (this.screen === 'home') this.overlay = null; else this.returnToEndless(); }
     else if (o === 'acquire') { void this.acquireAction(2); return true; }
@@ -395,7 +400,7 @@ export class GameApp {
   }
   pause() { this.sound.suspend(); this.updateLevelClock(); this.paused = true; this.stopLevelClock(); this.pointerCancel(); if (this.frame !== null) this.options.cancelFrame(this.frame); this.frame = null; }
   resume() { if (this.disposed) return; this.sound.resume(); this.paused = false; this.levelClockAt = null; this.postponeGuide(); this.refreshStore(); this.invalidate(); }
-  destroy() { this.stopAutoplay(); this.stopLiveCheck(); if (this.homeTimer !== null) clearTimeout(this.homeTimer); this.homeTimer = null; if (this.bootTimer !== null) clearTimeout(this.bootTimer); this.bootTimer = null; this.pause(); this.disposed = true; this.pendingDestruction = null; this.assets.dispose(); this.sessionVersion++; this.rankingVersion++; this.options.rewarded?.dispose(); this.leaderboard.dispose?.(); this.particles = []; this.clearFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; }
+  destroy() { this.stopAutoplay(); this.stopLiveCheck(); if (this.diagTimer) clearTimeout(this.diagTimer); if (this.homeTimer !== null) clearTimeout(this.homeTimer); this.homeTimer = null; if (this.bootTimer !== null) clearTimeout(this.bootTimer); this.bootTimer = null; this.pause(); this.disposed = true; this.pendingDestruction = null; this.assets.dispose(); this.sessionVersion++; this.rankingVersion++; this.options.rewarded?.dispose(); this.leaderboard.dispose?.(); this.particles = []; this.clearFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; }
   private stopLevelClock() {
     if (this.levelClockTimer !== null) clearTimeout(this.levelClockTimer);
     this.levelClockTimer = null; this.levelClockAt = null;
@@ -1432,8 +1437,9 @@ export class GameApp {
     else if (this.overlay === 'homeSettings') this.drawHomeSettings();
     else if (this.overlay === 'language') this.drawLanguage();
     else if (this.overlay === 'tuner') { if (this.tunerView === 'grid') this.drawTunerGrid(); else this.drawTunerPage(); }
+    else if (this.overlay === 'adDiag') this.drawAdDiagnostics();
     else if (this.screen === 'game' && this.state.status !== 'playing' && now - this.resultAt > 520) this.drawModal();
-    if (this.overlay === 'checkin' || this.overlay === 'stamina' || this.overlay === 'shop' || this.overlay === 'tasks' || this.overlay === 'homeSettings' || this.overlay === 'language' || this.overlay === 'tuner') this.drawPageToast(now);
+    if (this.overlay === 'checkin' || this.overlay === 'stamina' || this.overlay === 'shop' || this.overlay === 'tasks' || this.overlay === 'homeSettings' || this.overlay === 'language' || this.overlay === 'tuner' || this.overlay === 'adDiag') this.drawPageToast(now);
   }
   /** Ends the loading screen once everything requested has loaded or failed (art callbacks, not frames, drive this). */
   private checkBoot() {
@@ -2469,7 +2475,7 @@ export class GameApp {
   }
   // ---------- Home, check-in, stamina, shop (docs/SYSTEMS.md) ----------
   private get pageMode() {
-    return this.overlay === 'checkin' || this.overlay === 'stamina' || this.overlay === 'shop' || this.overlay === 'tasks' || this.overlay === 'homeSettings' || this.overlay === 'language' || this.overlay === 'tuner' ||
+    return this.overlay === 'checkin' || this.overlay === 'stamina' || this.overlay === 'shop' || this.overlay === 'tasks' || this.overlay === 'homeSettings' || this.overlay === 'language' || this.overlay === 'tuner' || this.overlay === 'adDiag' ||
       (this.screen === 'home' && !this.overlay);
   }
   private saveMeta(meta: MetaState) {
@@ -2500,7 +2506,7 @@ export class GameApp {
     this.announce(tx('主页。可以闯关、无尽挑战、签到、进入商城和排行榜。'));
     this.invalidate();
   }
-  private openPage(overlay: 'checkin' | 'stamina' | 'shop' | 'tasks' | 'homeSettings' | 'language' | 'tuner') {
+  private openPage(overlay: 'checkin' | 'stamina' | 'shop' | 'tasks' | 'homeSettings' | 'language' | 'tuner' | 'adDiag') {
     this.stopRotation(); this.pointerCancel(); this.overlay = overlay; this.toast.at = 0;
     if (overlay === 'shop') { this.refreshStore(); this.track('shop_open'); this.shopScroll = 0; }
     this.invalidate();
@@ -2575,7 +2581,9 @@ export class GameApp {
     const now = Date.now();
     if (id === 'close') { this.overlay = this.overlay === 'language' ? 'homeSettings' : null; this.invalidate(); return; }
     if (id === 'language') { this.openPage('language'); return; }
-    if (id === 'privacy') { try { await this.options.privacy?.show(); } catch { /* Form unavailable offline. */ } return; }
+    if (id === 'privacy') { try { await this.options.privacy?.show(); } catch { /* Form unavailable offline. */ } this.adsChanged(); return; }
+    if (id === 'adDiag') { this.openPage('adDiag'); return; }
+    if (id.startsWith('diag:')) { await this.adDiagnosticsAction(id.slice(5)); return; }
     if (id.startsWith('lang:')) { this.changeLocale(id.slice(5)); return; }
     // "闯关" opens level select; its big button continues (free when resuming) or starts the next level (costs stamina).
     if (id === 'play') { this.openLevels(); return; }
@@ -2987,6 +2995,7 @@ export class GameApp {
       ...(privacy ? [{ id: 'privacy', icon: 'icon_privacy' as PageSprite, label: tx('隐私选项') }] : []),
       ...(restore ? [{ id: 'restore', icon: 'icon_restore' as PageSprite, label: tx('恢复购买') }] : []),
       ...(this.testTools ? [{ id: 'tuner', icon: 'icon_settings' as PageSprite, label: '难度调试' }] : []),
+      ...(this.options.adDiagnostics ? [{ id: 'adDiag', icon: 'icon_privacy' as PageSprite, label: '广告同意诊断' }] : []),
     ];
     const r = this.dialogRect(350, 96 + rows.length * 62 + 30);
     this.dialogFrame(r, tx('设置'));
@@ -3005,6 +3014,63 @@ export class GameApp {
       c.restore();
     });
     if (this.options.version) this.text(tx('版本 {0}', this.options.version), 195, r.y + r.h - 24, 14, C.ink, 'center', 700);
+  }
+  /** Store test builds: UMP state, debug region, simulated failures and the consent / ad steps in order (no IDs). */
+  private drawAdDiagnostics() {
+    const diag = this.options.adDiagnostics, c = this.ctx;
+    if (!diag) { this.overlay = 'homeSettings'; return; }
+    this.pageBg(); this.backButton();
+    const top = this.safeTop + 4;
+    this.text('广告同意诊断（测试包）', 195, top + 22, 19, C.ink, 'center', 800, 260);
+    const s = diag.state(), debug = diag.debug(), yes = (v: boolean) => v ? '是' : '否';
+    const facts = [
+      `UMP 状态：${s?.status ?? '未知'}　可请求广告 canRequestAds：${s ? yes(s.canRequestAds) : '未知'}`,
+      `隐私选项入口：${s ? (s.privacyOptions ? '需要' : '不需要') : '未知'}　上次结果：${!s ? '无' : s.ok ? '成功' : `失败${s.error !== undefined ? `（错误码 ${s.error}）` : ''}`}`,
+      `广告请求：${diag.allowed() ? '放行' : diag.blocked() ? '拦截（已拒绝）' : '不请求（状态未知）'}`,
+    ];
+    let y = top + 50;
+    const box = { x: 12, y, w: 366, h: 74 };
+    this.panel(box, '#fbe7d4', 14, '#d9b59b');
+    facts.forEach((line, i) => this.text(line, box.x + 12, box.y + 15 + i * 22, 12, C.ink, 'left', 700, box.w - 24));
+    y += box.h + 10;
+    const choices = (label: string, items: [string, string, boolean][]) => {
+      this.text(label, 14, y + 15, 13, C.ink, 'left', 800, 70);
+      const w = (390 - 84 - 12 - (items.length - 1) * 6) / items.length;
+      items.forEach(([id, text, on], i) => {
+        const r = { x: 84 + i * (w + 6), y, w, h: 30 };
+        this.hit(id, r);
+        c.save(); this.pressScale(id, r); this.pageButton(null, on ? 'btn_terracotta' : 'btn_cream', r, text, 12); c.restore();
+      });
+      y += 38;
+    };
+    choices('测试地区', [['diag:region:', '真实网络', debug.region === ''], ['diag:region:eea', 'EEA', debug.region === 'eea'], ['diag:region:other', '其他地区', debug.region === 'other'], ['diag:region:us_state', '美国受管州', debug.region === 'us_state']]);
+    choices('模拟失败', [['diag:fail:', '无', debug.fail === ''], ['diag:fail:update', '更新失败', debug.fail === 'update'], ['diag:fail:form', '表单失败', debug.fail === 'form']]);
+    this.text('地区和模拟失败在下次检查时生效；换地区前先重置。', 195, y + 6, 11, C.muted, 'center', 700, 360);
+    y += 18;
+    ([['diag:recheck', '按此设置重新检查', 'btn_mint'], ['diag:reset', '重置同意后检查', 'btn_cream'], ['diag:privacy', '打开隐私选项', 'btn_cream']] as const).forEach(([id, label, sprite], i) => {
+      const r = { x: 12 + i * 124, y, w: 118, h: 36 };
+      this.hit(id, r);
+      c.save(); this.pressScale(id, r); this.pageButton(null, sprite, r, label, 12); c.restore();
+    });
+    y += 46;
+    const log = { x: 12, y, w: 366, h: this.logicalH - this.safeBottom - 8 - y };
+    this.panel(log, '#fff3e2', 14, '#d9b59b');
+    // Newest steps last; long state lines wrap rather than shrink.
+    const rows = Math.max(1, Math.floor((log.h - 12) / 16)), lines = diag.lines().flatMap(line => this.wrapLines(line, log.w - 20, 11, 600)).slice(-rows);
+    if (!lines.length) this.text('还没有记录', 195, log.y + 20, 12, C.muted, 'center', 700);
+    lines.forEach((line, i) => this.text(line, log.x + 10, log.y + 14 + i * 16, 11, C.ink, 'left', 600, log.w - 20));
+    // The log fills in from native callbacks; look again twice a second while the page is open.
+    if (!this.diagTimer) this.diagTimer = setTimeout(() => { this.diagTimer = 0; if (this.overlay === 'adDiag') this.invalidate(); }, 500);
+  }
+  private async adDiagnosticsAction(action: string) {
+    const diag = this.options.adDiagnostics;
+    if (!diag) return;
+    const debug = diag.debug();
+    if (action.startsWith('region:')) diag.setDebug({ ...debug, region: action.slice(7) as ConsentDebug['region'] });
+    else if (action.startsWith('fail:')) diag.setDebug({ ...debug, fail: action.slice(5) as ConsentDebug['fail'] });
+    else if (action === 'recheck' || action === 'reset') { this.invalidate(); await diag.recheck(action === 'reset'); }
+    else if (action === 'privacy') await diag.privacyOptions();
+    this.adsChanged();
   }
   /** Q06: the languages as pressed clay rows in two columns; the current one is lifted with a terracotta tick. */
   private drawLanguage() {

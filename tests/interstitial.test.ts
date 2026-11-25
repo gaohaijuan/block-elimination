@@ -18,20 +18,24 @@ test('interstitials wait for level 8, every third result, 90 s apart, and never 
   assert.deepEqual(after, { breaks: 0, lastAt: t0 + gapMs });
 });
 
-/** The AdMob bridge, recording calls; consent and show outcomes are scripted. */
+/** The AdMob and AdConsent bridges, recording calls; consent and show outcomes are scripted. */
 function fakeAdMob(options: { consent?: 'required' | 'none' | 'blocked' | 'error'; load?: boolean; show?: 'dismiss' | 'fail' } = {}) {
   const calls: string[] = [], listeners = new Map<string, () => void>();
-  const info = (status: string, can = true, privacy = 'NOT_REQUIRED') => ({ status, isConsentFormAvailable: true, canRequestAds: can, privacyOptionsRequirementStatus: privacy });
+  const state = (ok: boolean, status: string, canRequestAds: boolean, privacyOptions = false) => ({ ok, status, canRequestAds, privacyOptions });
   return {
     calls,
-    plugin: {
-      async requestConsentInfo() {
+    consent: {
+      async cached() { calls.push('cached'); return state(true, 'UNKNOWN', false); },
+      async update() {
         calls.push('consent');
-        if (options.consent === 'error') throw new Error('offline');
-        return options.consent === 'required' ? info('REQUIRED', false, 'REQUIRED') : options.consent === 'blocked' ? info('REQUIRED', false) : info('NOT_REQUIRED');
+        if (options.consent === 'error') return state(false, 'UNKNOWN', false);
+        return options.consent === 'required' || options.consent === 'blocked' ? state(true, 'REQUIRED', false, options.consent === 'required') : state(true, 'NOT_REQUIRED', true);
       },
-      async showConsentForm() { calls.push('form'); return options.consent === 'blocked' ? { ...info('REQUIRED', false), isConsentFormAvailable: true } : info('OBTAINED', true, 'REQUIRED'); },
-      async showPrivacyOptionsForm() { calls.push('privacy'); },
+      async showIfRequired() { calls.push('form'); return options.consent === 'blocked' ? state(true, 'REQUIRED', false) : options.consent === 'required' ? state(true, 'OBTAINED', true, true) : state(true, 'NOT_REQUIRED', true); },
+      async showPrivacyOptions() { calls.push('privacy'); return state(true, 'OBTAINED', true, true); },
+      async reset() { calls.push('reset'); return state(true, 'UNKNOWN', false); },
+    },
+    plugin: {
       async initialize() { calls.push('init'); },
       async prepareInterstitial() { calls.push('load'); if (options.load === false) throw new Error('no fill'); },
       async showInterstitial() { calls.push('show'); setTimeout(() => listeners.get(options.show === 'fail' ? 'interstitialAdFailedToShow' : 'interstitialAdDismissed')?.(), 5); },
@@ -41,10 +45,11 @@ function fakeAdMob(options: { consent?: 'required' | 'none' | 'blocked' | 'error
   };
 }
 const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+const sessionOf = (f: ReturnType<typeof fakeAdMob>) => createAdMobSession(f.plugin, f.consent, true);
 
 test('consent comes before the SDK; a required form is shown and unlocks privacy options', async () => {
   const f = fakeAdMob({ consent: 'required' });
-  const session = createAdMobSession(f.plugin, true);
+  const session = sessionOf(f);
   await session.start(); await session.start();
   assert.deepEqual(f.calls, ['consent', 'form', 'init'], 'once, in order');
   assert.equal(session.privacyRequired(), true);
@@ -52,29 +57,38 @@ test('consent comes before the SDK; a required form is shown and unlocks privacy
   assert.equal(f.calls.at(-1), 'privacy');
 });
 
-test('no consent means no ads; an unreachable consent service does not block them', async () => {
+test('no consent means no ads; an unreachable consent service with no stored choice means no ads either', async () => {
   const blocked = fakeAdMob({ consent: 'blocked' });
-  await assert.rejects(createAdMobSession(blocked.plugin, true).start());
+  await assert.rejects(sessionOf(blocked).start());
   assert.ok(!blocked.calls.includes('init'));
   const offline = fakeAdMob({ consent: 'error' });
-  await createAdMobSession(offline.plugin, true).start();
-  assert.deepEqual(offline.calls, ['consent', 'init']);
+  await assert.rejects(sessionOf(offline).start());
+  assert.deepEqual(offline.calls, ['consent'], 'the failed update carries the stored state: nothing to show, no SDK');
+});
+
+test('an interstitial waits for consent: none is requested or shown while ads are not allowed', async () => {
+  const offline = fakeAdMob({ consent: 'error' });
+  const ad = createAdMobInterstitial(offline.plugin, 'unit', true, sessionOf(offline));
+  ad.preload(); await settle();
+  assert.equal(await ad.show(), false);
+  await settle();
+  assert.ok(!offline.calls.includes('load') && !offline.calls.includes('init'));
 });
 
 test('an interstitial shows only when preloaded, resolves on dismiss, then loads the next one', async () => {
   const f = fakeAdMob();
-  const ad = createAdMobInterstitial(f.plugin, 'unit', true, createAdMobSession(f.plugin, true));
+  const ad = createAdMobInterstitial(f.plugin, 'unit', true, sessionOf(f));
   assert.equal(await ad.show(), false, 'nothing loaded yet: the game continues at once');
   await settle();
   assert.equal(await ad.show(), true);
   await settle();
   assert.deepEqual(f.calls.filter(c => c === 'load' || c === 'show'), ['load', 'show', 'load']);
   const failing = fakeAdMob({ show: 'fail' });
-  const bad = createAdMobInterstitial(failing.plugin, 'unit', true, createAdMobSession(failing.plugin, true));
+  const bad = createAdMobInterstitial(failing.plugin, 'unit', true, sessionOf(failing));
   bad.preload(); await settle();
   assert.equal(await bad.show(), false);
   const empty = fakeAdMob({ load: false });
-  const none = createAdMobInterstitial(empty.plugin, 'unit', true, createAdMobSession(empty.plugin, true));
+  const none = createAdMobInterstitial(empty.plugin, 'unit', true, sessionOf(empty));
   none.preload(); await settle();
   assert.equal(await none.show(), false);
 });
