@@ -18,7 +18,7 @@
 | --- | --- |
 | 上限 | 5 点(签到奖励可超过上限,最多 99) |
 | 恢复 | 低于上限时每 10 分钟恢复 1 点;离线也按时间补;到上限停止计时 |
-| 消耗 | 从选关页进入一关时扣 1 点;**继续进行中的关卡、失败后“重试本关”不扣**;无尽模式不扣 |
+| 消耗 | 从选关页进入一关时扣 1 点;**继续进行中的关卡、失败后“重试本关”不扣**;无尽模式不扣。0.5.3 起:在选关页点正在进行中的同一关也是继续(不扣、不重开);进行中的关卡每步存在本机(`wood-blocks.run.v1`,切后台时也存),App 被划掉或重启后从选关页进同一关仍是原盘面、不再扣体力;过关、失败或改玩别的关后清掉 |
 | 不足 | 弹“体力不足”:看视频 +1 体力(不限次数);300 金币补满到上限 |
 | 显示 | 主页体力条“当前/上限”;不满时体力弹窗显示“下一点体力 mm:ss 后恢复” |
 
@@ -70,7 +70,7 @@
 - 正式版没有配置广告位时,看视频入口显示不可用,不发奖励。
 
 ## 9. 存档
-`wood-blocks.meta.v1`:{ stamina, staminaAt, checkinDay, checkinDate, packBought, freeCoinDate, freeCoinUsed, lastHomeDate, firstSeenAt, tasks }。金币存档 `wood-blocks.economy.v1` 另有 `purchases { tokens, noAds, superPack }`。损坏或缺字段时按默认值修复;读写失败不影响游戏。
+`wood-blocks.run.v1`:进行中的关卡(盘面、候选、得分、步数、本关道具次数、结算编号,src/services/run.ts;格式不对就丢弃)。`wood-blocks.vibration.v1`:震动开关(0.5.3 起保存,和音效开关一样)。`wood-blocks.meta.v1`:{ stamina, staminaAt, checkinDay, checkinDate, packBought, freeCoinDate, freeCoinUsed, lastHomeDate, firstSeenAt, tasks }。金币存档 `wood-blocks.economy.v1` 另有 `purchases { tokens, noAds, superPack }`。损坏或缺字段时按默认值修复;读写失败不影响游戏。
 
 ## 额外格(看广告开启的第 4 个待选格,0.2.4 起)
 - 只在闯关出现:待选区变成 4 格,第 4 格是金色虚线框“+1格”,点它看一次激励视频,**本关这一次挑战**一直开着;重试或换关要重新看。无尽模式没有。

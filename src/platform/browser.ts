@@ -63,6 +63,13 @@ function readTuner() { try { return localStorage.getItem(TUNER_KEY); } catch { r
 function writeTuner(state: unknown) { try { localStorage.setItem(TUNER_KEY, JSON.stringify(state)); } catch { /* private mode */ } }
 function readSound() { try { return localStorage.getItem(SOUND_KEY) !== 'false'; } catch { return true; } }
 function writeSound(on: boolean) { try { localStorage.setItem(SOUND_KEY, String(on)); } catch { /* private mode */ } }
+const VIBRATION_KEY = 'wood-blocks.vibration.v1';
+function readVibration() { try { return localStorage.getItem(VIBRATION_KEY) !== 'false'; } catch { return true; } }
+function writeVibration(on: boolean) { try { localStorage.setItem(VIBRATION_KEY, String(on)); } catch { /* private mode */ } }
+/** The campaign level under way (src/services/run.ts), so a cold start continues the same board. */
+const RUN_KEY = 'wood-blocks.run.v1';
+function readRun() { try { return localStorage.getItem(RUN_KEY); } catch { return null; } }
+function writeRun(run: unknown) { try { if (run) localStorage.setItem(RUN_KEY, JSON.stringify(run)); else localStorage.removeItem(RUN_KEY); } catch { /* private mode */ } }
 function browserAudio(): AudioContext | null {
   const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   try { return Ctor ? new Ctor() : null; } catch { return null; }
@@ -131,7 +138,20 @@ const adDiagnostics: AdDiagnostics | undefined = adLog && adSession ? {
 // Store app: Google Play Billing. Local preview: instant fake purchases. Plain web: coins-only shop.
 const playBilling = STORE_BUILD ? nativePurchases() : null;
 const billing = playBilling ? createPlayBilling(playBilling) : !STORE_BUILD && isBrowserTestConvenience(LOCAL_HOST, SEARCH) ? createPreviewBilling() : undefined;
-const app = new GameApp({ canvas, imageFactory: typeof Image === 'function' ? () => new Image() : undefined, assetBasePath: './assets/ui/', width: holder.clientWidth, height: holder.clientHeight, pixelRatio: window.devicePixelRatio || 1, ...PHONE, initialBest: readBest(), onBest: writeBest, tutorialSeen: readTutorialSeen(), onTutorialSeen: writeTutorialSeen, initialCampaign: readCampaign(), onCampaignChange: writeCampaign, initialEconomy: readEconomy(), onEconomyChange: writeEconomy, leaderboard: createUnavailableLeaderboard(), testUnlockAll: isBrowserTestUnlock(LOCAL_HOST, SEARCH), testConvenience: isBrowserTestConvenience(LOCAL_HOST, SEARCH), rewarded: admob && adSession && AD_UNITS ? createAdMobRewarded(admob, AD_UNITS.rewarded, AD_UNITS.testing, adSession, adLog?.add) : createUnavailableRewarded(), billing, interstitial, adDiagnostics, analytics: STORE_BUILD ? nativeAnalytics() ?? undefined : undefined, ...(adSession ? { privacy: { required: adSession.privacyRequired, show: adSession.showPrivacyOptions } } : {}), ...(STORE_BUILD ? { adsAvailable: () => admob !== null && !adSession?.blocked() } : {}), ...(previewParams.get('ads') === 'off' ? { adsAvailable: () => false } : {}), audioFactory: browserAudio, initialSound: readSound(), onSoundChange: writeSound, version: APP_VERSION, locale: LOCALE, onLocaleChange: writeLocale, initialMeta: readMeta(), onMetaChange: writeMeta, initialTuner: readTuner(), onTunerChange: writeTuner, startScreen: previewParams.get('home') === '0' ? 'game' : 'home', staminaFree: previewParams.get('stamina') === 'free', onFeedback: kind => { try { navigator.vibrate?.(kind === 'tick' || kind === 'place' ? 10 : 25); } catch { /* optional */ } }, createLayer: STORE_BUILD || previewParams.get('layers') !== 'off' ? (width, height) => Object.assign(document.createElement('canvas'), { width, height }) : undefined, frameMeter: !!AD_UNITS?.testing || (!STORE_BUILD && previewParams.get('frames') === '1'), onFrames: line => console.info(`[frames] ${line}`), requestFrame: cb => requestAnimationFrame(cb), cancelFrame: id => cancelAnimationFrame(id), onStatus: text => { document.querySelector('#status')!.textContent = text; } });
+/**
+ * Screen reader line (an aria-live output). The same words twice in a row are cleared first and set again a moment
+ * later, or the reader stays silent (back from the pause menu or the background repeats where play stands).
+ */
+let spoken = '';
+function announceStatus(text: string) {
+  const status = document.querySelector('#status');
+  if (!status) return;
+  spoken = text;
+  if (status.textContent !== text) { status.textContent = text; return; }
+  status.textContent = '';
+  setTimeout(() => { if (spoken === text) status.textContent = text; }, 80);
+}
+const app = new GameApp({ canvas, imageFactory: typeof Image === 'function' ? () => new Image() : undefined, assetBasePath: './assets/ui/', width: holder.clientWidth, height: holder.clientHeight, pixelRatio: window.devicePixelRatio || 1, ...PHONE, initialBest: readBest(), onBest: writeBest, tutorialSeen: readTutorialSeen(), onTutorialSeen: writeTutorialSeen, initialCampaign: readCampaign(), onCampaignChange: writeCampaign, initialEconomy: readEconomy(), onEconomyChange: writeEconomy, leaderboard: createUnavailableLeaderboard(), testUnlockAll: isBrowserTestUnlock(LOCAL_HOST, SEARCH), testConvenience: isBrowserTestConvenience(LOCAL_HOST, SEARCH), rewarded: admob && adSession && AD_UNITS ? createAdMobRewarded(admob, AD_UNITS.rewarded, AD_UNITS.testing, adSession, adLog?.add) : createUnavailableRewarded(), billing, interstitial, adDiagnostics, analytics: STORE_BUILD ? nativeAnalytics() ?? undefined : undefined, ...(adSession ? { privacy: { required: adSession.privacyRequired, show: adSession.showPrivacyOptions } } : {}), ...(STORE_BUILD ? { adsAvailable: () => admob !== null && !adSession?.blocked() } : {}), ...(previewParams.get('ads') === 'off' ? { adsAvailable: () => false } : {}), audioFactory: browserAudio, initialSound: readSound(), onSoundChange: writeSound, initialVibration: readVibration(), onVibrationChange: writeVibration, initialRun: readRun(), onRunChange: writeRun, version: APP_VERSION, locale: LOCALE, onLocaleChange: writeLocale, initialMeta: readMeta(), onMetaChange: writeMeta, initialTuner: readTuner(), onTunerChange: writeTuner, startScreen: previewParams.get('home') === '0' ? 'game' : 'home', staminaFree: previewParams.get('stamina') === 'free', onFeedback: kind => { try { navigator.vibrate?.(kind === 'tick' || kind === 'place' ? 10 : 25); } catch { /* optional */ } }, createLayer: STORE_BUILD || previewParams.get('layers') !== 'off' ? (width, height) => Object.assign(document.createElement('canvas'), { width, height }) : undefined, frameMeter: !!AD_UNITS?.testing || (!STORE_BUILD && previewParams.get('frames') === '1'), onFrames: line => console.info(`[frames] ${line}`), requestFrame: cb => requestAnimationFrame(cb), cancelFrame: id => cancelAnimationFrame(id), onStatus: announceStatus });
 // Consent runs at every launch without holding up play (the tutorial works offline); a refusal hides the ad entries.
 if (adSession) void adSession.start().catch(() => undefined).finally(() => app.adsChanged());
 interstitial?.preload();

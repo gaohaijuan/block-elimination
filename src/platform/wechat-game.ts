@@ -1,4 +1,4 @@
-import { APP_VERSION, createWechatAds, readWechatMeta, readWechatTuner, writeWechatTuner, readWechatSound, readWechatLocale, writeWechatLocale, wechatAudio, wechatFeedback, wechatShare, writeWechatMeta, writeWechatSound } from './wechat-shared';
+import { APP_VERSION, createWechatAds, readWechatMeta, readWechatTuner, writeWechatTuner, readWechatSound, readWechatVibration, writeWechatVibration, readWechatRun, writeWechatRun, readWechatLocale, writeWechatLocale, wechatAudio, wechatFeedback, wechatShare, writeWechatMeta, writeWechatSound } from './wechat-shared';
 import { GameApp, type AssetPacks } from '../ui/game';
 import { createWechatRewarded } from '../services/rewarded';
 import { CAMPAIGN_STORAGE_KEY, sanitizeCampaign, type CampaignProgress } from '../services/campaign';
@@ -114,7 +114,7 @@ export function mountWechatGame() {
     onFeedback: wechatFeedback,
     // Start-up time for DevTools / device checks (docs/RELEASE.md): script start → loading screen gone.
     onBooted: ms => { try { console.info(`[BlockBoot] ready=${Date.now() - scriptAt}ms app=${ms}ms`); } catch { /* optional */ } },
-    audioFactory: wechatAudio, initialSound: readWechatSound(), onSoundChange: writeWechatSound, version: APP_VERSION, locale: readWechatLocale(), onLocaleChange: writeWechatLocale,
+    audioFactory: wechatAudio, initialSound: readWechatSound(), onSoundChange: writeWechatSound, initialVibration: readWechatVibration(), onVibrationChange: writeWechatVibration, initialRun: readWechatRun(), onRunChange: writeWechatRun, version: APP_VERSION, locale: readWechatLocale(), onLocaleChange: writeWechatLocale,
     initialMeta: readWechatMeta(), onMetaChange: writeWechatMeta, initialTuner: readWechatTuner(), onTunerChange: writeWechatTuner, onShare: wechatShare,
   });
   let touchId: number | null = null;

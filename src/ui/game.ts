@@ -13,6 +13,7 @@ import { chestReady, claimChest, claimTask, recordTask, sanitizeTasks, tasksBadg
 import { adShown, countBreak, interstitialDue, startPacing, type AdPacing, type InterstitialGateway } from '../services/interstitial';
 import { coinBonus, COIN_PACKS, grantPurchase, productDef, superPackLeft, type BillingGateway, type ProductId, type StorePrice } from '../services/purchases';
 import type { AdDiagnostics, ConsentDebug } from '../services/admob';
+import { sanitizeRun, type SavedRun } from '../services/run';
 import { createUnavailableLeaderboard, type LeaderboardGateway, type LeaderboardResult, type LeaderboardScope } from '../services/leaderboard';
 import { COLOR_NAMES, TILE_IDS, STAR_TILE_IDS } from '../core/colors';
 import { UiAssets } from './assets';
@@ -84,6 +85,10 @@ type Options = {
   assetBasePath?: string;
   /** Mini game subpackages (src/ui/packs.ts). Without it every image loads from assetBasePath at once. */
   assetPacks?: AssetPacks;
+  /** Vibration switch (settings); absent = on. */
+  initialVibration?: boolean; onVibrationChange?: (on: boolean) => void;
+  /** The campaign level under way (src/services/run.ts): restored at start, saved after moves and in the background. */
+  initialRun?: unknown; onRunChange?: (run: SavedRun | null) => void;
   /** Off-screen canvases for still layers and soft shadows (src/ui/bake.ts); absent = everything drawn each frame. */
   createLayer?: LayerFactory;
   /**
@@ -169,6 +174,8 @@ export class GameApp {
   private meter: { stamps: number[]; until: number; lines: number } | null = null;
   private meterText = '';
   private prebakeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** A level run is in storage (so leaving the campaign clears it once). */
+  private runSaved = false;
   private width = 390;
   private height = 844;
   private ratio = 1;
@@ -339,11 +346,19 @@ export class GameApp {
       this.applyTuner();
     }
     this.sound.enabled = options.initialSound !== false;
+    this.feedbackEnabled = options.initialVibration !== false;
     this.ctx = options.canvas.getContext('2d');
     this.sprites = new SpriteCache(options.createLayer); this.stillScene = new StillLayer(options.createLayer, true); this.stillBg = new StillLayer(options.createLayer, true); this.stillBoard = new StillLayer(options.createLayer);
     this.assets = new UiAssets(options.imageFactory, options.assetBasePath, arrived);
     this.checkBoot();
     this.resize(options.width, options.height, options.pixelRatio, options.safeTop, options.safeBottom, options.headerCenterY);
+    // A level left running when the app was closed continues from its board: its stamina was already paid.
+    const run = this.state.tutorial ? null : sanitizeRun(options.initialRun);
+    if (run) {
+      this.reset(run.state);
+      this.powerUses = { ...run.uses }; this.powerGrants = { ...run.grants }; this.levelRunId = run.runId;
+      this.saveRun();
+    } else if (options.initialRun) this.runSaved = true;
     this.announce(this.state.tutorial ? tx('无限挑战。从三块中选出能填满空位的一块，学会消除后继续挑战最高分。') : tx('无限挑战。从空棋盘开始，填满整行或整列消除。'));
     if (!this.state.tutorial && options.startScreen !== 'game') this.goHome();
     this.refreshStore();
@@ -419,8 +434,8 @@ export class GameApp {
     this.invalidate();
     return true;
   }
-  pause() { this.sound.suspend(); this.updateLevelClock(); this.paused = true; this.stopLevelClock(); this.pointerCancel(); if (this.frame !== null) this.options.cancelFrame(this.frame); this.frame = null; }
-  resume() { if (this.disposed) return; this.sound.resume(); this.paused = false; this.levelClockAt = null; this.postponeGuide(); this.refreshStore(); this.invalidate(); }
+  pause() { this.sound.suspend(); this.updateLevelClock(); if (!this.disposed) this.saveRun(); this.paused = true; this.stopLevelClock(); this.pointerCancel(); if (this.frame !== null) this.options.cancelFrame(this.frame); this.frame = null; }
+  resume() { if (this.disposed) return; this.sound.resume(); this.paused = false; this.levelClockAt = null; this.postponeGuide(); this.refreshStore(); this.announceResume(); this.invalidate(); }
   destroy() { this.stopAutoplay(); this.stopLiveCheck(); if (this.diagTimer) clearTimeout(this.diagTimer); if (this.prebakeTimer !== null) clearTimeout(this.prebakeTimer); if (this.homeTimer !== null) clearTimeout(this.homeTimer); this.homeTimer = null; if (this.bootTimer !== null) clearTimeout(this.bootTimer); this.bootTimer = null; this.pause(); this.disposed = true; this.pendingDestruction = null; this.assets.dispose(); this.sessionVersion++; this.rankingVersion++; this.options.rewarded?.dispose(); this.leaderboard.dispose?.(); this.particles = []; this.clearFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; this.sprites.clear(); this.stillScene.clear(); this.stillBg.clear(); this.stillBoard.clear(); }
   private stopLevelClock() {
     if (this.levelClockTimer !== null) clearTimeout(this.levelClockTimer);
@@ -447,6 +462,25 @@ export class GameApp {
     this.levelClockStarted = true; this.levelClockAt = Date.now(); this.updateLevelClock();
   }
   private announce(text: string) { this.options.onStatus?.(text); }
+  /** Spoken progress: the level's goals, or the endless score and lines. */
+  private progressSummary() {
+    return this.levelDefinition ? tx('第 {0} 关：{1}', this.levelDefinition.number, getLevelGoals(this.state).map(goal => `${this.goalName(goal.kind, goal.color)} ${Math.min(goal.current, goal.target)}/${goal.target}`).join(tx('，'))) + tx('。')
+      : tx('{0}分，已消除{1}条线。', this.state.score, this.state.lines);
+  }
+  /** Back on the board (pause menu closed, app back from the background): the screen reader hears where play stands. */
+  private announceResume() {
+    if (this.screen === 'home' && !this.overlay) this.announce(tx('主页。可以闯关、无尽挑战、签到、进入商城和排行榜。'));
+    else if (this.screen === 'game' && !this.overlay && this.state.status === 'playing') this.announce(`${tx('继续游戏')} · ${this.progressSummary()}`);
+  }
+  /** Saves the campaign level under way (src/services/run.ts), or clears the save once there is none. */
+  private saveRun() {
+    const state = this.originalState();
+    const run: SavedRun | null = state.mode === 'level' && state.status === 'playing' && !state.tutorial && !this.autoplay
+      ? { v: 1, state, uses: { ...this.powerUses }, grants: { ...this.powerGrants }, runId: this.levelRunId } : null;
+    if (!run && !this.runSaved) return;
+    this.runSaved = !!run;
+    try { this.options.onRunChange?.(run); } catch { /* Storage must not interrupt play. */ }
+  }
   private notify(text: string) { this.toast = { text, at: Date.now() }; this.announce(text); this.invalidate(); }
   private feedback(kind: 'place' | 'clear' | 'win' | 'tick') { if (this.feedbackEnabled) this.options.onFeedback?.(kind); }
   private blocked(index: number) { const piece = this.state.pieces[index]; return !!piece && !this.state.tutorial && !hasPlacement(this.state.board, piece); }
@@ -539,21 +573,21 @@ export class GameApp {
     this.postponeGuide(); this.announce(tx('游戏设置。可调整音效和震动、继续游戏、重新开始或返回主页。')); this.invalidate();
   }
   private settingsAction(index: number) {
-    if (index === 0) { this.feedbackEnabled = !this.feedbackEnabled; this.announce(this.feedbackEnabled ? tx('震动反馈已开启') : tx('震动反馈已关闭')); }
+    if (index === 0) { this.toggleVibration(); this.announce(this.feedbackEnabled ? tx('震动反馈已开启') : tx('震动反馈已关闭')); }
     else if (index === 2) this.reset();
     else if (index === 3) {
       // A campaign level already cost stamina, so leaving it asks first.
       if (this.state.mode === 'level' && this.state.status === 'playing') { this.leaveConfirm = true; this.announce(tx('返回主页？本关进度会保留，可回来继续。')); }
       else { this.goHome(); return; }
     }
-    else { this.overlay = null; this.postponeGuide(); }
+    else { this.overlay = null; this.postponeGuide(); this.announceResume(); }
     this.invalidate();
   }
   /** Leave confirmation: [0] keep playing closes the menu, [1] goes home (the level stays resumable), [2] returns to settings. */
   private leaveAction(index: number) {
     this.leaveConfirm = false;
     if (index === 1) { this.goHome(); return; }
-    if (index === 0) { this.overlay = null; this.postponeGuide(); }
+    if (index === 0) { this.overlay = null; this.postponeGuide(); this.announceResume(); }
     this.invalidate();
   }
   private openAcquire(kind: InventoryKind) {
@@ -619,6 +653,10 @@ export class GameApp {
   private startLevel(id: string) {
     const index = LEVELS.findIndex(level => level.id === id);
     if (index < 0 || !this.levelUnlocked(index)) { this.notify(tx('先完成前面的关卡，就能解锁这里')); return; }
+    // The level under way (left for the home page, or restored after the app was closed) continues: its stamina was paid.
+    if (this.state.mode === 'level' && this.state.status === 'playing' && this.state.level?.id === id) {
+      this.screen = 'game'; this.overlay = null; this.announce(`${tx('继续游戏')} · ${this.progressSummary()}`); this.invalidate(); return;
+    }
     if (!this.spendStamina()) return;
     this.track('level_start', { level: LEVELS[index].number });
     this.screen = 'game';
@@ -915,6 +953,11 @@ export class GameApp {
     }
     return { rows, columns };
   }
+  /** Flips the vibration switch and saves it, like the sound switch. */
+  private toggleVibration() {
+    this.feedbackEnabled = !this.feedbackEnabled;
+    try { this.options.onVibrationChange?.(this.feedbackEnabled); } catch { /* Storage must not block settings. */ }
+  }
   private toggleSound() {
     this.sound.enabled = !this.sound.enabled;
     try { this.options.onSoundChange?.(this.sound.enabled); } catch { /* Storage must not block settings. */ }
@@ -1022,8 +1065,7 @@ export class GameApp {
     this.feedback(lines ? 'clear' : 'place');
     this.stopMeter(lines);
     const ending = this.state.status === 'won' ? tx('挑战成功！') : this.state.status !== 'lost' ? '' : this.levelDefinition ? tx('挑战结束，可以重试本关或选择其他玩法。') : tx('没有可放位置，可看广告复活或重新挑战。');
-    this.announce((this.levelDefinition ? tx('第 {0} 关：{1}', this.levelDefinition.number, getLevelGoals(this.state).map(goal => `${this.goalName(goal.kind, goal.color)} ${Math.min(goal.current, goal.target)}/${goal.target}`).join(tx('，'))) + tx('。')
-      : tx('{0}分，已消除{1}条线。', this.state.score, this.state.lines)) + ending);
+    this.announce(this.progressSummary() + ending);
     if (wasTutorial) { this.notify(tx('学会啦！填满整行或整列，就会消除')); this.track('tutorial_complete'); }
     if (this.state.status !== 'playing') {
       this.resultAt = Date.now();
@@ -1032,6 +1074,7 @@ export class GameApp {
         this.feedback('win'); this.celebrate();
       }
     }
+    this.saveRun();
     this.invalidate(); return true;
   }
   /** Campaign levels show a 4th (ad-unlocked) slot while ads are on; endless and the tutorial keep three. */
@@ -1060,7 +1103,8 @@ export class GameApp {
     this.state = nextState; this.layoutSlots(); this.selected = -1; this.ghost = null; this.hint = null; this.drag = null; this.overlay = null; this.acquireKind = null; this.acquireMessage = ''; this.particles = []; this.floats = []; this.shake = { at: 0, power: 0 }; this.newBestShown = false; this.bestAtRun = this.bestScore; this.displayScore = nextState.score; this.lastStatus = nextState.status; this.flash = []; this.clearFx = null; this.blastFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; this.rejected.at = 0; this.flashAt = 0; this.pop.at = 0; this.toast.at = 0; this.resultAt = 0; this.keyboardCell = { x: 0, y: 0 }; this.pendingButton = -1; this.pendingBoard = false; this.postponeGuide();
     this.resize(this.width, this.height, this.ratio, this.resizeMetrics.safeTop, this.resizeMetrics.safeBottom, this.resizeMetrics.headerCenterY);
     if (this.needsLesson()) this.overlay = 'lesson';
-    this.announce(this.levelDefinition ? `${this.levelSummary()} · ${this.difficultyLabel()}` : tx('已从空棋盘重新开始无限挑战。')); this.invalidate();
+    this.announce(this.levelDefinition ? `${this.levelSummary()} · ${this.difficultyLabel()}` : tx('已从空棋盘重新开始无限挑战。'));
+    this.saveRun(); this.invalidate();
   }
   keyDown(key: string): boolean {
     this.updateLevelClock();
@@ -2674,6 +2718,7 @@ export class GameApp {
     this.stopAutoplay();
     this.stopRotation(); this.pointerCancel(); this.postponeGuide();
     this.screen = 'home'; this.overlay = null; this.leaveConfirm = false; this.toast.at = 0;
+    this.saveRun();
     const today = dayKey(Date.now());
     if (this.meta.lastHomeDate !== today) {
       this.saveMeta({ ...this.meta, lastHomeDate: today });
@@ -2779,7 +2824,7 @@ export class GameApp {
     if (id === 'tuner') { this.tunerLevel = Math.max(0, LEVELS.findIndex(level => level.id === this.state.level?.id)); this.tunerView = 'level'; this.openPage('tuner'); return; }
     if (this.overlay === 'tuner') { this.tunerAction(id); return; }
     if (id === 'sound') { this.toggleSound(); return; }
-    if (id === 'vibe') { this.feedbackEnabled = !this.feedbackEnabled; this.feedback('place'); return; }
+    if (id === 'vibe') { this.toggleVibration(); this.feedback('place'); return; }
     if (id === 'claim' || id === 'claimDouble') {
       if (this.rewardBusy) return;
       if (id === 'claimDouble') {

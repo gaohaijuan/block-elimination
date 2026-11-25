@@ -1,4 +1,4 @@
-import { APP_VERSION, createWechatAds, readWechatMeta, readWechatTuner, writeWechatTuner, readWechatSound, readWechatLocale, writeWechatLocale, wechatAudio, wechatFeedback, wechatShare, writeWechatMeta, writeWechatSound } from './wechat-shared';
+import { APP_VERSION, createWechatAds, readWechatMeta, readWechatTuner, writeWechatTuner, readWechatSound, readWechatVibration, writeWechatVibration, readWechatRun, writeWechatRun, readWechatLocale, writeWechatLocale, wechatAudio, wechatFeedback, wechatShare, writeWechatMeta, writeWechatSound } from './wechat-shared';
 import { GameApp } from '../ui/game';
 import { createWechatRewarded } from '../services/rewarded';
 import { CAMPAIGN_STORAGE_KEY, sanitizeCampaign, type CampaignProgress } from '../services/campaign';
@@ -152,7 +152,7 @@ export function mountMiniProgramPage() {
               requestFrame: (cb) => node.node.requestAnimationFrame(cb),
               cancelFrame: (id) => node.node.cancelAnimationFrame(id),
               onFeedback: wechatFeedback,
-              audioFactory: wechatAudio, initialSound: readWechatSound(), onSoundChange: writeWechatSound, version: APP_VERSION, locale: readWechatLocale(), onLocaleChange: writeWechatLocale,
+              audioFactory: wechatAudio, initialSound: readWechatSound(), onSoundChange: writeWechatSound, initialVibration: readWechatVibration(), onVibrationChange: writeWechatVibration, initialRun: readWechatRun(), onRunChange: writeWechatRun, version: APP_VERSION, locale: readWechatLocale(), onLocaleChange: writeWechatLocale,
     initialMeta: readWechatMeta(), onMetaChange: writeWechatMeta, initialTuner: readWechatTuner(), onTunerChange: writeWechatTuner, onShare: wechatShare,
             });
           }

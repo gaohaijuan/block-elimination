@@ -49,6 +49,21 @@ export function writeWechatLocale(locale: Locale) {
 export function writeWechatSound(on: boolean) {
   try { wx.setStorageSync?.(SOUND_KEY, on); } catch { /* Storage restrictions must not interrupt play. */ }
 }
+const VIBRATION_KEY = 'wood-blocks.vibration.v1';
+export function readWechatVibration() {
+  try { return wx.getStorageSync?.(VIBRATION_KEY) !== false; } catch { return true; }
+}
+export function writeWechatVibration(on: boolean) {
+  try { wx.setStorageSync?.(VIBRATION_KEY, on); } catch { /* Storage restrictions must not interrupt play. */ }
+}
+/** The campaign level under way (src/services/run.ts), so a cold start continues the same board. */
+const RUN_KEY = 'wood-blocks.run.v1';
+export function readWechatRun(): unknown {
+  try { return wx.getStorageSync?.(RUN_KEY) || null; } catch { return null; }
+}
+export function writeWechatRun(run: unknown) {
+  try { if (run) wx.setStorageSync?.(RUN_KEY, run); else wx.removeStorageSync?.(RUN_KEY); } catch { /* Storage restrictions must not interrupt play. */ }
+}
 
 /**
  * The cloud ad switch for one entry (docs/RELEASE.md): every rewarded placement uses the document's one unit ID

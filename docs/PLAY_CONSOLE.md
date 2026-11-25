@@ -13,6 +13,7 @@
 |---|---|---|---|
 | INTERNET、ACCESS_NETWORK_STATE | 广告、结算 | 联网 | 不用 |
 | com.android.vending.BILLING | Play 结算库 8.3.0 | 内购 | 不用 |
+| VIBRATE | 应用本身(0.5.3 起) | 落子/消除震动(设置里可关);没有它 WebView 不会震动 | 不用(普通权限,不弹窗) |
 | com.google.android.gms.permission.AD_ID | AdMob | 广告 ID | **要**:“广告 ID”声明选“是”(见 §3) |
 | ACCESS_ADSERVICES_AD_ID / ATTRIBUTION / TOPICS | AdMob(安卓隐私沙盒) | 广告 | 不用 |
 | WAKE_LOCK、FOREGROUND_SERVICE | WorkManager(AdMob 自带) | 后台任务 | 不用:前台服务没有声明类型,不触发“前台服务”申报 |

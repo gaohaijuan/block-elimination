@@ -44,4 +44,6 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Vibration feedback (settings switch): the WebView ignores navigator.vibrate() without it. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 </manifest>
