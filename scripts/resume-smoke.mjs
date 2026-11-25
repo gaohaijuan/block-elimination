@@ -3,8 +3,8 @@
  * - a level started from the map costs one stamina; after a move the page is reloaded (a cold start) and the same
  *   board continues from the map without paying again, and again after leaving it for the home page;
  * - the vibration switch in the pause menu stops vibration and is still off after the reload;
- * - closing the pause menu and coming back from the background tell the screen reader where play stands, even when
- *   the words are the same as last time.
+ * - closing the pause menu, coming back from the background and re-entering the level from the map (its node or its
+ *   "继续 第N关" button) tell the screen reader where play stands, even when the words are the same as last time.
  *   node scripts/resume-smoke.mjs
  */
 import { chromium } from 'playwright';
@@ -54,12 +54,17 @@ try {
     assert.ok(r, `${collection} ${index}`);
     const p = await toScreen(r, at); await page.mouse.click(p.x, p.y); await page.waitForTimeout(80);
   };
-  // Home → map → level 1, like a player.
-  const openLevelOne = async () => {
+  // Home → map → level 1, like a player: its node on the map, or the map's "继续 第N关" button.
+  const openLevelOne = async (via = 'node') => {
     await tapHit('play'); assert.equal((await read()).overlay, 'levels');
-    await page.evaluate(() => window.__game.scrollMapTo(0)); await page.waitForTimeout(60);
-    await click('levelButtons', 0);
+    if (via === 'continue') await click('levelMenuButtons', 0);
+    else { await page.evaluate(() => window.__game.scrollMapTo(0)); await page.waitForTimeout(60); await click('levelButtons', 0); }
     if ((await read()).overlay === 'lesson') await click('lessonButton');
+  };
+  // Redmi report (503): back in the level the reader must still speak its goals, not the map's words, 1.2 s later.
+  const speaksLevel = async how => {
+    await page.waitForTimeout(1200);
+    assert.match((await read()).spoken, /^继续游戏 · 第 1 关：消除行列 \d+\/8。$/, `${how}: the screen reader hears the level's goals`);
   };
   // Drags the first tray piece that fits onto the first free spot (mouse: the piece rides 0.35 cell above the pointer).
   const move = async () => {
@@ -123,18 +128,24 @@ try {
   });
   assert.deepEqual(flips, ['', resumeWords], 'back from the background the reader hears the board again');
 
-  // 4. Cold start: the same board continues from the map, free; vibration stays off.
-  const kept = await read();
+  // 4. Cold start: the same board continues from the map's "继续" button, free; vibration stays off.
+  let kept = await read();
   await page.reload(); await boot();
   now = await read();
   assert.equal(now.screen, 'home'); assert.equal(now.vibration, false, 'vibration switch survives a cold start');
   assert.equal(now.stamina, kept.stamina, 'a cold start pays nothing');
-  await openLevelOne();
+  await openLevelOne('continue');
   now = await read();
   assert.equal(now.screen, 'game'); assert.equal(now.overlay, null);
   for (const key of ['level', 'board', 'pieces', 'score', 'moves']) assert.deepEqual(now[key], kept[key], `cold start keeps ${key}`);
   assert.equal(now.stamina, kept.stamina, 'continuing the level costs no stamina');
-  assert.match(now.spoken, /^继续游戏 · 第 1 关/);
+  await speaksLevel('cold start → map → 继续');
+  // And again through the level's node on the map after another cold start.
+  kept = await read();
+  await page.reload(); await boot(); await openLevelOne();
+  now = await read();
+  for (const key of ['board', 'pieces', 'score', 'moves', 'stamina']) assert.deepEqual(now[key], kept[key], `cold start (node) keeps ${key}`);
+  await speaksLevel('cold start → map → level node');
   await move();
 
   // 5. Home and back to the same level from the map: still the same run, still free.
@@ -144,13 +155,17 @@ try {
   await openLevelOne();
   now = await read();
   for (const key of ['board', 'pieces', 'score', 'moves', 'stamina']) assert.deepEqual(now[key], beforeHome[key], `home and back keeps ${key}`);
+  await speaksLevel('home → map → level node');
+  await click('settingsButton'); await click('settingsButtons', 3); await click('settingsButtons', 1);
+  await openLevelOne('continue');
+  await speaksLevel('home → map → 继续');
 
   // 6. A finished level leaves nothing to continue.
   await page.evaluate(() => { const g = window.__game; g.state = { ...g.state, status: 'lost' }; g.saveRun(); });
   assert.equal((await read()).saved, null, 'a lost level clears the save');
 
   assert.deepEqual(errors, []);
-  console.log('Resume smoke passed: level start pays 1 stamina, moves saved, cold start and home-and-back continue the same board free, vibration switch saved and obeyed, pause menu and background re-read the board.');
+  console.log('Resume smoke passed: level start pays 1 stamina, moves saved, cold start and home-and-back continue the same board free (map node and 继续 button), vibration switch saved and obeyed, pause menu, background and map re-entry read the level goals.');
 } finally {
   await browser?.close();
   server.close();

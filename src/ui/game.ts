@@ -654,9 +654,7 @@ export class GameApp {
     const index = LEVELS.findIndex(level => level.id === id);
     if (index < 0 || !this.levelUnlocked(index)) { this.notify(tx('先完成前面的关卡，就能解锁这里')); return; }
     // The level under way (left for the home page, or restored after the app was closed) continues: its stamina was paid.
-    if (this.state.mode === 'level' && this.state.status === 'playing' && this.state.level?.id === id) {
-      this.screen = 'game'; this.overlay = null; this.announce(`${tx('继续游戏')} · ${this.progressSummary()}`); this.invalidate(); return;
-    }
+    if (this.state.mode === 'level' && this.state.status === 'playing' && this.state.level?.id === id) { this.resumeLevel(); return; }
     if (!this.spendStamina()) return;
     this.track('level_start', { level: LEVELS[index].number });
     this.screen = 'game';
@@ -665,8 +663,12 @@ export class GameApp {
     this.announce(this.levelSummary());
   }
   private continueCampaign() {
-    if (this.state.mode === 'level' && this.state.status === 'playing') { this.screen = 'game'; this.overlay = null; this.invalidate(); return; }
+    if (this.state.mode === 'level' && this.state.status === 'playing') { this.resumeLevel(); return; }
     this.startLevel(LEVELS[getNextLevelIndex(this.campaignProgress)].id);
+  }
+  /** Back into the level under way (no stamina): the screen reader hears its goals, not the map's words. */
+  private resumeLevel() {
+    this.screen = 'game'; this.overlay = null; this.announceResume(); this.invalidate();
   }
   private dismissLesson() {
     if (this.overlay !== 'lesson' || !this.levelDefinition) return;
