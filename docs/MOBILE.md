@@ -43,6 +43,7 @@ AdMob 用公司现有账号,方块消除单独建 Android 应用和两个广告�
 - 检查规则在 `src/config/store-release.ts`(`releaseProblems`),测试 `tests/store-release.test.ts`;Gradle 端在 `android/app/build.gradle`。
 - 打过正式包后想回到调试包:`npm run build && npx cap sync android`,否则调试包会被拦。
 - 正式包还要签名(上传密钥),等包名定了再做;没签名时 `bundleRelease` 只出未签名的包。
+- 2026-11-25 正式值已填(主人批准):包名 com.tengdagames.blockspree;AdMob 公司账号 Block Spree / Android 应用 ~5463817222,激励 /1264717768,插屏 /3005174846。Play Console 应用 ID 4972313550528518755(草稿“Block Spree: Block Puzzle”)。AdMob 应用未关联 Play 前投放受限。
 - 2026-11-25 用假 ID 验过四种情况:空配置拦截正式包;填好后正式包包名、App ID、网页广告位都换成正式值且不含测试 ID;正式网页打调试包被拦;调试网页打正式包被拦。
 
 ## 出调试包
