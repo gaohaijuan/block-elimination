@@ -26,11 +26,35 @@ function toPurchase(tx: Tx): Purchase | null {
   return { productId: tx.productIdentifier, token, state: tx.purchaseState === '1' ? 'purchased' : 'pending', acknowledged: tx.isAcknowledged === true };
 }
 
-export function createPlayBilling(plugin: PurchasesPlugin): BillingGateway {
+/**
+ * The plugin keeps one shared BillingClient: every call opens a new one and closes whatever is open, and every call
+ * closes the shared one when it finishes. Two calls at once cut each other off (Play 503 on a Redmi: getProducts was
+ * answered -1 "Service connection is disconnected" because getPurchases started 1 ms later), so each call waits for
+ * the one before to settle. A query that still fails (Play can drop the connection by itself) is asked once more.
+ */
+export const PLAY_TIMEOUTS = { queryMs: 30_000, purchaseMs: 300_000, retryMs: 400 };
+
+export function createPlayBilling(plugin: PurchasesPlugin, timing = PLAY_TIMEOUTS): BillingGateway {
   let busy = false;
+  let queue: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(task: () => Promise<T>, ms: number): Promise<T> => {
+    const run = queue.then(() => new Promise<T>((resolve, reject) => {
+      // A call the plugin never answers must not hold the queue forever; the next call closes its client anyway.
+      const timer = setTimeout(() => reject(new Error('Play billing call timed out')), ms);
+      task().then(resolve, reject).finally(() => clearTimeout(timer));
+    }));
+    queue = run.catch(() => undefined);
+    return run;
+  };
+  const query = async <T>(task: () => Promise<T>): Promise<T> => {
+    try { return await inTurn(task, timing.queryMs); } catch {
+      await new Promise(resolve => setTimeout(resolve, timing.retryMs));
+      return inTurn(task, timing.queryMs);
+    }
+  };
   return {
     async prices() {
-      const { products } = await plugin.getProducts({ productIdentifiers: PRODUCTS.map(p => p.id), productType: 'inapp' });
+      const { products } = await query(() => plugin.getProducts({ productIdentifiers: PRODUCTS.map(p => p.id), productType: 'inapp' }));
       const out: Partial<Record<ProductId, StorePrice>> = {};
       for (const p of products ?? []) if (productDef(p.identifier) && p.priceString) out[p.identifier as ProductId] = { price: p.priceString, amount: Number(p.price) || 0 };
       return out;
@@ -39,24 +63,27 @@ export function createPlayBilling(plugin: PurchasesPlugin): BillingGateway {
       if (busy) return { status: 'cancelled' };
       busy = true;
       try {
-        const tx = await plugin.purchaseProduct({ productIdentifier: id, productType: 'inapp', quantity: 1, isConsumable: false, autoAcknowledgePurchases: false });
+        // Never retried: a second purchase dialog is the player's choice.
+        const tx = await inTurn(() => plugin.purchaseProduct({ productIdentifier: id, productType: 'inapp', quantity: 1, isConsumable: false, autoAcknowledgePurchases: false }), timing.purchaseMs);
         const purchase = toPurchase(tx);
         if (!purchase) return { status: 'cancelled' };
         return purchase.state === 'purchased' ? { status: 'purchased', purchase } : { status: 'pending' };
       } catch (error) {
         // The plugin rejects a pending payment with this message; user cancels and errors carry no reward either way.
+        // Anything paid but unanswered (timeout, dropped connection) comes back through owned() on the next reconcile.
         return /pending/i.test(String((error as Error)?.message ?? error)) ? { status: 'pending' } : { status: 'cancelled' };
       } finally { busy = false; }
     },
     async owned() {
-      const { purchases } = await plugin.getPurchases({ productType: 'inapp' });
+      const { purchases } = await query(() => plugin.getPurchases({ productType: 'inapp' }));
       return (purchases ?? []).map(toPurchase).filter((p): p is Purchase => p !== null);
     },
     async finish(purchase) {
       const def = productDef(purchase.productId);
       if (!def || purchase.state !== 'purchased') return;
-      if (def.consumable) await plugin.consumePurchase({ purchaseToken: purchase.token });
-      else if (!purchase.acknowledged) await plugin.acknowledgePurchase({ purchaseToken: purchase.token });
+      // Safe to repeat: the grant is keyed by the order token, and a finished order no longer shows in owned().
+      if (def.consumable) await query(() => plugin.consumePurchase({ purchaseToken: purchase.token }));
+      else if (!purchase.acknowledged) await query(() => plugin.acknowledgePurchase({ purchaseToken: purchase.token }));
     },
   };
 }

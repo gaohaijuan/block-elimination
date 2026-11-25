@@ -160,8 +160,51 @@ try {
   assert.ok((await billing()).filter(x => x === 'owned').length > owned, 'settings Restore asks Play again');
   await shot('settings');
 
+  // 8. Play bridge (Play 503 on a Redmi: every product "暂不可用"): the real gateway over a plugin that, like
+  // @capgo/native-purchases, keeps one shared connection that each call reopens and closes. Coming back to the app
+  // asks prices and owned purchases at once; both must answer, and the shop shows all eight products.
+  const fresh = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  fresh.on('pageerror', error => errors.push(error.message));
+  await fresh.addInitScript(() => localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true'));
+  await fresh.goto(url);
+  await fresh.waitForFunction(() => window.__game && !window.__game.booting && window.__createPlayBilling);
+  await fresh.evaluate(() => {
+    let open = 0, made = 0;
+    const log = [], call = (name, answer) => new Promise((resolve, reject) => {
+      const mine = ++made; open = mine; log.push(`${name} open`);
+      setTimeout(() => { const alive = open === mine; open = 0; log.push(`${name} ${alive ? 'ok' : 'disconnected'}`); alive ? resolve(answer()) : reject(new Error(name === 'getProducts' ? 'Product not found' : 'Service connection is disconnected')); }, 20);
+    });
+    const ids = ['super_pack', 'no_ads', 'coins_600', 'coins_3400', 'coins_7500', 'coins_15500', 'coins_41500', 'coins_89000'];
+    const plugin = {
+      getProducts: () => call('getProducts', () => ({ products: ids.map((identifier, i) => ({ identifier, price: i + 1, priceString: `HK$${i + 1}.00` })) })),
+      getPurchases: () => call('getPurchases', () => ({ purchases: [{ productIdentifier: 'coins_600', purchaseToken: 'paid-before', purchaseState: '1', isAcknowledged: false }] })),
+      purchaseProduct: () => call('purchaseProduct', () => ({})),
+      consumePurchase: () => call('consumePurchase', () => undefined),
+      acknowledgePurchase: () => call('acknowledgePurchase', () => undefined),
+    };
+    window.__plugin = { log, plugin };
+    const g = window.__game;
+    g.options.billing = window.__createPlayBilling(plugin);
+    g.storeStatus = 'idle';
+  });
+  const coinsBefore = await fresh.evaluate(() => window.__game.economy.coins);
+  // Back from the background: one refresh asks prices and restores together, as on a cold start.
+  await fresh.evaluate(() => {
+    const hidden = value => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => value }); document.dispatchEvent(new Event('visibilitychange')); };
+    hidden(true); hidden(false);
+  });
+  await fresh.waitForFunction(() => window.__game.storeStatus !== 'loading' && !window.__game.reconciling && window.__plugin.log.length >= 4, null, { timeout: 5000 });
+  await fresh.waitForTimeout(200);
+  const bridge = await fresh.evaluate(() => ({ status: window.__game.storeStatus, prices: Object.keys(window.__game.storePrices).length, coins: window.__game.economy.coins, log: [...window.__plugin.log] }));
+  assert.equal(bridge.status, 'ready', `prices answered (${bridge.log.join(' | ')})`);
+  assert.equal(bridge.prices, 8);
+  assert.equal(bridge.coins, coinsBefore + 600, 'the unfinished order was granted');
+  assert.ok(!bridge.log.some(entry => entry.endsWith('disconnected')), bridge.log.join(' | '));
+  assert.ok(bridge.log.every((entry, i) => i % 2 ? entry.endsWith(' ok') : entry.endsWith(' open')), `one call at a time: ${bridge.log.join(' | ')}`);
+  await fresh.close();
+
   assert.deepEqual(errors, []);
-  console.log('Store smoke passed: shop → Coins tab, loading / failed / localized prices, 8 product buttons, coin pack, super pack, No Ads, pending, restore (shop and settings).');
+  console.log('Store smoke passed: shop → Coins tab, loading / failed / localized prices, 8 product buttons, coin pack, super pack, No Ads, pending, restore (shop and settings), Play bridge one call at a time on resume.');
 } finally {
   await browser?.close();
   server.close();

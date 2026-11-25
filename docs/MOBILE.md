@@ -19,7 +19,12 @@
   - 隐私政策:应用里还没有链接(公开网址未定,见 PLAY_CONSOLE.md);定了网址后在设置里加一行。
   - **测试包诊断**(只在调试包,Google 测试广告位):设置 →“广告同意诊断”。显示 UMP 状态、canRequestAds、隐私选项需要与否、上次结果和错误码,以及同意和广告请求的先后记录(不含任何 ID,也写到 logcat `[ads]`)。可选测试地区(真实网络 / EEA / 其他地区 / 美国受管州,UMP debugGeography)、模拟更新失败或表单失败,以及重置同意后重查。地区覆盖和重置只在可调试的包里生效,正式包的原生插件忽略它们,JS 也不传。
 - **插屏**:规则见 SYSTEMS.md §6;测试位 `ca-app-pub-3940256099942544/1033173712`。
-- **内购**:`@capgo/native-purchases` 7.19.3(Play 结算库 8.3)。商品表与规则见 SYSTEMS.md §5;Play 后台要按表建 8 个“一次性商品”(id 必须一字不差)。电脑预览用假结算(立即成功)。
+- **内购**:`@capgo/native-purchases` 7.19.3(Play 结算库 8.3)。商品表与规则见 SYSTEMS.md §5;Play 后台要按表建 8 个“一次性商品”(id 必须一字不差)。电脑预览用假结算(立即成功)。**0.5.5 起所有结算调用排队、一次一个**(`src/services/billing.ts`):插件只有一个共用的 BillingClient,每次调用都会新开一个、关掉正在用的,用完再关掉共用的那个;查价格和查已购同时发出就会互相断连。503 红米冷启和进“金币礼包”时,八项都“暂不可用”,原因就是查商品收到 -1“Service connection is disconnected”。现在规则是:
+  - 查询失败,原样再问一次;
+  - 购买不重试;
+  - 单次查询最多等 30 秒,购买最多等 5 分钟,超时就放行后面的调用。
+
+  回归测试:`tests/billing-concurrency.test.ts` 和 `npm run test:store` 第 8 段。两者都用一个仿插件模拟这个共用连接;换回旧代码时,两处都会复现“同时发出、双双断连”。
 - **数据统计**:`src/services/analytics.ts` 已埋点(level_start / level_end / endless_end / tutorial_complete / ad_rewarded / ad_interstitial / shop_open / purchase_granted)。要真正上报:建 Firebase 项目(公司账号)→ 下载 `google-services.json` 放进 `android/app/` → `npm i @capacitor-firebase/analytics@7.5.0 firebase` → `npx cap sync android`。没装之前什么都不发。
 - **返回键**:`@capacitor/app` 的 backButton → `GameApp.back()`:先关弹窗/页面,游戏中打开暂停菜单,主页上才退出 App。
 - **目标版本**:compileSdk / targetSdk 36(Google Play 2026-08-31 起的要求),需要 SDK platform 36。target 35 起强制全面屏:`capacitor.config.json` 的 `adjustMarginsForEdgeToEdge: "force"` 让网页避开状态栏和导航栏,栏位显示页面杏色(`colors.xml` gameBackground #EBC5AF,0.5.0 起)。
