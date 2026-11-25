@@ -53,6 +53,7 @@ function writeEconomy(economy: EconomyState) {
 
 declare const __APP_VERSION__: string;
 declare const __ADMOB_UNITS__: AdUnits | undefined;
+declare const __STORE_BUILD__: boolean | undefined;
 const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
 const SOUND_KEY = 'wood-blocks.sound.v1';
 const META_KEY = 'wood-blocks.meta.v1';
@@ -174,6 +175,6 @@ window.addEventListener('pagehide', e => { activePointer = null; if (e.persisted
 window.addEventListener('pageshow', e => { if (e.persisted) app.resume(); });
 // Preview diagnostics are opt-in and excluded from the WeChat entry points.
 if (previewParams.has('debug')) (window as any).__game = app;
-// Store smoke: the real Play gateway over a stand-in plugin (preview builds only).
-if (previewParams.has('debug') && !STORE_BUILD) (window as any).__createPlayBilling = createPlayBilling;
+// Store smoke: the real Play gateway over a stand-in plugin. Preview builds only: the store build's constant drops it.
+if (typeof __STORE_BUILD__ === 'undefined' && previewParams.has('debug')) (window as any).__createPlayBilling = createPlayBilling;
 if (previewParams.get('play') === 'levels') app.keyDown('l');
