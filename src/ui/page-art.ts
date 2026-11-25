@@ -2,21 +2,16 @@ import { PAGE_SPRITES, type PageSprite } from './pages-data.ts';
 import { pagePack, type ArtPack } from './packs.ts';
 
 type ImageHandle = { src: string; onload: (() => void) | null; onerror: (() => void) | null };
-type Sprite = { file: string; w: number; h: number; insets?: readonly number[] };
-/** Runtime art is exported at about 3 image pixels per logical pixel. */
+type Sprite = { file: string; w: number; h: number; insets?: readonly number[]; d?: number };
+/** Runtime art is exported at 3 image pixels per logical pixel; big soft pictures say `d: 2`. */
 const DENSITY = 3;
+const density = (s: Sprite) => s.d ?? DENSITY;
 
 /**
- * Art with Chinese words painted in (docs/I18N.md). Simplified Chinese draws it as is; English draws the `_en`
- * version; other languages draw the blank version listed here (callers write the words on it), otherwise nothing,
- * so the caller's text fallback shows. Without the English version, English falls back the same way.
+ * Art with Chinese words painted in (docs/I18N.md). The B art carries no words (the code writes them); only the
+ * legacy WeChat ranking title still does: English draws its `_en` version, other languages fall back to text.
  */
-const RIBBON = 'ribbon_blank';
-const WORDED: Record<string, string | null> = {
-  title_levels: null, title_rank: null, title_shop: null, tag_hard: 'tag_hard_blank', tag_boss: 'tag_boss_blank',
-  tag_extra: 'tag_extra_blank', stamp_claimed: 'stamp_claimed_blank',
-  title_settings: RIBBON, title_lesson: RIBBON, title_checkin: RIBBON, title_stamina: RIBBON, title_stamina_low: RIBBON, ribbon_win: RIBBON, ribbon_lose: RIBBON,
-};
+const WORDED: Record<string, string | null> = { title_rank: null };
 
 /** Page art (home, levels, ranking, check-in, stamina, shop). Draw calls return false until the image has loaded. */
 export class PageArt {
@@ -65,13 +60,22 @@ export class PageArt {
   has(name: PageSprite) { return this.pick(name) !== null; }
   /** True when the drawn version is a blank one that needs the caller to write the words. */
   blank(name: PageSprite) { const shown = this.pick(name); return shown !== null && shown === WORDED[name]; }
-  /** Natural logical size (image pixels / 3). */
-  size(name: PageSprite) { const s = PAGE_SPRITES[this.pick(name) ?? name]; return { w: s.w / DENSITY, h: s.h / DENSITY }; }
+  /** Natural logical size (image pixels / density). */
+  size(name: PageSprite) { const s = PAGE_SPRITES[this.pick(name) ?? name] as Sprite; return { w: s.w / density(s), h: s.h / density(s) }; }
 
   draw(ctx: CanvasRenderingContext2D, name: PageSprite, x: number, y: number, w: number, h: number) {
     const shown = this.pick(name);
     if (!shown) return false;
     ctx.drawImage(this.images.get(shown) as unknown as CanvasImageSource, x, y, w, h);
+    return true;
+  }
+
+  /** Draws the part [u, v, uw, vh] (fractions of the picture) into the box; used for clay crumbs cut from a tile. */
+  part(ctx: CanvasRenderingContext2D, name: PageSprite, u: number, v: number, uw: number, vh: number, x: number, y: number, w: number, h: number) {
+    const shown = this.pick(name);
+    if (!shown) return false;
+    const s = PAGE_SPRITES[shown];
+    ctx.drawImage(this.images.get(shown) as unknown as CanvasImageSource, u * s.w, v * s.h, uw * s.w, vh * s.h, x, y, w, h);
     return true;
   }
 
@@ -93,7 +97,7 @@ export class PageArt {
     if (!s.insets) return this.draw(ctx, name, x, y, w, h);
     const image = this.images.get(shown) as unknown as CanvasImageSource;
     const [l, t, r, b] = s.insets;
-    const k = Math.min(1 / DENSITY, w / (l + r), h / s.h);
+    const k = Math.min(1 / density(s), w / (l + r), h / s.h);
     const sx = [0, l, s.w - r, s.w], sy = [0, t, s.h - b, s.h];
     // Seams between the nine pieces must land on whole device pixels, or the anti-aliased edges let the
     // background show through as thin dark lines. Inner pieces also overlap the next one by one device pixel.

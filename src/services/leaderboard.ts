@@ -17,6 +17,8 @@ export type LeaderboardSubmission = { levelId: string; score: number; stars: num
 export interface LeaderboardGateway {
   load(scope: LeaderboardScope, levelId?: string): Promise<LeaderboardResult>;
   submit(value: LeaderboardSubmission): Promise<LeaderboardResult>;
+  /** The stand-in without a ranking service (browser and app builds): the home screen leaves out the ranking button. */
+  offline?: boolean;
   drawFriends?(context: any, rect: { x: number; y: number; w: number; h: number }): void;
   hideFriends?(): void;
   dispose?(): void;
@@ -30,6 +32,7 @@ const empty = (status: LeaderboardResult['status'], message: string): Leaderboar
 /** Browser previews never invent online users or friend scores. */
 export function createUnavailableLeaderboard(): LeaderboardGateway {
   return {
+    offline: true,
     load: async () => empty('unconfigured', N('排行榜尚未连接，请配置正式微信 AppID 和云环境')),
     submit: async () => empty('unconfigured', N('排行榜尚未连接，成绩已保存在本机')),
   };

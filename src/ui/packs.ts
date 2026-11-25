@@ -9,10 +9,10 @@ export type ArtPack = 'main' | 'art' | 'fx';
 /** Subpackages in load order; each is the folder `<name>/` beside game.js in the mini game. */
 export const SUBPACKAGES: readonly Exclude<ArtPack, 'main'>[] = ['art', 'fx'];
 
-// Only the English logo is drawn (every language); the Chinese one stays out of the main package.
-const MAIN = new Set(['bg', 'title_logo_en']);
-// Lesson pictures, the home hero, new-mechanic art, result popups and effects; praise word art also lives here.
-const FX = /^(hero_home|art_lesson_|card_lesson|title_lesson|tile_crate|tile_steel|mark_bomb|fx_|goal_(crate|bomb|combo)|icon_combo_shield|slot_extra_|ribbon_(win|lose)|star_(on|off)|plate_score|card_reward|row_goal|arrow_left)/;
+// The loading screen draws the page background, the logo and the progress bar, so they ship in the main package.
+const MAIN = new Set(['bg', 'title_logo_en', 'bar_track', 'bar_fill']);
+// Lesson pictures, page scenes, shop pictures, result popups, effects and the level map; praise word art also lives here.
+const FX = /^(hero_home|art_lesson_|card_lesson|tasks_scene|shop_scene|art_(coins|coin_pile|free|super|no_ads|starter)|fx_|ribbon_(win|lose)|star_(on|off)|plate_score|card_reward|row_goal|icon_combo_shield|map_|path_|deco_|cloud_|node_)/;
 
 export function pagePack(name: string): ArtPack {
   return MAIN.has(name) ? 'main' : FX.test(name) ? 'fx' : 'art';

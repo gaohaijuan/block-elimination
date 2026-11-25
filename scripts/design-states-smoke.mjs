@@ -67,8 +67,8 @@ try {
     });
     const values = await text();
     if (endless) {
-      // Endless shows score and best (user decision 2026-11-17); balances and ratings stay hidden.
-      assert.ok(values.includes('得分') && values.includes('最高分'), 'endless header shows score and best');
+      // Endless shows score and best (user decision 2026-11-17; B P04: the score plate and "最高分 N" beside it); balances and ratings stay hidden.
+      assert.ok(values.some(value => /^\d+$/.test(value)) && values.some(value => value.startsWith('最高分 ')), 'endless header shows score and best');
       assert.ok(!values.some(value => /金币|评级/.test(value)), 'endless hides balances and ratings');
       assert.ok(!values.some(value => /56780/.test(value.replaceAll(',', ''))), 'coin balance is not drawn');
       return;

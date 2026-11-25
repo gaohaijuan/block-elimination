@@ -24,9 +24,10 @@
 已知:`test:economy` 第 146 行(二星补差额)在旧版原样代码上就失败,与本阶段改动无关,待查。
 
 ## 3b. 页面美术导入
-- Codex 交付的原图放在仓库外 /home/dev/block-art/(pages-a、pages-b、pages-b-fix1、btn-r2(金/灰药丸按钮,与无尽挑战同造型)、video-r2(红底白三角视频图标)、hero(主页大图 A/B/C,当前用 C)、r2(游戏页道具栏/设置弹窗/新玩法弹窗/无黑边丝带标题)、praise)。
-- `node scripts/import-page-art.mjs` 按游戏内最大显示尺寸 ×3 缩小、调色板压缩,输出 assets/pages/ 和 src/ui/pages-data.ts(尺寸、九宫格 insets)。换图或调尺寸只改脚本里的 SPRITES 表再跑一遍。
-- 导入时会把图标(icon_/medal_/btn_plus/badge_)边缘 2 像素内的暗圈换成内侧颜色:原图抠图边缘带深色,屏幕上看像一圈黑线。
+- 0.5.0 起全部页面用 B「软陶黏土」切图,原图在仓库外 /home/dev/block-art/b-slices/ui(界面通用件、主页、弹窗、签到、任务、商店、图标)和 b-slices/game(游戏页、选关地图、玩法插图、美术字);每份交付带 slices.json(九宫格 insets、文字安全区、按效果图量的 pages 版式)。旧切图只剩微信排行榜页还在用。
+- `node scripts/import-page-art.mjs` 读两份 slices.json 的九宫格,按游戏内最大显示尺寸 ×3 缩小(大幅插画和大面板 ×2,`d: 2`)、调色板压缩,输出 assets/pages/ 和 src/ui/pages-data.ts;表外的旧文件会删掉。换图或调尺寸只改脚本里的 B_UI / B_GAME 表再跑一遍。
+- 美术字(夸奖、连消、数字、+、×,中英两套):`node scripts/import-praise-b.mjs`。
+- 方块碎屑直接从该颜色方块图上截一小块飞出去,不另外染色。
 - 九宫格按钮比原图矮时,两端整体等比缩小(`PageArt.nine` 按原图高度算比例),药丸按钮在任何高度都保持圆头。
 - 九宫格拼缝对齐到整像素并互相多盖 1 个像素:否则 Windows Edge(显卡加速)上按钮和框体会出现细黑网格线。
 - 页面文字(`outlined`)不加描边,只用淡投影;用户规定所有页面文字不要黑色描边。

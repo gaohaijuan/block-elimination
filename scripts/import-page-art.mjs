@@ -4,59 +4,100 @@
 // and listed in src/ui/pages-data.ts with its size and nine-slice insets (runtime pixels).
 //   node scripts/import-page-art.mjs
 import sharp from 'sharp';
-import { mkdir, writeFile, readdir, stat } from 'node:fs/promises';
+import { mkdir, writeFile, readdir, stat, unlink } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const art = process.env.ART_ROOT || '/home/dev/block-art';
 const out = path.join(root, 'assets/pages');
-const A = 'pages-a', B = 'pages-b', S = 'pages-b-fix1/shop';
 const DENSITY = 3;
+const OPAQUE = new Set(['bg', 'bg_game', 'map_tile']);
 
-// [runtime name, source, max logical display width, height, nine-slice insets in source px | null]
-const SPRITES = [
-  ['bg', `${A}/home/bg_home.png`, 390, 844, null],
-  // The brand logo is the English Block Spree badge in every language (user 2026-11-23); no Chinese logo ships.
-  ['title_logo_en', 'i18n/en/title_logo.png', 360, 180, null],
-  ['title_levels', `${A}/levels/title_levels.png`, 190, 64, null],
+// B「软陶黏土」slices (user approved the 20 B pages 2026-11-25; tasks block-b-slices-ui / block-b-slices-game).
+// [runtime name, source file in the delivery, max logical display width, height]. Nine-slice insets and the
+// logical size they were drawn for come from the delivery's slices.json; nine-slice art is scaled so one logical
+// pixel is DENSITY image pixels at that size, the rest so its largest use stays sharp.
+const U = 'b-slices/ui', G = 'b-slices/game';
+const B_UI = [
+  ['bg', 'bg_home.png', 390, 844],
+  // The brand logo is the English Block Spree badge (L2, user 2026-11-25) in every language.
+  ['title_logo_en', 'title_logo.png', 330, 207],
+  ['hero_home', 'hero_home.png', 380, 260],
+  ['chip', 'chip.png'], ['btn_plus', 'btn_plus.png', 28, 28], ['badge_plus', 'btn_plus.png', 24, 24],
+  ['icon_heart', 'icon_heart.png', 34, 30], ['icon_coin', 'icon_coin.png', 34, 34],
+  ['icon_heart_big', 'icon_heart_big.png', 122, 108], ['icon_coin_pile', 'art_coin_pile.png', 70, 60],
+  ['btn_round', 'btn_round.png', 66, 66], ['btn_round_small', 'btn_round_small.png', 52, 52], ['disc_cream', 'disc_cream.png', 56, 56],
+  ['icon_checkin', 'icon_daily.png', 42, 42], ['icon_shop', 'icon_shop.png', 42, 42], ['icon_tasks', 'icon_tasks.png', 42, 42],
+  ['icon_settings', 'icon_settings.png', 42, 42], ['icon_rank', 'icon_rank.png', 42, 42], ['badge_red_dot', 'badge_red_dot.png', 16, 16],
+  // Buttons by meaning: terracotta main action, mint secondary, burnt orange video, cream coins, moss real money.
+  ['btn_terracotta', 'btn_terracotta.png'], ['btn_mint', 'btn_mint.png'], ['btn_orange', 'btn_orange.png'],
+  ['btn_cream', 'btn_cream.png'], ['btn_moss', 'btn_moss.png'], ['btn_disabled', 'btn_disabled.png'],
+  ['btn_back', 'btn_back.png', 46, 46], ['btn_close', 'btn_close.png', 44, 44],
+  ['bar_track', 'bar_track.png'], ['bar_fill', 'bar_fill.png'],
+  ['panel_dialog', 'panel_dialog.png'], ['plaque_mint', 'plaque_mint.png'], ['plaque_terracotta', 'plaque_terracotta.png'],
+  ['plaque_leaf_l', 'plaque_leaf_l.png', 40, 30], ['plaque_leaf_r', 'plaque_leaf_r.png', 40, 30],
+  ['ribbon_win', 'ribbon_win.png', 290, 80], ['ribbon_lose', 'ribbon_lose.png', 290, 80],
+  ['star_on', 'star_on.png', 72, 72], ['star_off', 'star_off.png', 72, 72], ['fx_star_rays', 'fx_star_rays.png', 290, 290],
+  ['icon_star_on', 'icon_star_on.png', 26, 26], ['icon_star_off', 'icon_star_off.png', 26, 26],
+  ['plate_score', 'plate_score.png'], ['row_goal', 'row_goal.png'], ['card_reward', 'card_reward.png'],
+  ['icon_check', 'icon_check.png', 26, 26], ['icon_check_square', 'icon_check_square.png', 26, 26], ['stamp_check', 'stamp_check.png', 32, 32],
+  ['icon_retry', 'icon_retry.png', 32, 32], ['icon_map', 'icon_map.png', 32, 32], ['icon_home', 'icon_home.png', 32, 32],
+  ['icon_play', 'icon_play.png', 32, 32], ['icon_pause', 'icon_pause.png', 32, 32], ['icon_video', 'icon_video.png', 38, 30],
+  ['arrow_left', 'icon_back.png', 30, 30], ['icon_lock', 'icon_lock.png', 30, 30], ['icon_crown', 'icon_crown.png', 30, 30],
+  ['row_setting', 'row_setting.png'], ['toggle_on', 'toggle_on.png', 64, 32], ['toggle_off', 'toggle_off.png', 64, 32],
+  ['icon_sound', 'icon_sound.png', 32, 32], ['icon_sound_off', 'icon_sound_off.png', 32, 32], ['icon_vibrate', 'icon_vibrate.png', 32, 32],
+  ['icon_language', 'icon_language.png', 32, 32], ['icon_privacy', 'icon_privacy.png', 32, 32], ['icon_restore', 'icon_restore.png', 32, 32],
+  ['icon_chevron', 'icon_chevron.png', 30, 30], ['row_lang', 'row_lang.png'], ['row_lang_on', 'row_lang_on.png'], ['check_big', 'check_big.png', 34, 30],
+  ['scroll_track', 'scroll_track.png'], ['scroll_thumb', 'scroll_thumb.png'], ['toast', 'toast.png'],
+  ['cell_day', 'cell_day.png'], ['cell_day_today', 'cell_day_today.png'], ['cell_day_claimed', 'cell_day_claimed.png'], ['cell_day7', 'cell_day7.png'],
+  ['icon_chest', 'icon_chest_open.png', 90, 70], ['icon_chest_locked', 'icon_chest_locked.png', 150, 130],
+  ['tasks_scene', 'tasks_scene.png', 390, 300], ['dot_on', 'dot_on.png', 14, 14], ['dot_off', 'dot_off.png', 14, 14],
+  ['card_task', 'card_task.png'], ['bar_task_track', 'bar_task_track.png'], ['bar_task_fill', 'bar_task_fill.png'],
+  ['icon_task_lines', 'icon_task_lines.png', 52, 52], ['icon_task_win', 'icon_task_win.png', 52, 52], ['icon_task_booster', 'icon_task_booster.png', 52, 52],
+  ['tab_on', 'tab_on.png'], ['tab_off', 'tab_off.png'], ['icon_rocket', 'icon_rocket.png', 28, 28], ['icon_coins_tab', 'icon_coins_tab.png', 28, 28],
+  ['shop_scene', 'shop_scene.png', 390, 110], ['card_offer', 'card_offer.png'], ['card_row', 'card_row.png'], ['card_pack', 'card_pack.png'],
+  ['divider', 'divider.png', 4, 80], ['sticker_yellow', 'sticker_yellow.png', 70, 50], ['tag_bonus', 'tag_bonus.png', 60, 26],
+  ['pill_timer', 'pill_timer.png'], ['icon_clock', 'icon_clock.png', 18, 18],
+  ['art_free_coins', 'art_free_coins.png', 90, 70], ['art_super_pack', 'art_super_pack.png', 120, 90], ['art_no_ads', 'art_no_ads.png', 110, 80],
+  ...[1, 2, 3, 4, 5, 6].map(n => [`art_coins_${n}`, `art_coins_${n}.png`, 120, 70]), ['art_starter_pack', 'art_starter_pack.png', 240, 70],
+  // Shop and reward icons for the five tools; the refresh tool is called Swap in English.
+  ['icon_hint', 'icon_hint.png', 60, 60], ['icon_rotate', 'icon_rotate.png', 60, 60], ['icon_refresh', 'icon_swap.png', 60, 60],
+  ['icon_bomb', 'icon_bomb.png', 60, 60], ['icon_bulldozer', 'icon_bulldozer.png', 70, 60],
+];
+const B_GAME = [
+  ['bg_game', 'bg_game.png', 390, 844], ['board_frame', 'board_frame.png'], ['cell_empty', 'cell_empty.png', 46, 46],
+  ...['red', 'yellow', 'green', 'blue', 'purple'].flatMap(c => [[`tile_${c}`, `tile_${c}.png`, 46, 46], [`tile_${c}_star`, `tile_${c}_star.png`, 46, 46]]),
+  ['tile_crate', 'tile_crate.png', 46, 46], ['tile_crate_cracked', 'tile_crate_cracked.png', 46, 46], ['tile_steel', 'tile_steel.png', 46, 46],
+  ['mark_bomb', 'mark_bomb.png', 36, 40], ['plate_goal', 'plate_goal.png'], ['plate_level', 'plate_level.png'],
+  ...['star', 'crate', 'lines', 'bomb', 'combo', 'color'].map(g => [`goal_${g}`, `goal_${g}.png`, 44, 44]),
+  ['btn_pause', 'btn_pause.png', 42, 42], ['slot_tray', 'slot_tray.png'], ['slot_extra', 'slot_extra.png', 92, 92], ['slot_tool', 'slot_tool.png', 66, 66],
+  ['tool_hint', 'tool_hint.png', 52, 52], ['tool_rotate', 'tool_rotate.png', 52, 52], ['tool_refresh', 'tool_swap.png', 52, 52],
+  ['tool_bomb', 'tool_bomb.png', 52, 52], ['tool_bulldozer', 'tool_bulldozer.png', 60, 52], ['badge_count', 'badge_count.png', 24, 24],
+  ['plate_score_big', 'plate_score_big.png'], ['crown_small', 'crown_small.png', 30, 22],
+  ...[0, 1, 2, 3].flatMap(n => [[`fx_chip_${n}`, `fx_chip_${n}.png`, 24, 24], [`fx_clay_${n}`, `fx_clay_${n}.png`, 20, 20]]),
+  ['fx_blast', 'fx_blast.png', 150, 150], ['fx_line_clear', 'fx_line_clear.png', 360, 40], ['tutorial_hand', 'tutorial_hand.png', 40, 48],
+  ['card_lesson', 'card_lesson.png'],
+  ...['lines', 'gems', 'colors', 'dual', 'crates', 'bombs', 'steel', 'combo', 'mixed'].map(m => [`art_lesson_${m}`, `art_lesson_${m}.png`, 290, 160]),
+  // Level map: a seamless tile, path pieces between nodes, nodes and decorations, assembled in code.
+  ['map_tile', 'map_tile.png', 390, 480], ['path_lr', 'path_lr.png', 260, 150], ['path_rl', 'path_rl.png', 260, 150], ['map_base', 'map_base.png', 390, 220],
+  ...['crates', 'bush', 'flowers', 'tree', 'rock'].map(d => [`deco_${d}`, `deco_${d}.png`, 120, 120]), ['deco_waterfall', 'deco_waterfall.png', 90, 200],
+  ['node_done', 'node_done.png', 82, 82], ['node_current', 'node_current.png', 100, 100], ['node_locked', 'node_locked.png', 82, 82],
+  ['node_hard', 'node_hard.png', 92, 92], ['node_hard_locked', 'node_hard_locked.png', 92, 92],
+  ['node_boss', 'node_boss.png', 110, 110], ['node_boss_locked', 'node_boss_locked.png', 110, 110],
+  ['cloud_small', 'cloud_small.png', 120, 50], ['cloud_big', 'cloud_big.png', 170, 70], ['crown', 'icon_crown_big.png', 60, 40],
+  ['flag_current', 'flag_current.png', 36, 40], ['tag_hard', 'tag_hard.png', 60, 24], ['tag_boss', 'tag_boss.png', 70, 26],
+  ['lock_small', 'lock_small.png', 22, 26], ['sign_chapter', 'sign_chapter.png'],
+];
+// Big soft pictures and panels ship at 2 image pixels per logical pixel (about 4 MB saved; the clay texture hides it).
+const LOW = new Set(['panel_dialog', 'board_frame', 'tasks_scene', 'hero_home', 'map_base', 'card_lesson', 'card_offer', 'shop_scene', 'fx_star_rays',
+  'path_lr', 'path_rl', 'icon_chest_locked', 'art_lesson_lines', 'art_lesson_gems', 'art_lesson_colors', 'art_lesson_dual', 'art_lesson_crates',
+  'art_lesson_bombs', 'art_lesson_steel', 'art_lesson_combo', 'art_lesson_mixed']);
+// Earlier art kept only for the WeChat ranking page, which has no B design yet, and the combo shield and chest glow.
+const A = 'pages-a', B = 'pages-b';
+const LEGACY = [
   ['title_rank', `${A}/rank/title_rank.png`, 190, 78, null],
-  ['title_shop', `${S}/title_shop.png`, 210, 80, null],
-  ['title_checkin', 'r2/titles/title_checkin.png', 280, 83, null],
-  ['title_stamina', 'r2/titles/title_stamina.png', 280, 83, null],
-  ['title_stamina_low', 'r2/titles/title_stamina_low.png', 280, 83, null],
-  ['title_settings', 'r2/titles/title_settings.png', 280, 83, null],
-  ['title_lesson', 'r2/titles/title_lesson.png', 280, 83, null],
-  ['chip', `${A}/home/chip_stamina.png`, 140, 36, [256, 113, 256, 113]],
-  ['btn_plus', `${A}/home/btn_plus.png`, 26, 26, null],
-  ['icon_heart', `${A}/home/icon_heart.png`, 34, 30, null],
-  ['icon_heart_big', `${B}/stamina/icon_heart_big.png`, 122, 104, null],
-  ['icon_coin', `${A}/home/icon_coin.png`, 34, 30, null],
-  ['icon_coin_pile', `${S}/icon_coin_pile.png`, 70, 60, null],
-  // Landscape, no words (task block-home-r3, user chose A 2026-11-23): one picture for every language.
-  ['hero_home', 'hero/hero_home_wide.png', 380, 238, null],
-  ['btn_round', `${A}/home/btn_round.png`, 66, 66, null],
-  ['icon_checkin', `${A}/home/icon_checkin.png`, 42, 42, null],
-  ['icon_shop', `${A}/home/icon_shop.png`, 42, 42, null],
-  ['icon_rank', `${A}/home/icon_rank.png`, 44, 44, null],
-  ['icon_settings', `${A}/home/icon_settings.png`, 44, 44, null],
-  ['badge_red_dot', `${A}/home/badge_red_dot.png`, 16, 16, null],
-  ['btn_green', `${A}/home/btn_green_big.png`, 320, 84, [312, 138, 312, 138]],
-  ['btn_blue', `${A}/home/btn_blue_big.png`, 320, 78, [322, 142, 322, 142]],
-  ['btn_gray', 'btn-r2/btn_gray.png', 320, 80, [355, 136, 355, 120]],
-  ['btn_gold', 'btn-r2/btn_gold.png', 320, 80, [355, 136, 355, 120]],
-  ['btn_back', `${A}/levels/btn_back.png`, 46, 46, null],
-  ['btn_close', `${B}/checkin/btn_close.png`, 44, 44, null],
-  ['panel_progress', `${A}/levels/panel_progress.png`, 362, 50, [174, 77, 174, 77]],
-  ['icon_star_on', `${A}/levels/icon_star_on.png`, 32, 32, null],
-  ['icon_star_off', `${A}/levels/icon_star_off.png`, 22, 22, null],
-  ['tile_done', `${A}/levels/tile_level_done.png`, 110, 100, [257, 254, 257, 254]],
-  ['tile_current', `${A}/levels/tile_level_current.png`, 110, 100, [240, 234, 240, 234]],
-  ['tile_locked', `${A}/levels/tile_level_locked.png`, 110, 100, [254, 235, 254, 235]],
-  ['tag_current', `${A}/levels/tag_current.png`, 52, 24, [266, 117, 266, 117]],
-  ['icon_lock', `${A}/levels/icon_lock.png`, 44, 48, null],
-  ['tab_on', `${A}/rank/tab_on.png`, 184, 44, [256, 113, 256, 113]],
-  ['tab_off', `${A}/rank/tab_off.png`, 184, 44, [210, 92, 210, 92]],
   ['seg_off', `${A}/rank/seg_off.png`, 308, 42, [174, 77, 174, 77]],
   ['seg_on', `${A}/rank/seg_on.png`, 154, 34, [246, 108, 246, 108]],
   ['row_top3', `${A}/rank/row_top3.png`, 370, 56, [168, 74, 168, 74]],
@@ -67,109 +108,26 @@ const SPRITES = [
   ['medal_3', `${A}/rank/medal_3.png`, 46, 46, null],
   ['avatar_default', `${A}/rank/avatar_default.png`, 46, 46, null],
   ['avatar_frame', `${A}/rank/avatar_frame.png`, 54, 54, null],
-  ['panel_dialog', `${B}/checkin/panel_dialog.png`, 368, 240, [97, 97, 97, 97]],
-  ['cell_day', `${B}/checkin/cell_day.png`, 105, 124, [148, 148, 148, 148]],
-  ['cell_day_today', `${B}/checkin/cell_day_today.png`, 105, 124, [152, 152, 152, 152]],
-  ['cell_day_claimed', `${B}/checkin/cell_day_claimed.png`, 105, 124, [147, 147, 147, 147]],
-  ['cell_day7', `${B}/checkin/cell_day7.png`, 330, 87, [121, 121, 121, 121]],
-  ['stamp_claimed', `${B}/checkin/stamp_claimed.png`, 72, 24, null],
-  ['icon_chest', `${B}/checkin/icon_chest.png`, 90, 70, null],
   ['fx_chest_glow', `${B}/checkin/fx_chest_glow.png`, 126, 88, null],
-  ['icon_video', 'video-r2/icon_video.png', 38, 30, null],
-  ['icon_hint', `${S}/icon_hint.png`, 62, 58, null],
-  ['icon_rotate', 'tools-r3/icon_tool_rotate_A.png', 58, 56, null],
-  ['icon_refresh', 'tools-r3/icon_tool_refresh_A.png', 56, 56, null],
-  ['icon_bomb', 'mech/mark_bomb.png', 56, 58, null],
-  ['icon_bulldozer', `${S}/icon_bulldozer.png`, 70, 50, null],
-  ['card_item', `${S}/card_item.png`, 180, 130, [136, 136, 136, 136]],
-  ['card_wide', `${S}/card_item_wide.png`, 366, 70, [102, 102, 102, 102]],
-  ['card_pack', `${S}/card_pack.png`, 366, 98, [123, 123, 123, 123]],
-  ['card_free', `${S}/card_free.png`, 366, 96, [117, 117, 117, 117]],
-  ['ribbon_limit', `${S}/ribbon_limit.png`, 84, 32, null],
-  ['btn_price', `${S}/btn_price.png`, 120, 36, [266, 140, 266, 140]],
-  ['divider', `${S}/divider_vertical.png`, 2, 46, null],
-  // Game page (block-game-art-r2)
-  ['btn_settings', 'r2/game/btn_settings.png', 44, 44, null],
-  ['slot_tool', 'r2/game/slot_tool.png', 66, 66, null],
-  ['badge_count', 'r2/game/badge_count.png', 24, 24, null],
-  ['badge_plus', 'r2/game/badge_plus.png', 24, 24, null],
-  ['tool_hint', 'r2/game/icon_tool_hint.png', 48, 48, null],
-  ['tool_rotate', 'tools-r3/icon_tool_rotate_A.png', 48, 48, null],
-  ['tool_refresh', 'tools-r3/icon_tool_refresh_A.png', 48, 48, null],
-  ['tool_bomb', 'mech/mark_bomb.png', 48, 48, null],
-  ['tool_bulldozer', 'r2/game/icon_tool_bulldozer.png', 48, 48, null],
-  ['goal_lines', 'r2/game/icon_goal_lines.png', 46, 20, null],
-  ['row_toggle', 'r2/pause/row_toggle.png', 278, 58, [108, 108, 108, 108]],
-  ['toggle_on', 'r2/pause/toggle_on.png', 76, 36, null],
-  ['toggle_off', 'r2/pause/toggle_off.png', 76, 36, null],
-  ['icon_sound', 'r2/pause/icon_sound.png', 38, 38, null],
-  ['icon_vibrate', 'r2/pause/icon_vibrate.png', 38, 38, null],
-  ['icon_play', 'r2/pause/icon_play.png', 30, 30, null],
-  ['icon_restart', 'r2/pause/icon_restart.png', 30, 30, null],
-  ['icon_home', 'r2/pause/icon_home.png', 30, 30, null],
-  ['card_lesson', 'r2/lesson/card_lesson.png', 280, 170, [85, 85, 85, 85]],
-  ['art_lesson_lines', 'r2/lesson/art_lesson_lines.png', 270, 170, null],
-  ['art_lesson_gems', 'r2/lesson/art_lesson_gems.png', 270, 170, null],
-  ['art_lesson_colors', 'r2/lesson/art_lesson_colors.png', 270, 170, null],
-  ['art_lesson_dual', 'r2/lesson/art_lesson_dual.png', 270, 170, null],
-  // New mechanics (block-mech-art): board tiles, bomb sticker, effects, goal icons, lesson art, 4th slot.
-  ['tile_crate', 'mech/tile_crate.png', 48, 48, null],
-  ['tile_crate_cracked', 'mech/tile_crate_cracked.png', 48, 48, null],
-  ['tile_steel', 'mech/tile_steel.png', 48, 48, null],
-  ['mark_bomb', 'mech/mark_bomb.png', 36, 40, null],
-  ['fx_blast', 'mech/fx_blast.png', 150, 150, null],
-  ['fx_chip_0', 'mech/chip_0.png', 20, 20, null],
-  ['fx_chip_1', 'mech/chip_1.png', 20, 20, null],
-  ['fx_chip_2', 'mech/chip_2.png', 20, 20, null],
-  ['fx_chip_3', 'mech/chip_3.png', 20, 20, null],
-  ['goal_crate', 'mech/goal_crate.png', 28, 28, null],
-  ['goal_bomb', 'mech/goal_bomb.png', 28, 28, null],
-  ['goal_combo', 'mech/goal_combo.png', 28, 28, null],
   ['icon_combo_shield', 'mech/icon_combo_shield.png', 22, 22, null],
-  ['art_lesson_crates', 'mech/art_lesson_crates.png', 270, 170, null],
-  ['art_lesson_bombs', 'mech/art_lesson_bombs.png', 270, 170, null],
-  ['art_lesson_steel', 'mech/art_lesson_steel.png', 270, 170, null],
-  ['art_lesson_combo', 'mech/art_lesson_combo.png', 270, 170, null],
-  ['slot_extra_frame', 'mech/slot_extra_frame.png', 90, 94, [84, 88, 84, 88]],
-  ['tag_extra', 'mech/tag_extra.png', 56, 24, null],
-  // Level result popups (block-result-art).
-  ['ribbon_win', 'result/ribbon_win.png', 270, 80, null],
-  ['ribbon_lose', 'result/ribbon_lose.png', 270, 80, null],
-  ['star_on', 'result/star_on.png', 72, 68, null],
-  ['star_off', 'result/star_off.png', 72, 68, null],
-  ['fx_star_rays', 'result/fx_star_rays.png', 300, 176, null],
-  ['plate_score', 'result/plate_score.png', 213, 52, [289, 74, 289, 74]],
-  ['card_reward', 'result/card_reward.png', 286, 92, [132, 130, 132, 130]],
-  ['row_goal', 'result/row_goal.png', 284, 34, [138, 18, 138, 18]],
-  ['arrow_left', 'result/arrow_left.png', 44, 32, null],
-  // Tree level map (block-tree-slices, plan A): sky and trunk tile vertically; nodes carry no numbers.
-  ['bg_tree_sky', 'tree/bg_tree_sky.png', 390, 844, null],
-  ['trunk_segment', 'tree/trunk_segment.png', 48, 90, null],
-  ['branch_left', 'tree/branch_left.png', 110, 60, null],
-  ['branch_right', 'tree/branch_right.png', 110, 60, null],
-  ['tree_base', 'tree/tree_base.png', 260, 90, null],
-  ['cloud_boss', 'tree/cloud_boss.png', 240, 70, null],
-  ['node_done', 'tree/node_done.png', 86, 66, null],
-  ['node_current', 'tree/node_current.png', 86, 66, null],
-  ['node_locked', 'tree/node_locked.png', 86, 66, null],
-  ['node_hard', 'tree/node_hard.png', 96, 74, null],
-  ['node_hard_locked', 'tree/node_hard_locked.png', 96, 74, null],
-  ['node_boss', 'tree/node_boss.png', 114, 88, null],
-  ['node_boss_locked', 'tree/node_boss_locked.png', 114, 88, null],
-  ['crown', 'tree/crown.png', 52, 34, null],
-  ['tag_hard', 'tree/tag_hard.png', 58, 25, null],
-  ['tag_boss', 'tree/tag_boss.png', 58, 25, null],
-  ['leaf_a', 'tree/leaf_a.png', 28, 22, null],
-  ['leaf_b', 'tree/leaf_b.png', 28, 22, null],
 ];
-// Languages (docs/I18N.md, task block-i18n-art): every worded sprite has an English version shown at the same size,
-// and blank versions (no words) that the other languages write on.
-const WORDED = ['title_levels', 'title_rank', 'title_shop', 'title_checkin', 'title_stamina', 'title_stamina_low', 'title_settings',
-  'title_lesson', 'ribbon_win', 'ribbon_lose', 'tag_hard', 'tag_boss', 'tag_extra', 'stamp_claimed'];
-const size = name => SPRITES.find(sprite => sprite[0] === name);
-for (const name of WORDED) SPRITES.push([`${name}_en`, `i18n/en/${name}.png`, size(name)[2], size(name)[3], null]);
-for (const [name, like] of [['ribbon_blank', 'title_settings'], ['tag_hard_blank', 'tag_hard'], ['tag_boss_blank', 'tag_boss'], ['tag_extra_blank', 'tag_extra'],
-  ['stamp_claimed_blank', 'stamp_claimed']]) SPRITES.push([name, `i18n/blank/${name}.png`, size(like)[2], size(like)[3], null]);
+const slices = dir => {
+  const assets = JSON.parse(readFileSync(path.join(art, dir, 'slices.json'), 'utf8')).assets;
+  return new Map(Object.entries(assets).map(([file, a]) => [a.file ?? file, { insets: a.nineSliceInsets ?? a.nine_slice, display: a.displaySize ?? a.display }]));
+};
+const SPRITES = [...LEGACY.map(([name, rel, w, h, insets]) => ({ name, rel, w, h, insets, legacy: true }))];
+for (const [dir, list] of [[U, B_UI], [G, B_GAME]]) {
+  const info = slices(dir);
+  for (const [name, file, w, h] of list) {
+    const meta = info.get(file);
+    if (!meta) throw new Error(`${dir}/${file} is not in slices.json`);
+    // Nine-slice art keeps its designed corner size: the logical size it was measured at sets the scale.
+    const [dw, dh] = meta.insets ? meta.display : [w, h];
+    SPRITES.push({ name, rel: `${dir}/${file}`, w: dw, h: dh, insets: meta.insets ?? null, density: LOW.has(name) ? 2 : DENSITY });
+  }
+}
+// Languages (docs/I18N.md): B art carries no words; only the legacy ranking title has an English version.
+SPRITES.push({ name: 'title_rank_en', rel: 'i18n/en/title_rank.png', w: 190, h: 78, insets: null, legacy: true });
 
 // The Codex cut-outs carry a thin dark rim (keyed off dark backgrounds, plus the sticker-style edge)
 // that reads as a black outline on screen. Recolour dark pixels within `rim` px of the transparent
@@ -200,34 +158,32 @@ await mkdir(out, { recursive: true });
 const keep = new Set();
 const lines = [];
 let total = 0;
-for (const [name, rel, dw, dh, insets] of SPRITES) {
+for (const { name, rel, w: dw, h: dh, insets, legacy, density = DENSITY } of SPRITES) {
   const src = path.join(art, rel);
   const meta = await sharp(src).metadata();
-  // Nine-slice art stretches horizontally, so only its height (corner size) matters.
-  const scale = Math.min(1, insets ? DENSITY * dh / meta.height : Math.max(DENSITY * dw / meta.width, DENSITY * dh / meta.height));
+  // Nine-slice art stretches, so only its height (corner size) matters.
+  const scale = Math.min(1, insets ? density * dh / meta.height : Math.max(density * dw / meta.width, density * dh / meta.height));
   const w = Math.max(1, Math.round(meta.width * scale)), h = Math.max(1, Math.round(meta.height * scale));
-  const opaque = name === 'bg';
+  const opaque = OPAQUE.has(name);
   const file = `${name}.${opaque ? 'jpg' : 'png'}`;
   let img = sharp(src).resize(w, h, { kernel: 'lanczos3' });
-  if (opaque) img = img.flatten({ background: '#0b1f5c' }).jpeg({ quality: 82, mozjpeg: true });
+  if (opaque) img = img.flatten({ background: '#ebc5af' }).jpeg({ quality: 84, mozjpeg: true });
   else {
-    // Tool badges read too bright against the dock; tone them down a step.
-    // Darker but not greyer: desaturating the gold plus turned it muddy.
-    if (/^badge_(count|plus)$/.test(name)) img = sharp(await img.png().toBuffer()).modulate(name === 'badge_plus' ? { brightness: .84 } : { brightness: .8, saturation: .88 });
     const raw = await img.ensureAlpha().raw().toBuffer();
-    defringe(raw, w, h, /^(icon_|medal_|btn_plus|badge_)/.test(name) ? 2 : 0);
+    // Only the earlier cut-outs carry the dark rim; the B slices are clean.
+    if (legacy) defringe(raw, w, h, /^(icon_|medal_)/.test(name) ? 2 : 0);
     img = sharp(raw, { raw: { width: w, height: h, channels: 4 } }).png({ palette: true, quality: 92, effort: 10 });
   }
   await img.toFile(path.join(out, file));
   keep.add(file);
   total += (await stat(path.join(out, file))).size;
   const ins = insets ? `, insets: [${insets.map(v => Math.round(v * scale)).join(', ')}]` : '';
-  lines.push(`  ${name}: { file: '${file}', w: ${w}, h: ${h}${ins} },`);
+  lines.push(`  ${name}: { file: '${file}', w: ${w}, h: ${h}${ins}${density === DENSITY ? '' : `, d: ${density}`} },`);
 }
-for (const file of await readdir(out)) if (!keep.has(file)) console.warn(`stale file not in table: ${file}`);
+for (const file of await readdir(out)) if (!keep.has(file)) { await unlink(path.join(out, file)); console.log(`removed ${file}`); }
 await writeFile(path.join(root, 'src/ui/pages-data.ts'), `/**
- * Page art (Codex image_gen: block-pages-a / block-pages-b / block-pages-b-fix1), generated by
- * scripts/import-page-art.mjs. Sizes and nine-slice insets are runtime pixels (about 3x logical).
+ * Page art (Codex image_gen: B soft-clay slices, block-b-slices-ui / block-b-slices-game), generated by
+ * scripts/import-page-art.mjs. Sizes and nine-slice insets are runtime pixels: 3 per logical pixel, or d.
  */
 export const PAGE_SPRITES = {
 ${lines.join('\n')}

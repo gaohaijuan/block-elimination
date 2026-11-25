@@ -113,14 +113,6 @@ zh-Hans	en	zh-Hant	ja	ko	es	pt-BR	fr	de	it	ru	tr	id	th	vi
 下一步要消	Clear next move	下一步要消	次は消そう	다음엔 지우기	Despeja ya	Limpe já	Vide au prochain coup	Jetzt abräumen	Elimina ora	Уберите линию	Sıradaki temizlesin	Hapus berikutnya	ตาหน้าต้องลบ	Nước sau phải xóa
 可空1步	1 miss allowed	可空1步	1手空けてもOK	1번 비워도 OK	1 fallo permitido	1 erro permitido	1 raté permis	1 Fehlzug erlaubt	1 errore concesso	Можно 1 промах	1 boşa izin var	Boleh 1 meleset	พลาดได้ 1 ตา	Được trượt 1 nước
 消除行列	Lines	消除行列	消した列	지운 줄	Líneas	Linhas	Lignes	Reihen	Linee	Линии	Çizgiler	Baris	แถวที่ลบ	Hàng đã xóa
-{0}行	{0} lines	{0}行	{0}列	{0}줄	{0} líneas	{0} linhas	{0} lignes	{0} Reihen	{0} linee	{0} лин.	{0} çizgi	{0} baris	{0} แถว	{0} hàng
-当前连消	Combo	目前連消	コンボ	현재 콤보	Combo	Combo	Combo	Combo	Combo	Комбо	Kombo	Kombo	คอมโบ	Combo
-{0}次	{0}×	{0}次	{0}回	{0}회	{0}×	{0}×	{0}×	{0}×	{0}×	{0}×	{0}×	{0}×	{0} ครั้ง	{0}×
-挑战	Mode	挑戰	モード	모드	Modo	Modo	Mode	Modus	Modalità	Режим	Mod	Mode	โหมด	Chế độ
-无步数限制	No move limit	無步數限制	手数制限なし	이동 제한 없음	Sin límite de movimientos	Sem limite de jogadas	Coups illimités	Keine Zuglimits	Mosse illimitate	Без лимита ходов	Hamle sınırı yok	Tanpa batas langkah	ไม่จำกัดตา	Không giới hạn nước đi
-得分 · 新纪录	Score · New Record	得分 · 新紀錄	スコア・新記録	점수 · 신기록	Puntos · Récord	Pontos · Recorde	Score · Record	Punkte · Rekord	Punti · Record	Очки · рекорд	Skor · Rekor	Skor · Rekor	คะแนน · สถิติใหม่	Điểm · Kỷ lục
-得分	Score	得分	スコア	점수	Puntos	Pontos	Score	Punkte	Punti	Очки	Skor	Skor	คะแนน	Điểm
-最高分	Best	最高分	ベスト	최고 점수	Récord	Recorde	Record	Rekord	Record	Рекорд	En iyi	Terbaik	สูงสุด	Cao nhất
 连	C	連	C	C	C	C	C	C	C	К	K	K	C	C
 收集星星	Collect stars	收集星星	スターを集める	별 모으기	Recoge estrellas	Colete estrelas	Récupère les étoiles	Sterne sammeln	Raccogli stelle	Соберите звёзды	Yıldız topla	Kumpulkan bintang	เก็บดาว	Thu thập sao
 {0}方块	{0} blocks	{0}方塊	{0}ブロック	{0} 블록	Bloques {0}	Blocos {0}	Blocs {0}	{0} Blöcke	Blocchi {0}	{0} блоки	{0} bloklar	Balok {0}	บล็อก{0}	Khối {0}
@@ -134,12 +126,10 @@ zh-Hans	en	zh-Hant	ja	ko	es	pt-BR	fr	de	it	ru	tr	id	th	vi
 提示方块	Hint	提示方塊	ヒント	힌트	Pista	Dica	Indice	Tipp	Suggerimento	Подсказка	İpucu	Petunjuk	คำใบ้	Gợi ý
 加载中…	Loading…	載入中…	読み込み中…	불러오는 중…	Cargando…	Carregando…	Chargement…	Lädt…	Caricamento…	Загрузка…	Yükleniyor…	Memuat…	กำลังโหลด…	Đang tải…
 +1格	+1 Slot	+1格	+1枠	+1칸	+1 casilla	+1 espaço	+1 case	+1 Platz	+1 slot	+1 ячейка	+1 yuva	+1 slot	+1 ช่อง	+1 ô
-额外	EXTRA	額外	追加	추가	EXTRA	EXTRA	BONUS	EXTRA	EXTRA	ДОП.	EKSTRA	EKSTRA	พิเศษ	THÊM
 设置	Settings	設定	設定	설정	Ajustes	Configurações	Paramètres	Einstellungen	Impostazioni	Настройки	Ayarlar	Pengaturan	ตั้งค่า	Cài đặt
 音效	Sound	音效	サウンド	효과음	Sonido	Som	Son	Ton	Suono	Звук	Ses	Suara	เสียง	Âm thanh
 震动	Vibration	震動	振動	진동	Vibración	Vibração	Vibration	Vibration	Vibrazione	Вибрация	Titreşim	Getar	การสั่น	Rung
 继续游戏	Resume	繼續遊戲	再開	계속하기	Continuar	Continuar	Reprendre	Weiter	Riprendi	Продолжить	Devam et	Lanjutkan	เล่นต่อ	Tiếp tục
-重新开始	Restart	重新開始	やり直す	다시 시작	Reiniciar	Reiniciar	Recommencer	Neustart	Ricomincia	Заново	Yeniden başla	Ulangi	เริ่มใหม่	Chơi lại
 返回主页	Home	返回主頁	ホームへ	홈으로	Inicio	Início	Accueil	Startseite	Home	На главную	Ana sayfa	Beranda	หน้าหลัก	Trang chủ
 版本 {0}	Version {0}	版本 {0}	バージョン {0}	버전 {0}	Versión {0}	Versão {0}	Version {0}	Version {0}	Versione {0}	Версия {0}	Sürüm {0}	Versi {0}	เวอร์ชัน {0}	Phiên bản {0}
 返回主页？	Go home?	返回主頁？	ホームに戻る？	홈으로 갈까요?	¿Volver al inicio?	Voltar ao início?	Retour à l'accueil ?	Zur Startseite?	Tornare alla home?	На главную?	Ana sayfaya dön?	Ke beranda?	กลับหน้าหลัก?	Về trang chủ?
@@ -154,8 +144,6 @@ zh-Hans	en	zh-Hant	ja	ko	es	pt-BR	fr	de	it	ru	tr	id	th	vi
 完整观看后领取	Watch to the end to claim	完整觀看後領取	最後まで見ると受け取れます	끝까지 보면 받아요	Míralo entero para reclamar	Assista até o fim para resgatar	Regarde jusqu'au bout pour l'obtenir	Bis zum Ende ansehen zum Abholen	Guarda fino alla fine per riscattare	Досмотрите до конца, чтобы получить	Almak için sonuna kadar izle	Tonton sampai habis untuk klaim	ดูจนจบเพื่อรับ	Xem hết để nhận
 测试领取 · 不扣金币	Test claim · No coins spent	測試領取 · 不扣金幣	テスト受取・コイン消費なし	테스트 받기 · 코인 차감 없음	Prueba · Sin gastar monedas	Teste · Sem gastar moedas	Test · Sans pièces	Test · Ohne Münzen	Test · Senza monete	Тест · без монет	Test · Altın harcanmaz	Uji · Tanpa koin	ทดสอบ · ไม่ใช้เหรียญ	Thử · Không trừ xu
 {0} 金币购买 1 个	Buy 1 for {0} coins	{0} 金幣購買 1 個	{0}コインで1個購入	{0}코인으로 1개 구매	Compra 1 por {0} monedas	Compre 1 por {0} moedas	1 pour {0} pièces	1 für {0} Münzen	1 per {0} monete	Купить 1 за {0}	{0} altına 1 al	Beli 1 seharga {0} koin	ซื้อ 1 ชิ้น {0} เหรียญ	Mua 1 với {0} xu
-当前	NOW	目前	いま	현재	AQUÍ	AQUI	ICI	HIER	QUI	ТУТ	ŞİMDİ	KINI	ตอนนี้	ĐANG
-选择关卡	Levels	選擇關卡	ステージ選択	레벨 선택	Niveles	Fases	Niveaux	Levels	Livelli	Уровни	Bölümler	Level	เลือกด่าน	Chọn màn
 已通关 {0}/{1}	Cleared {0}/{1}	已通關 {0}/{1}	クリア {0}/{1}	클리어 {0}/{1}	Superados {0}/{1}	Concluídas {0}/{1}	Réussis {0}/{1}	Geschafft {0}/{1}	Superati {0}/{1}	Пройдено {0}/{1}	Geçilen {0}/{1}	Selesai {0}/{1}	ผ่านแล้ว {0}/{1}	Đã qua {0}/{1}
 继续 第{0}关	Continue Level {0}	繼續 第{0}關	ステージ{0}を続ける	레벨 {0} 계속	Seguir nivel {0}	Continuar fase {0}	Continuer niv. {0}	Weiter Level {0}	Continua liv. {0}	Продолжить ур. {0}	Bölüm {0}'e devam	Lanjut level {0}	เล่นต่อด่าน {0}	Tiếp màn {0}
 重玩 第{0}关	Replay Level {0}	重玩 第{0}關	ステージ{0}を再プレイ	레벨 {0} 다시 하기	Rejugar nivel {0}	Rejogar fase {0}	Rejouer niv. {0}	Level {0} erneut	Rigioca liv. {0}	Переиграть ур. {0}	Bölüm {0}'i tekrar oyna	Main lagi level {0}	เล่นด่าน {0} อีกครั้ง	Chơi lại màn {0}
@@ -202,12 +190,10 @@ zh-Hans	en	zh-Hant	ja	ko	es	pt-BR	fr	de	it	ru	tr	id	th	vi
 本局挑战结束	Round over	本局挑戰結束	このラウンドは終了	이번 판 종료	Fin de la partida	Fim da rodada	Partie terminée	Runde vorbei	Partita finita	Раунд окончен	Tur bitti	Ronde selesai	จบรอบนี้แล้ว	Hết lượt
 再挑战一次，刷新最佳成绩	Play again to beat your best	再挑戰一次，刷新最佳成績	もう一度挑戦してベストを更新しよう	다시 도전해 최고 기록을 깨세요	Juega otra vez para batir tu récord	Jogue de novo para bater seu recorde	Rejoue pour battre ton record	Nochmal spielen und Bestwert knacken	Rigioca per battere il record	Сыграйте ещё, чтобы побить рекорд	Rekorunu kırmak için tekrar oyna	Main lagi untuk pecahkan rekor	เล่นอีกครั้งเพื่อทำลายสถิติ	Chơi lại để phá kỷ lục
 剩余方块都无处可放	No room left for the pieces	剩餘方塊都無處可放	残りのブロックを置く場所がありません	남은 블록을 놓을 곳이 없어요	No queda sitio para las piezas	Não há espaço para as peças	Plus de place pour les pièces	Kein Platz mehr für die Teile	Non c'è spazio per i pezzi	Фигурам больше некуда встать	Parçalar için yer kalmadı	Tidak ada tempat untuk balok	ไม่มีที่วางบล็อกที่เหลือ	Hết chỗ cho các khối
-本局得分	Score	本局得分	今回のスコア	이번 점수	Puntos	Pontos	Score	Punkte	Punti	Очки	Skor	Skor	คะแนน	Điểm
 历史最高 {0} 分	Best {0}	歷史最高 {0} 分	ベスト {0}	최고 {0}점	Récord {0}	Recorde {0}	Record {0}	Rekord {0}	Record {0}	Рекорд {0}	En iyi {0}	Terbaik {0}	สูงสุด {0}	Cao nhất {0}
 再玩一次	Play again	再玩一次	もう一度	다시 하기	Jugar otra vez	Jogar de novo	Rejouer	Nochmal	Rigioca	Ещё раз	Tekrar oyna	Main lagi	เล่นอีกครั้ง	Chơi lại
 复活已用完	Revive used	復活已用完	復活は使用済み	부활 사용함	Revivir usado	Reviver usado	Déjà ressuscité	Schon belebt	Rinascita usata	Возрождение использовано	Canlanma kullanıldı	Sudah dipakai	ใช้ชุบชีวิตแล้ว	Đã hồi sinh
 观看广告复活	Watch ad to revive	觀看廣告復活	広告を見て復活	광고 보고 부활	Ver anuncio para revivir	Ver anúncio e reviver	Pub pour revivre	Werbung: wiederbeleben	Guarda e rinasci	Реклама — ожить	Reklamla canlan	Tonton iklan untuk hidup	ดูโฆษณาเพื่อชุบชีวิต	Xem QC để hồi sinh
-继续拼出更好的成绩	Keep going for a better score	繼續拼出更好的成績	もっと良いスコアを目指そう	더 좋은 점수에 도전하세요	Sigue a por una mejor puntuación	Continue para fazer mais pontos	Continue pour un meilleur score	Weiter für mehr Punkte	Continua per un punteggio migliore	Продолжайте ради лучшего счёта	Daha iyi skor için devam et	Terus untuk skor lebih baik	เล่นต่อเพื่อคะแนนที่ดีกว่า	Tiếp tục để có điểm cao hơn
 保留盘面继续 · 本局限1次	Keep the board · Once per round	保留盤面繼續 · 本局限1次	盤面そのまま続行・1回限り	판 그대로 계속 · 한 판에 1번	Conserva el tablero · 1 vez por partida	Mantém o tabuleiro · 1 vez por rodada	Garde le plateau · 1 fois par partie	Brett bleibt · 1× pro Runde	Tieni il tabellone · 1 volta a partita	Поле сохранится · 1 раз за раунд	Tahta korunur · Turda 1 kez	Papan tetap · 1× per ronde	เก็บกระดานไว้ · ได้ 1 ครั้งต่อรอบ	Giữ bàn cờ · 1 lần mỗi lượt
 免费重新挑战	Restart free	免費重新挑戰	無料でやり直す	무료로 다시 하기	Reiniciar gratis	Recomeçar grátis	Recommencer (gratuit)	Gratis neu starten	Ricomincia gratis	Заново бесплатно	Ücretsiz yeniden	Ulangi gratis	เริ่มใหม่ฟรี	Chơi lại miễn phí
 关卡地图	Level map	關卡地圖	ステージマップ	레벨 지도	Mapa de niveles	Mapa de fases	Carte des niveaux	Level-Karte	Mappa livelli	Карта уровней	Bölüm haritası	Peta level	แผนที่ด่าน	Bản đồ màn
@@ -225,7 +211,6 @@ zh-Hans	en	zh-Hant	ja	ko	es	pt-BR	fr	de	it	ru	tr	id	th	vi
 本关奖励已领取	Reward claimed	本關獎勵已領取	報酬受け取り済み	보상 받음	Recompensa recibida	Recompensa recebida	Récompense reçue	Belohnung erhalten	Ricompensa ricevuta	Награда получена	Ödül alındı	Hadiah diterima	รับรางวัลด่านนี้แล้ว	Đã nhận thưởng
 查看通关地图	View the map	查看通關地圖	マップを見る	지도 보기	Ver el mapa	Ver o mapa	Voir la carte	Karte ansehen	Vedi la mappa	Открыть карту	Haritayı gör	Lihat peta	ดูแผนที่	Xem bản đồ
 下一关	Next level	下一關	次のステージ	다음 레벨	Siguiente nivel	Próxima fase	Niveau suivant	Nächstes Level	Livello successivo	Следующий	Sonraki bölüm	Level berikutnya	ด่านถัดไป	Màn tiếp theo
-重试本关	Retry level	重試本關	もう一度	다시 하기	Reintentar	Tentar de novo	Réessayer	Nochmal	Riprova	Повторить	Tekrar dene	Coba lagi	เล่นด่านนี้ใหม่	Chơi lại màn
 剩余方块都没有可放位置	No room left for the pieces	剩餘方塊都沒有可放位置	残りのブロックを置く場所がありません	남은 블록을 놓을 곳이 없어요	No queda sitio para las piezas	Não há espaço para as peças	Plus de place pour les pièces	Kein Platz mehr für die Teile	Non c'è spazio per i pezzi	Фигурам больше некуда встать	Parçalar için yer kalmadı	Tidak ada tempat untuk balok	ไม่มีที่วางบล็อกที่เหลือ	Hết chỗ cho các khối
 腾出空间，继续本关	Make room and keep playing	騰出空間，繼續本關	スペースを空けて続行	공간을 비우고 계속하세요	Haz sitio y sigue jugando	Abra espaço e continue	Fais de la place et continue	Platz schaffen und weiterspielen	Fai spazio e continua	Освободите место и продолжайте	Yer aç ve devam et	Buat ruang dan lanjutkan	เคลียร์ที่ว่างแล้วเล่นต่อ	Dọn chỗ và chơi tiếp
 看视频复活	Watch video to revive	看影片復活	動画を見て復活	영상 보고 부활	Vídeo para revivir	Vídeo para reviver	Vidéo pour revivre	Video: wiederbeleben	Video per rinascere	Видео — ожить	Videoyla canlan	Video untuk hidup	ดูวิดีโอเพื่อชุบชีวิต	Xem video để hồi sinh
@@ -258,13 +243,11 @@ zh-Hans	en	zh-Hant	ja	ko	es	pt-BR	fr	de	it	ru	tr	id	th	vi
 最高分 {0}	Best {0}	最高分 {0}	ベスト {0}	최고 {0}	Récord {0}	Recorde {0}	Record {0}	Rekord {0}	Record {0}	Рекорд {0}	En iyi {0}	Terbaik {0}	สูงสุด {0}	Cao nhất {0}
 签到	Daily	簽到	ログボ	출석	Diario	Diário	Bonus	Bonus	Bonus	Бонус	Günlük	Harian	เช็คอิน	Điểm danh
 商城	Shop	商城	ショップ	상점	Tienda	Loja	Boutique	Shop	Negozio	Магазин	Mağaza	Toko	ร้านค้า	Cửa hàng
-已领	Claimed	已領	受取済	받음	Recibido	Recebido	Reçu	Erhalten	Preso	Получено	Alındı	Diambil	รับแล้ว	Đã nhận
 每日签到	Daily Bonus	每日簽到	ログインボーナス	출석 보상	Premio diario	Bônus diário	Bonus du jour	Tagesbonus	Bonus giornaliero	Ежедневный бонус	Günlük ödül	Bonus harian	เช็คอินรายวัน	Điểm danh mỗi ngày
 第{0}天	Day {0}	第{0}天	{0}日目	{0}일차	Día {0}	Dia {0}	Jour {0}	Tag {0}	Giorno {0}	День {0}	{0}. gün	Hari {0}	วันที่ {0}	Ngày {0}
 大宝箱	Big chest	大寶箱	大きな宝箱	큰 상자	Gran cofre	Baú grande	Grand coffre	Große Truhe	Grande forziere	Большой сундук	Büyük sandık	Peti besar	หีบใหญ่	Rương lớn
 今日已签到	Checked in today	今日已簽到	今日は受け取り済み	오늘 출석 완료	Hoy ya reclamado	Já resgatado hoje	Déjà reçu aujourd'hui	Heute schon abgeholt	Già riscattato oggi	Сегодня уже получено	Bugün alındı	Sudah diambil hari ini	เช็คอินวันนี้แล้ว	Hôm nay đã nhận
 明天再来领下一天的奖励	Come back tomorrow for the next reward	明天再來領下一天的獎勵	明日また次の報酬を受け取ろう	내일 다음 보상을 받으러 와요	Vuelve mañana por el siguiente premio	Volte amanhã para o próximo prêmio	Reviens demain pour la suite	Morgen gibt es die nächste Belohnung	Torna domani per il prossimo premio	Приходите завтра за следующей наградой	Sonraki ödül için yarın gel	Datang besok untuk hadiah berikutnya	พรุ่งนี้มารับรางวัลถัดไป	Mai quay lại nhận phần thưởng tiếp
-看视频 双倍领取	Watch video · 2× reward	看影片 雙倍領取	動画で2倍受け取り	영상 보고 2배 받기	Vídeo · Premio ×2	Vídeo · Prêmio ×2	Vidéo · Récompense ×2	Video · 2× Belohnung	Video · Premio ×2	Видео · награда ×2	Video · 2× ödül	Video · Hadiah 2×	ดูวิดีโอ รับสองเท่า	Xem video · Thưởng ×2
 体力不足	Out of Lives	體力不足	ライフ不足	하트 부족	Sin vidas	Sem vidas	Plus de vies	Keine Leben	Niente vite	Нет жизней	Can yok	Nyawa habis	ชีวิตหมด	Hết mạng
 下一点体力 {0} 后恢复	Next life in {0}	下一點體力 {0} 後恢復	次のライフまで {0}	다음 하트까지 {0}	Próxima vida en {0}	Próxima vida em {0}	Prochaine vie dans {0}	Nächstes Leben in {0}	Prossima vita tra {0}	Следующая жизнь через {0}	Sonraki can {0}	Nyawa berikutnya {0}	ชีวิตถัดไปใน {0}	Mạng tiếp theo sau {0}
 体力已满	Lives full	體力已滿	ライフ満タン	하트 가득	Vidas completas	Vidas cheias	Vies au maximum	Leben voll	Vite piene	Жизни полны	Canlar dolu	Nyawa penuh	ชีวิตเต็ม	Mạng đầy
@@ -272,14 +255,12 @@ zh-Hans	en	zh-Hant	ja	ko	es	pt-BR	fr	de	it	ru	tr	id	th	vi
 看视频 +1体力	Watch video · +1 life	看影片 +1體力	動画で ライフ+1	영상 보고 하트 +1	Vídeo · +1 vida	Vídeo · +1 vida	Vidéo · +1 vie	Video · +1 Leben	Video · +1 vita	Видео · +1 жизнь	Video · +1 can	Video · +1 nyawa	ดูวิดีโอ +1 ชีวิต	Xem video · +1 mạng
 补满体力	Refill	補滿體力	満タン回復	채우기	Recargar	Recarregar	Recharger	Auffüllen	Ricarica	Пополнить	Doldur	Isi penuh	เติมเต็ม	Nạp đầy
 语言	Language	語言	言語	언어	Idioma	Idioma	Langue	Sprache	Lingua	Язык	Dil	Bahasa	ภาษา	Ngôn ngữ
-道具商城	Shop	道具商城	ショップ	상점	Tienda	Loja	Boutique	Shop	Negozio	Магазин	Mağaza	Toko	ร้านค้า	Cửa hàng
 新手礼包	Starter Pack	新手禮包	スターターパック	스타터 팩	Pack inicial	Pacote inicial	Pack de départ	Starterpaket	Pacchetto iniziale	Стартовый набор	Başlangıç paketi	Paket pemula	แพ็กผู้เล่นใหม่	Gói tân thủ
 限购1次	Limit 1	限購1次	1回限り	1회 한정	Límite 1	Limite 1	Limite 1	Max. 1	Limite 1	Лимит 1	Sınır 1	Maks. 1	จำกัด 1	Giới hạn 1
 已购买	Bought	已購買	購入済み	구매함	Comprado	Comprado	Acheté	Gekauft	Acquistato	Куплено	Alındı	Dibeli	ซื้อแล้ว	Đã mua
 免费金币	Free Coins	免費金幣	無料コイン	무료 코인	Monedas gratis	Moedas grátis	Pièces gratuites	Gratis-Münzen	Monete gratis	Бесплатные монеты	Ücretsiz altın	Koin gratis	เหรียญฟรี	Xu miễn phí
 看视频领 {0} 金币	Watch a video for {0} coins	看影片領 {0} 金幣	動画を見て{0}コイン	영상 보고 {0}코인	Mira un vídeo: {0} monedas	Veja um vídeo: {0} moedas	Vidéo : {0} pièces	Video ansehen: {0} Münzen	Guarda un video: {0} monete	Видео: {0} монет	Video izle: {0} altın	Tonton video: {0} koin	ดูวิดีโอรับ {0} เหรียญ	Xem video nhận {0} xu
 今日剩余 {0} 次	{0} left today	今日剩餘 {0} 次	今日あと{0}回	오늘 {0}회 남음	Quedan {0} hoy	Restam {0} hoje	Encore {0} aujourd'hui	Heute noch {0}	Ne restano {0} oggi	Сегодня осталось {0}	Bugün {0} kaldı	Sisa {0} hari ini	วันนี้เหลือ {0} ครั้ง	Hôm nay còn {0}
-免费领	Free	免費領	無料	무료	Gratis	Grátis	Gratuit	Gratis	Gratis	Бесплатно	Ücretsiz	Gratis	ฟรี	Miễn phí
 明日再来	Tomorrow	明日再來	また明日	내일 다시	Mañana	Amanhã	Demain	Morgen	Domani	Завтра	Yarın	Besok	พรุ่งนี้	Ngày mai
 红色	Red	紅色	赤	빨강	rojos	vermelhos	rouges	Rote	rossi	Красные	Kırmızı	merah	สีแดง	đỏ
 黄色	Yellow	黃色	黄	노랑	amarillos	amarelos	jaunes	Gelbe	gialli	Жёлтые	Sarı	kuning	สีเหลือง	vàng
@@ -305,3 +286,37 @@ zh-Hans	en	zh-Hant	ja	ko	es	pt-BR	fr	de	it	ru	tr	id	th	vi
 打出 {0} 次连消	Make {0} combos	打出 {0} 次連消	コンボを{0}回決める	콤보 {0}회 만들기	Haz {0} combos	Faça {0} combos	Enchaîne {0} combos	Mache {0} Combos	Fai {0} combo	Сделайте {0} комбо	{0} kombo yap	Buat {0} kombo	ทำคอมโบ {0} ครั้ง	Tạo {0} combo
 无尽挑战一局得 {0} 分	Score {0} in one Endless run	無盡挑戰一局得 {0} 分	エンドレス1回で{0}点	무한 도전 한 판 {0}점	Haz {0} puntos en una partida Sin fin	Faça {0} pontos numa partida Infinito	Fais {0} points en une partie Sans fin	Erziele {0} Punkte in einer Endlos-Runde	Fai {0} punti in una partita Infinito	Наберите {0} очков за одну игру «Бесконечный»	Sonsuz modda tek oyunda {0} puan yap	Raih {0} poin dalam satu permainan Tanpa Akhir	ทำ {0} คะแนนในเกมไม่สิ้นสุดรอบเดียว	Đạt {0} điểm trong một ván Vô tận
 玩 {0} 局	Play {0} games	玩 {0} 局	{0}回プレイ	{0}판 플레이	Juega {0} partidas	Jogue {0} partidas	Joue {0} parties	Spiele {0} Runden	Gioca {0} partite	Сыграйте {0} игры	{0} oyun oyna	Main {0} kali	เล่น {0} รอบ	Chơi {0} ván
+暂停	Paused	暫停	一時停止	일시 정지	Pausa	Pausado	Pause	Pause	Pausa	Пауза	Duraklatıldı	Jeda	หยุดชั่วคราว	Tạm dừng
+继续	Resume	繼續	再開	계속	Seguir	Continuar	Reprendre	Weiter	Riprendi	Дальше	Devam	Lanjut	เล่นต่อ	Tiếp tục
+重来	Restart	重來	やり直す	다시 시작	Reiniciar	Reiniciar	Recommencer	Neustart	Ricomincia	Заново	Yeniden	Ulangi	เริ่มใหม่	Chơi lại
+主页	Home	主頁	ホーム	홈	Inicio	Início	Accueil	Start	Home	Домой	Ana sayfa	Beranda	หน้าแรก	Trang chủ
+宝箱已打开:{0}	Chest opened: {0}	寶箱已打開：{0}	宝箱を開けた：{0}	상자 열기: {0}	Cofre abierto: {0}	Baú aberto: {0}	Coffre ouvert : {0}	Truhe geöffnet: {0}	Forziere aperto: {0}	Сундук открыт: {0}	Sandık açıldı: {0}	Peti dibuka: {0}	เปิดหีบแล้ว: {0}	Đã mở rương: {0}
+每日任务	Daily Tasks	每日任務	デイリータスク	일일 과제	Tareas diarias	Tarefas diárias	Tâches du jour	Tagesaufgaben	Compiti del giorno	Задания дня	Günlük görevler	Tugas harian	ภารกิจประจำวัน	Nhiệm vụ ngày
+{0} 后刷新	Resets in {0}	{0} 後重置	{0} 後にリセット	{0} 후 초기화	Se renueva en {0}	Renova em {0}	Nouvelles dans {0}	Neu in {0}	Nuovi tra {0}	Обновление через {0}	{0} sonra yenilenir	Diperbarui dalam {0}	รีเซ็ตใน {0}	Làm mới sau {0}
+打开宝箱	Open	打開寶箱	開ける	열기	Abrir	Abrir	Ouvrir	Öffnen	Apri	Открыть	Aç	Buka	เปิด	Mở
+免费双倍	Free ×2	免費雙倍	無料で×2	무료 ×2	Gratis ×2	Grátis ×2	Gratuit ×2	Gratis ×2	Gratis ×2	Бесплатно ×2	Ücretsiz ×2	Gratis ×2	ฟรี ×2	Miễn phí ×2
+双倍	×2	雙倍	×2	×2	×2	×2	×2	×2	×2	×2	×2	×2	×2	×2
+今天的宝箱已打开	Today's chest is open	今天的寶箱已打開	今日の宝箱は開けました	오늘 상자를 열었어요	Cofre de hoy abierto	Baú de hoje aberto	Coffre du jour ouvert	Heutige Truhe geöffnet	Forziere di oggi aperto	Сундук дня открыт	Bugünün sandığı açıldı	Peti hari ini sudah dibuka	เปิดหีบวันนี้แล้ว	Đã mở rương hôm nay
+完成全部 3 个任务	Finish all 3 tasks	完成全部 3 個任務	3つのタスクを全部達成	과제 3개 모두 완료	Completa las 3 tareas	Conclua as 3 tarefas	Termine les 3 tâches	Schaffe alle 3 Aufgaben	Completa i 3 compiti	Выполните все 3 задания	3 görevin hepsini bitir	Selesaikan 3 tugas	ทำภารกิจให้ครบ 3 อย่าง	Hoàn thành cả 3 nhiệm vụ
+{0} 金币 + 炸弹×{1}	{0} Coins + Bomb ×{1}	{0} 金幣 + 炸彈×{1}	{0}コイン＋爆弾×{1}	코인 {0} + 폭탄 ×{1}	{0} monedas + bomba ×{1}	{0} moedas + bomba ×{1}	{0} pièces + bombe ×{1}	{0} Münzen + Bombe ×{1}	{0} monete + bomba ×{1}	{0} монет + бомба ×{1}	{0} altın + bomba ×{1}	{0} koin + bom ×{1}	{0} เหรียญ + ระเบิด ×{1}	{0} xu + bom ×{1}
+领取	Claim	領取	受け取る	받기	Recoger	Pegar	Récupérer	Abholen	Riscuoti	Забрать	Al	Ambil	รับ	Nhận
+去完成	Go	去完成	挑戦	하러 가기	Ir	Ir	Aller	Los	Vai	Вперёд	Git	Ayo	ไปเลย	Đi
+任务	Tasks	任務	タスク	과제	Tareas	Tarefas	Tâches	Aufgaben	Compiti	Задания	Görevler	Tugas	ภารกิจ	Nhiệm vụ
+双倍领取	Claim ×2	雙倍領取	×2で受け取る	×2 받기	Recoger ×2	Pegar ×2	Récupérer ×2	×2 abholen	Riscuoti ×2	Забрать ×2	×2 al	Ambil ×2	รับ ×2	Nhận ×2
+恢复购买	Restore Purchases	恢復購買	購入を復元	구매 복원	Restaurar compras	Restaurar compras	Restaurer les achats	Käufe wiederherstellen	Ripristina acquisti	Восстановить покупки	Satın alımları geri yükle	Pulihkan pembelian	กู้คืนการซื้อ	Khôi phục giao dịch
+道具	Boosters	道具	アイテム	아이템	Objetos	Itens	Objets	Items	Oggetti	Предметы	Öğeler	Item	ไอเทม	Vật phẩm
+持有 {0}	Owned {0}	持有 {0}	所持 {0}	보유 {0}	Tienes {0}	Você tem {0}	Possédés : {0}	Besitz: {0}	Possiedi {0}	Есть: {0}	Sende {0}	Punya {0}	มี {0}	Đang có {0}
+金币不够？	Need coins?	金幣不夠？	コインが足りない？	코인이 부족해요?	¿Faltan monedas?	Precisa de moedas?	Besoin de pièces ?	Münzen nötig?	Servono monete?	Не хватает монет?	Altın mı lazım?	Butuh koin?	เหรียญไม่พอ?	Thiếu xu?
+去「金币礼包」领免费金币	Get free coins in Coins & Packs	去「金幣禮包」領免費金幣	「コイン＆パック」で無料コイン	'코인 & 팩'에서 무료 코인	Monedas gratis en Monedas y packs	Moedas grátis em Moedas e pacotes	Pièces gratuites dans Pièces et packs	Gratis-Münzen unter Münzen & Pakete	Monete gratis in Monete e pacchetti	Бесплатные монеты — в «Монеты и наборы»	Ücretsiz altın: Altın ve paketler	Koin gratis di Koin & paket	รับเหรียญฟรีที่ เหรียญและแพ็ก	Nhận xu miễn phí ở Xu & gói
+前往	Go	前往	見に行く	이동	Ir	Ir	Aller	Los	Vai	Перейти	Git	Buka	ไป	Đi
+暂不可用	Unavailable	暫不可用	利用できません	이용 불가	No disponible	Indisponível	Indisponible	Nicht verfügbar	Non disponibile	Недоступно	Kullanılamıyor	Tidak tersedia	ไม่พร้อมใช้งาน	Chưa khả dụng
+特惠	Special Offers	特惠	特別オファー	특별 혜택	Ofertas	Ofertas	Offres spéciales	Angebote	Offerte	Спецпредложения	Özel teklifler	Penawaran	ข้อเสนอพิเศษ	Ưu đãi
+超值	Best value	超值	お得	최고 혜택	Mejor oferta	Melhor oferta	Top affaire	Bestpreis	Più conveniente	Выгодно	En iyi fırsat	Paling hemat	คุ้มสุด	Đáng giá
+超值礼包	Super Pack	超值禮包	スーパーパック	슈퍼 팩	Superpack	Superpacote	Super pack	Superpaket	Super pacchetto	Супернабор	Süper paket	Paket super	แพ็กสุดคุ้ม	Gói siêu hời
+{0} 金币 + {1} 个道具	{0} Coins + {1} Items	{0} 金幣 + {1} 個道具	{0}コイン＋アイテム{1}個	코인 {0} + 아이템 {1}개	{0} monedas + {1} objetos	{0} moedas + {1} itens	{0} pièces + {1} objets	{0} Münzen + {1} Items	{0} monete + {1} oggetti	{0} монет + {1} предм.	{0} altın + {1} öğe	{0} koin + {1} item	{0} เหรียญ + ไอเทม {1} ชิ้น	{0} xu + {1} vật phẩm
+去广告	No Ads	去廣告	広告なし	광고 제거	Sin anuncios	Sem anúncios	Sans pub	Werbefrei	Senza pubblicità	Без рекламы	Reklamsız	Tanpa iklan	ไม่มีโฆษณา	Không quảng cáo
+不再播放插屏广告	No ad breaks	不再播放插頁廣告	途中の広告なし	중간 광고 없음	Sin pausas publicitarias	Sem intervalos de anúncio	Plus de pubs entre les niveaux	Keine Werbepausen	Niente pause pubblicitarie	Без рекламных пауз	Ara reklam yok	Tanpa jeda iklan	ไม่มีโฆษณาคั่น	Không quảng cáo chen ngang
+看视频的奖励直接领取	Instant rewards	看影片的獎勵直接領取	動画の報酬をすぐ受け取れる	영상 보상 즉시 받기	Recompensas al instante	Recompensas na hora	Récompenses immédiates	Belohnungen sofort	Ricompense immediate	Награды сразу	Anında ödüller	Hadiah langsung	รับรางวัลทันที	Nhận thưởng ngay
+金币包	Coin Packs	金幣包	コインパック	코인 팩	Packs de monedas	Pacotes de moedas	Packs de pièces	Münzpakete	Pacchetti di monete	Наборы монет	Altın paketleri	Paket koin	แพ็กเหรียญ	Gói xu
+{0} 金币	{0} Coins	{0} 金幣	{0}コイン	코인 {0}	{0} monedas	{0} moedas	{0} pièces	{0} Münzen	{0} monete	{0} монет	{0} altın	{0} koin	{0} เหรียญ	{0} xu
+金币礼包	Coins & Packs	金幣禮包	コイン＆パック	코인 & 팩	Monedas y packs	Moedas e pacotes	Pièces et packs	Münzen & Pakete	Monete e pacchetti	Монеты и наборы	Altın ve paketler	Koin & paket	เหรียญและแพ็ก	Xu & gói

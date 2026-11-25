@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Matches the game's page blue (pageBg in src/ui/game.ts). -->
-    <color name="gameBackground">#0b2a78</color>
+    <!-- Matches the B soft-clay page apricot (pageBg in src/ui/game.ts). -->
+    <color name="gameBackground">#EBC5AF</color>
 </resources>

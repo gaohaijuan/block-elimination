@@ -6,7 +6,6 @@ import { once } from 'node:events';
 import { buildAll } from './build.mjs';
 import { serve } from './server.mjs';
 import { LEVELS } from '../src/core/levels.ts';
-import { COLOR_NAMES } from '../src/core/colors.ts';
 
 await buildAll();
 await mkdir('.local/qa', { recursive: true });
@@ -124,10 +123,11 @@ try {
       const g = window.__game, canvas = document.querySelector('canvas').getBoundingClientRect();
       const view = g.mapView();
       return { cards: g.levelButtons().filter(r => r.y >= view.y && r.y + r.h <= view.y + view.h), all: g.levelButtons().length, actions: g.levelMenuButtons(),
-        top: g.safeTop, bottom: g.logicalH - g.safeBottom, actualBottom: canvas.bottom, viewportHeight: innerHeight };
+        top: g.safeTop, bottom: g.logicalH - g.safeBottom, actualBottom: canvas.bottom, viewportHeight: innerHeight, viewH: view.h };
     });
-    assert.equal(layout.all, LEVELS.length, 'the tree map holds every level');
-    assert.ok(layout.cards.length >= 6, 'several levels show at once');
+    assert.equal(layout.all, LEVELS.length, 'the map holds every level');
+    // The garden path (B P02) shows a level every 90 px of map: roughly the view's height in rows, at least three.
+    assert.ok(layout.cards.length >= Math.max(3, Math.floor(layout.viewH / 90) - 1), 'several levels show at once');
     assert.ok(layout.actualBottom <= layout.viewportHeight + .01);
     for (const r of [...layout.cards, ...layout.actions]) {
       // The back arrow shares the capsule row, a few pixels above safeTop.
@@ -291,18 +291,20 @@ try {
       // Labels are drawn on an alphabetic baseline with their ink centred on the target y; record that centre.
       g.ctx.fillText = function (value, x, y, ...rest) { labels.push({ text: String(value), x, y: this.textBaseline === 'alphabetic' ? (m => y - (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2)(this.measureText(String(value))) : y }); return original.call(this, value, x, y, ...rest); };
       try { g.draw(); } finally { g.ctx.fillText = original; }
-      return { labels, board: g.board, slots: g.slots, tools: g.dockButtons(),
+      return { labels, board: g.board, slots: g.slots, tools: g.dockButtons(), cells: g.goalLayout().cells,
         titleCenter: labels.find(label => /^第\s*\d+\s*关$/.test(label.text))?.y * g.scale,
         safeBottom: g.logicalH - g.safeBottom, actualBottom: canvas.bottom, viewportHeight: innerHeight };
     });
     assert.ok(!layout.labels.some(label => /分数|金币|最高分|三星进度/.test(label.text)), 'gameplay has no score, rating progress or coin balance');
     assert.ok(!layout.labels.some(label => /倒计时|限时|自由规划|剩余时间|时间奖励/.test(label.text)), 'gameplay has no timing text');
-    const names = LEVELS[dualIndex].goals.map(goal => ({ lines: '消除行列', gems: '收集星星', crates: '打碎木箱', bombs: '引爆炸弹', combo: '打出连消' })[goal.kind] ?? `${COLOR_NAMES[goal.color]}方块`);
-    const taskLabels = layout.labels.filter(label => label.y < layout.board.y && names.includes(label.text));
-    assert.deepEqual(taskLabels.map(label => label.text), names, 'the task strip contains only the active objectives');
+    // B goal plate: each objective is its icon and an "n/target" count, centred in its own cell (no names).
+    const goals = LEVELS[dualIndex].goals;
+    const taskLabels = layout.labels.filter(label => label.y < layout.board.y && /^\d+\/\d+$/.test(label.text)).sort((a, b) => a.x - b.x);
+    assert.deepEqual(taskLabels.map(label => label.text.split('/')[1]), goals.map(goal => String(goal.target)), 'the task strip contains only the active objectives');
     taskLabels.forEach((label, i) => {
-      assert.equal(label.x, 21 + 348 / names.length * (i + .5), 'objectives are evenly distributed across the full task strip');
-      assert.equal(label.y, taskLabels[0].y, 'objective names share a baseline');
+      const cell = layout.cells[i];
+      assert.ok(label.x > cell.x && label.x < cell.x + cell.w, 'objectives are spread one per cell across the goal plate');
+      assert.ok(Math.abs(label.y - taskLabels[0].y) < .5, 'objective counts share a baseline');
     });
     assert.equal(layout.tools.length, 5, 'the current five-tool dock remains available in campaign play');
     assert.ok(layout.board.y + layout.board.h < Math.min(...layout.slots.map(r => r.y)));

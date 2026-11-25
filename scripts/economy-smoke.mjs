@@ -215,7 +215,8 @@ try {
   assert.deepEqual((await d.read()).economy, savedEconomy, 'currency, stock and best stars survive reload');
 
   // Ranking lives on the home screen's round 排行榜 button (the map's old rank button is gone): click it for real.
-  await page.evaluate(() => { const g = window.__game; g.overlay = null; g.goHome(); g.overlay = null; g.invalidate(); });
+  // The button shows only with a ranking service (WeChat); the browser's stand-in plays that part here.
+  await page.evaluate(() => { const g = window.__game; g.options.leaderboard.offline = false; g.overlay = null; g.goHome(); g.overlay = null; g.invalidate(); });
   await page.waitForFunction(() => window.__game.hits.some(h => h.id === 'rank'));
   const rank = await page.evaluate(() => {
     const g = window.__game, r = g.hits.find(h => h.id === 'rank').rect, canvas = document.querySelector('canvas').getBoundingClientRect();

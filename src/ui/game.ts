@@ -9,9 +9,9 @@ import type { RewardedGateway, RewardPlacement, RewardResult } from '../services
 import { getNextLevelIndex, isLevelUnlocked, markLessonSeen, markLevelComplete, sanitizeCampaign, type CampaignProgress } from '../services/campaign';
 import { completeLevel, rateLevelStars, consumeInventory, doubleReward, grantInventory, purchaseInventory, sanitizeEconomy, TOOL_PRICES, type CompletionReward, type EconomyState, type InventoryKind } from '../services/economy';
 import type { AnalyticsGateway, AnalyticsParams } from '../services/analytics';
-import { recordTask, sanitizeTasks, type TaskKind } from '../services/tasks';
+import { chestReady, claimChest, claimTask, recordTask, sanitizeTasks, tasksBadge, tasksFor, TASK_CHEST, TASK_COINS, type TaskKind } from '../services/tasks';
 import { adShown, countBreak, interstitialDue, startPacing, type AdPacing, type InterstitialGateway } from '../services/interstitial';
-import { grantPurchase, productDef, type BillingGateway, type ProductId, type StorePrice } from '../services/purchases';
+import { coinBonus, COIN_PACKS, grantPurchase, productDef, superPackLeft, type BillingGateway, type ProductId, type StorePrice } from '../services/purchases';
 import { createUnavailableLeaderboard, type LeaderboardGateway, type LeaderboardResult, type LeaderboardScope } from '../services/leaderboard';
 import { COLOR_NAMES, TILE_IDS, STAR_TILE_IDS } from '../core/colors';
 import { UiAssets } from './assets';
@@ -23,7 +23,7 @@ import { SUBPACKAGES, PRAISE_PACK, type ArtPack } from './packs';
 import type { PageSprite } from './pages-data';
 import {
   CHECKIN_REWARDS, FREE_COINS, PACK_CONTENTS, PACK_PRICE, STAMINA_MAX, STAMINA_REFILL_PRICE, addStamina, buyPack, checkinStatus,
-  claimCheckin, claimFreeCoins, dayKey, freeCoinsLeft, refillStamina, regenStamina, sanitizeMeta, staminaWaitMs, useStamina,
+  applyReward, claimCheckin, claimFreeCoins, dayKey, freeCoinsLeft, refillStamina, regenStamina, sanitizeMeta, staminaWaitMs, useStamina,
   type MetaState, type Reward,
 } from '../services/meta';
 import type { PraiseSprite } from './praise-data';
@@ -31,14 +31,15 @@ import { t as tx, N, LOCALES, getLocale, setLocale, isLocale, fontStack, type Lo
 
 type Rect = { x: number; y: number; w: number; h: number };
 type Drag = { index: number; startX: number; startY: number; x: number; y: number; touch: boolean; moved: boolean; liftAt: number; lineKey: string };
-type Particle = { x: number; y: number; vx: number; vy: number; size: number; color: string; born: number; life: number; star?: boolean; dust?: boolean; chip?: PageSprite };
+/** `shard`: a broken-off corner of that colour's clay tile, `crop` = [u, v, size] of the tile picture (0–1). */
+type Particle = { x: number; y: number; vx: number; vy: number; size: number; color: string; born: number; life: number; star?: boolean; dust?: boolean; chip?: PageSprite; shard?: number; crop?: [number, number, number] };
 type FloatText = { text: string; x: number; y: number; at: number; color: string; size: number; dur: number; sprites?: PraiseSprite[] };
 type ColorCell = Cell & { tone: number };
 type ClearFx = { at: number; cells: ColorCell[]; rows: number[]; columns: number[]; combo: number; tone: number; cx: number; cy: number };
 type ReturnFx = { at: number; index: number; piece: Piece; x: number; y: number };
 type DestructivePower = 'bomb' | 'bulldozer';
 /** Reward placements that belong to in-game tools (the rest are home-screen rewards). */
-type PowerPlacement = Exclude<RewardPlacement, 'stamina' | 'checkinDouble' | 'freeCoins' | 'extraSlot'>;
+type PowerPlacement = Exclude<RewardPlacement, 'stamina' | 'checkinDouble' | 'freeCoins' | 'extraSlot' | 'tasksDouble'>;
 type Options = {
   canvas: any; width: number; height: number; pixelRatio: number; safeTop?: number; safeBottom?: number; headerCenterY?: number;
   requestFrame: (callback: (time: number) => void) => number; cancelFrame: (id: number) => void;
@@ -86,12 +87,21 @@ export type AssetPacks = {
   /** Folder holding that subpackage's files, e.g. 'art/'. */
   base(name: Exclude<ArtPack, 'main'>): string;
 };
-const LEAVE_SHEET_H = 316;
+const LEAVE_SHEET_H = 200;
+const SETTINGS_SHEET_H = 286;
 /** How far the result ribbon rises above its panel. */
 const RESULT_RIBBON = 40;
 /** The loading screen gives up waiting after this long and opens the game with whatever has arrived. */
 const BOOT_TIMEOUT_MS = 12000;
-const C = { bg: '#1c275b', ink: '#f4f7ff', muted: '#a8b9e3', line: '#526bb5', gold: '#ffd477', cream: '#263d79', green: '#62efcf', board: '#0b163b', empty: '#172b55' };
+/** B soft-clay text colours: dark cocoa ink on cream and apricot, cream on terracotta, orange and moss buttons. */
+const C = { ink: '#5a3322', muted: '#8d634d', cream: '#fff3e2', good: '#4f8a35', warn: '#c2452c', rule: '#d9b59b' };
+/**
+ * Clay buttons by meaning (B pages): terracotta the main action, mint secondary, burnt orange watches a video,
+ * cream pays coins, moss pays real money, grey cannot be pressed. Light buttons take cocoa words, dark ones cream.
+ */
+type ButtonArt = 'btn_terracotta' | 'btn_mint' | 'btn_orange' | 'btn_cream' | 'btn_moss' | 'btn_disabled';
+const BUTTON_INK: Record<ButtonArt, string> = { btn_terracotta: C.cream, btn_orange: C.cream, btn_moss: C.cream, btn_mint: C.ink, btn_cream: C.ink, btn_disabled: '#8f7d71' };
+const BUTTON_FILL: Record<ButtonArt, string> = { btn_terracotta: '#c8583f', btn_orange: '#e3701f', btn_moss: '#41674e', btn_mint: '#a9cfac', btn_cream: '#f6dcc0', btn_disabled: '#c9bab0' };
 const TONES = [
   { light: '#ffaaa2', base: '#f75e58', dark: '#b83132', edge: '#ffddd4' },
   { light: '#ffe58c', base: '#fdc321', dark: '#bd8615', edge: '#fff2b4' },
@@ -118,12 +128,14 @@ const PRAISE = ['', N('漂亮!'), N('太棒了!'), N('完美!'), N('无敌了!')
  */
 const SHOW_SCORE = true;
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
-/** Tree level map (block-tree-map A): two levels per tier hang off a block trunk; a boss (超难) level sits alone on the trunk. */
-// Side levels alternate left / right one step apart (branches at staggered heights); hard and boss levels sit on the trunk.
-const MAP_ROW = 94, MAP_STEP = 60, MAP_BASE = 84, MAP_TOP = 110, MAP_SIDE = 104, TRUNK_W = 48, TRUNK_H = 90;
-// Branch art anchors as fractions of the slice (tree_slices.json): where it meets the trunk and the node.
-const BRANCH = { left: { w: 344, h: 182, trunk: [323, 142], node: [21, 80] }, right: { w: 349, h: 148, trunk: [21, 116], node: [328, 68] } } as const;
-type MapNode = { index: number; side: -1 | 0 | 1; wy: number; kind: 'normal' | 'hard' | 'boss' };
+/**
+ * Level map (B P02): a garden path climbs a seamless grass tile; levels alternate left and right of the middle,
+ * one row apart, joined by clay path pieces; hard and boss levels are bigger and sit on clouds.
+ */
+// The path art is drawn for rows 120 apart with levels ±95 from the middle; the map shows it at 3/4 so about
+// seven levels fit on a phone (P02 shows nodes about 70 wide).
+const MAP_K = .75, MAP_STEP = 120 * MAP_K, MAP_BASE = 150, MAP_TOP = 100, MAP_SIDE = 95 * MAP_K, MAP_TILE_H = 480;
+type MapNode = { index: number; side: -1 | 1; wy: number; kind: 'normal' | 'hard' | 'boss' };
 /** Chain bombs go off one after another, this many ms apart. */
 const BLAST_STAGGER = 120;
 const GUIDE_IDLE_MS = 4000;
@@ -211,7 +223,7 @@ export class GameApp {
   private bestScore = 0;
   private pop: { text: string; at: number; detail?: string; combo?: number } = { text: '', at: 0 };
   private toast = { text: '', at: 0 };
-  private overlay: 'levels' | 'lesson' | 'leaderboard' | 'settings' | 'acquire' | 'checkin' | 'stamina' | 'shop' | 'homeSettings' | 'language' | 'tuner' | null = null;
+  private overlay: 'levels' | 'lesson' | 'leaderboard' | 'settings' | 'acquire' | 'checkin' | 'stamina' | 'shop' | 'tasks' | 'homeSettings' | 'language' | 'tuner' | null = null;
   /** Difficulty tuner (test builds): chosen versions, the level on screen and a running bot demo. */
   private tuner: TunerState = { preset: 'standard', picks: {} };
   private tunerLevel = 0;
@@ -245,6 +257,11 @@ export class GameApp {
   private mapScroll = 0;
   private mapDrag: { y: number; scroll: number; moved: boolean; at: number; v: number } | null = null;
   private mapFling: { v: number; at: number } | null = null;
+  /** Shop (Q03, B_shop): which tab shows, how far its list is scrolled, and the list's height from the last frame. */
+  private shopTab: 'boosters' | 'coins' = 'boosters';
+  private shopScroll = 0;
+  private shopHeight = 0;
+  private pageDrag: { y: number; scroll: number; moved: boolean } | null = null;
   private mapNodesCache: MapNode[] | null = null;
   private suspendedEndless: { state: GameState; uses: Record<'refresh' | 'rotate' | 'revive', number>; grants: Record<'refresh' | 'rotate', number> } | null = null;
   private resultAt = 0;
@@ -328,7 +345,8 @@ export class GameApp {
     const slotHeight = compact ? 72 : 94;
     const trayGap = compact ? 20 : 36, toolGap = compact ? 20 : 30, toolHeight = compact ? 82 : 94;
     const budget = headerHeight + toolGap + toolHeight + trayGap + slotHeight;
-    const size = Math.min(360, Math.max(170, available - budget));
+    // 350 leaves room for the clay tray's rim inside the 390 page.
+    const size = Math.min(350, Math.max(170, available - budget));
     const extra = Math.max(0, available - size - budget);
     this.board = { x: (390 - size) / 2, y: this.safeTop + headerHeight, w: size, h: size };
     const trayY = this.board.y + size + trayGap + extra * .34;
@@ -430,11 +448,12 @@ export class GameApp {
     return !!this.levelDefinition && this.levelDefinition.learning && !this.campaignProgress.lessonsSeen.includes(this.lessonKey());
   }
   private track(name: string, params?: AnalyticsParams) { try { this.options.analytics?.log(name, params); } catch { /* Never blocks play. */ } }
+  /** Today's tasks (a stored set from an earlier day reads as a fresh one). */
+  private tasksToday() { const today = dayKey(Date.now()); return this.meta.tasks.date === today ? this.meta.tasks : sanitizeTasks(null, today); }
   /** Daily-task progress; a new day starts a fresh set. Tutorial moves never count. */
   private noteTask(kind: TaskKind, amount = 1) {
     if (this.state.tutorial) return;
-    const today = dayKey(Date.now()), day = this.meta.tasks.date === today ? this.meta.tasks : sanitizeTasks(null, today);
-    const next = recordTask(day, kind, amount);
+    const day = this.tasksToday(), next = recordTask(day, kind, amount);
     if (next !== this.meta.tasks) this.saveMeta({ ...this.meta, tasks: next });
   }
   /** A run just ended (won or lost; a revived run that ends again counts as the same game). */
@@ -470,22 +489,23 @@ export class GameApp {
   /** [0] both switch rows (sound on top, vibration below), [1] continue, [2] restart, [3] home, [4] close.
    *  While the leave confirmation shows: [0] keep playing, [1] go home, [2] close (back to settings). */
   private settingsButtons(): Rect[] {
+    // P10: the pause sheet has two switch rows and three buttons side by side; leaving asks with two buttons.
     if (this.leaveConfirm) {
-      const b = this.sheetRect(LEAVE_SHEET_H);
-      return [{ x: b.x + 30, y: b.y + 172, w: b.w - 60, h: 56 }, { x: b.x + 30, y: b.y + 238, w: b.w - 60, h: 56 }, { x: b.x + b.w - 40, y: b.y - 10, w: 48, h: 48 }];
+      const b = this.sheetRect(LEAVE_SHEET_H), w = (b.w - 54) / 2;
+      return [{ x: b.x + 20, y: b.y + b.h - 70, w, h: 52 }, { x: b.x + 34 + w, y: b.y + b.h - 70, w, h: 52 }, { x: b.x + b.w - 40, y: b.y - 18, w: 48, h: 48 }];
     }
-    const b = this.sheetRect(436);
-    return [{ x: b.x + 20, y: b.y + 60, w: b.w - 40, h: 126 },
-      ...[0, 1, 2].map(i => ({ x: b.x + 30, y: b.y + 204 + i * 66, w: b.w - 60, h: 56 })),
-      { x: b.x + b.w - 40, y: b.y - 10, w: 48, h: 48 }];
+    const b = this.sheetRect(SETTINGS_SHEET_H), w = (b.w - 52) / 3;
+    return [{ x: b.x + 20, y: b.y + 50, w: b.w - 40, h: 130 },
+      ...[0, 1, 2].map(i => ({ x: b.x + 18 + i * (w + 8), y: b.y + b.h - 72, w, h: 52 })),
+      { x: b.x + b.w - 40, y: b.y - 18, w: 48, h: 48 }];
   }
   private acquireButtons(): Rect[] {
     const b = this.sheetRect(374), ads = this.adsOn;
     // With ads off there is no video button (an empty hit box) and the coin purchase moves up into its place.
     return [
-      ads ? { x: b.x + 16, y: b.y + 208, w: b.w - 32, h: 50 } : { x: 0, y: 0, w: 0, h: 0 },
-      { x: b.x + 16, y: b.y + (ads ? 294 : 216), w: b.w - 32, h: 48 },
-      { x: b.x + b.w - 42, y: b.y - 1, w: 44, h: 44 },
+      ads ? { x: b.x + 24, y: b.y + 214, w: b.w - 48, h: 56 } : { x: 0, y: 0, w: 0, h: 0 },
+      { x: b.x + 24, y: b.y + (ads ? 296 : 222), w: b.w - 48, h: 54 },
+      { x: b.x + b.w - 40, y: b.y - 18, w: 48, h: 48 },
     ];
   }
   private openSettings() {
@@ -677,6 +697,12 @@ export class GameApp {
   }
   pointerMove(x: number, y: number) {
     if (this.booting) return;
+    if (this.pageDrag && this.overlay === 'shop' && !this.disposed && !this.paused) {
+      const p = this.point(x, y), drag = this.pageDrag;
+      if (!drag.moved && Math.abs(p.y - drag.y) > 8) { drag.moved = true; this.pressedHit = null; this.pendingButton = -1; }
+      if (drag.moved) { this.shopScroll = this.clampShopScroll(drag.scroll - (p.y - drag.y)); this.invalidate(); }
+      return;
+    }
     if (this.mapDrag && this.overlay === 'levels' && !this.disposed && !this.paused) {
       const p = this.point(x, y), drag = this.mapDrag, now = Date.now();
       if (!drag.moved && Math.abs(p.y - drag.y) > 8) { drag.moved = true; this.pendingButton = -1; }
@@ -1002,7 +1028,7 @@ export class GameApp {
     }
     if (key === 'Escape') { this.overlay = null; this.stopRotation(); this.pointerCancel(); this.invalidate(); return true; }
     if (this.overlay === 'levels') {
-      if (key === 'ArrowUp' || key === 'ArrowDown') { this.mapScroll = this.clampMapScroll(this.mapScroll + (key === 'ArrowUp' ? MAP_ROW : -MAP_ROW)); this.invalidate(); }
+      if (key === 'ArrowUp' || key === 'ArrowDown') { this.mapScroll = this.clampMapScroll(this.mapScroll + (key === 'ArrowUp' ? MAP_STEP : -MAP_STEP)); this.invalidate(); }
       else if (key === 'Enter') this.continueCampaign();
       return true;
     }
@@ -1288,14 +1314,14 @@ export class GameApp {
     const c = this.ctx, color = ((tone % TILE_IDS.length) + TILE_IDS.length) % TILE_IDS.length;
     c.save();
     if (muted) { c.globalAlpha *= .42; if ('filter' in c) c.filter = 'grayscale(1)'; }
-    if (!this.assets.draw(c, TILE_IDS[color], x, y, size, size))
-      this.panel({ x: x + 1, y: y + 1, w: size - 2, h: size - 2 }, muted ? '#526687' : TONES[color].base, size * .1);
+    if (!this.pageArt.draw(c, TILE_IDS[color], x, y, size, size) && !this.assets.draw(c, TILE_IDS[color], x, y, size, size))
+      this.panel({ x: x + 1, y: y + 1, w: size - 2, h: size - 2 }, muted ? '#b9a497' : TONES[color].base, size * .1);
     c.restore();
   }
   /** Lab cells: tone 5 steel, 6 crate, 7 cracked crate. Code drawing is the fallback until the art loads. */
   private special(x: number, y: number, size: number, tone: number) {
     const art: PageSprite = tone === STEEL - 1 ? 'tile_steel' : tone === CRATE_CRACKED - 1 ? 'tile_crate_cracked' : 'tile_crate';
-    if (this.pageArt.draw(this.ctx, art, x + size * .03, y + size * .03, size * .94, size * .94)) return;
+    if (this.pageArt.draw(this.ctx, art, x, y, size, size)) return;
     const c = this.ctx, r = { x: x + 1.5, y: y + 1.5, w: size - 3, h: size - 3 }, lw = Math.max(1, size * .05);
     c.save();
     if (tone === STEEL - 1) {
@@ -1378,9 +1404,9 @@ export class GameApp {
     const c = this.ctx; const now = Date.now();
     this.advanceDestruction(now); this.updateLevelClock(now);
     c.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
-    c.fillStyle = '#10275e'; c.fillRect(0, 0, this.width, this.height);
-    this.assets.background(c, 0, 0, this.width, this.height);
+    c.fillStyle = '#ebc5af'; c.fillRect(0, 0, this.width, this.height);
     c.translate(this.offsetX, this.offsetY); c.scale(this.scale, this.scale);
+    if (this.screen === 'game' && !this.booting) this.gameBg();
     if (this.booting) { this.drawLoading(now); return; }
     if (this.state.status !== this.lastStatus) {
       if (this.state.status === 'lost') this.sound.over(); else if (this.state.status === 'won') this.sound.win();
@@ -1402,11 +1428,12 @@ export class GameApp {
     else if (this.overlay === 'checkin') this.drawCheckin(now);
     else if (this.overlay === 'stamina') this.drawStamina(now);
     else if (this.overlay === 'shop') this.drawShop(now);
+    else if (this.overlay === 'tasks') this.drawTasks(now);
     else if (this.overlay === 'homeSettings') this.drawHomeSettings();
     else if (this.overlay === 'language') this.drawLanguage();
     else if (this.overlay === 'tuner') { if (this.tunerView === 'grid') this.drawTunerGrid(); else this.drawTunerPage(); }
     else if (this.screen === 'game' && this.state.status !== 'playing' && now - this.resultAt > 520) this.drawModal();
-    if (this.overlay === 'checkin' || this.overlay === 'stamina' || this.overlay === 'shop' || this.overlay === 'homeSettings' || this.overlay === 'language' || this.overlay === 'tuner') this.drawPageToast(now);
+    if (this.overlay === 'checkin' || this.overlay === 'stamina' || this.overlay === 'shop' || this.overlay === 'tasks' || this.overlay === 'homeSettings' || this.overlay === 'language' || this.overlay === 'tuner') this.drawPageToast(now);
   }
   /** Ends the loading screen once everything requested has loaded or failed (art callbacks, not frames, drive this). */
   private checkBoot() {
@@ -1433,13 +1460,14 @@ export class GameApp {
     this.pageBg();
     const logoH = this.logoHeight();
     if (this.pageArt.has('title_logo_en')) this.pageArt.fit(c, 'title_logo_en', 195, top + 150, logoH * 2, logoH);
-    else this.outlined('Block Spree', 195, top + 150, 44, '#ffd477');
-    const bar = { x: 70, y: bottom - 150, w: 250, h: 16 };
-    this.panel(bar, '#0a1d4fcc', 8, '#4fb4ff88');
-    // Never draw a sliver narrower than the bar's rounded ends.
-    if (progress > 0) this.panel({ x: bar.x + 2, y: bar.y + 2, w: Math.max(12, (bar.w - 4) * progress), h: bar.h - 4 }, '#ffc93a', 6);
-    this.text(tx('加载中 {0}%', Math.floor(progress * 100)), 195, bar.y + 38, 16, '#e6f1ff', 'center', 700);
-    this.text(tx('首次打开需要下载资源，请稍候'), 195, bar.y + 64, 12, '#a8c4ec', 'center', 400);
+    else this.outlined('Block Spree', 195, top + 150, 44, C.warn);
+    // Clay groove with a terracotta fill (P01); never narrower than the fill's rounded ends.
+    const bar = { x: 60, y: bottom - 150, w: 270, h: 26 };
+    if (!this.pageArt.nine(c, 'bar_track', bar.x, bar.y, bar.w, bar.h)) this.panel(bar, '#f1d7c4', 13, '#d9b59b');
+    if (progress > 0 && !this.pageArt.nine(c, 'bar_fill', bar.x + 3, bar.y + 3, Math.max(26, (bar.w - 6) * progress), bar.h - 6))
+      this.panel({ x: bar.x + 3, y: bar.y + 3, w: Math.max(20, (bar.w - 6) * progress), h: bar.h - 6 }, '#c8583f', 10);
+    this.text(tx('加载中 {0}%', Math.floor(progress * 100)), 195, bar.y + 44, 17, C.ink, 'center', 800);
+    this.text(tx('首次打开需要下载资源，请稍候'), 195, bar.y + 70, 12, C.muted, 'center', 600);
   }
   private drawGame(c: CanvasRenderingContext2D, now: number) {
     this.drawHeader(now); this.drawBoard(now); this.drawTray(now); this.drawPowers();
@@ -1459,8 +1487,9 @@ export class GameApp {
     this.drawFloats(now);
     if (now - this.toast.at < 2300 && this.state.status === 'playing' && !this.overlay) {
       c.save(); c.globalAlpha = Math.min(1, (2300 - (now - this.toast.at)) / 220);
-      const tw = Math.min(350, this.toast.text.length * 13 + 34); const ty = this.board.y + this.board.h - 42;
-      this.panel({ x: (390 - tw) / 2, y: ty, w: tw, h: 32 }, '#0b163bf0', 16); this.text(this.toast.text, 195, ty + 16, 12, '#edf7ff', 'center'); c.restore();
+      const tw = Math.min(350, this.toast.text.length * 13 + 40); const ty = this.board.y + this.board.h - 44;
+      if (!this.pageArt.nine(c, 'toast', (390 - tw) / 2, ty - 2, tw, 38)) this.panel({ x: (390 - tw) / 2, y: ty, w: tw, h: 34 }, '#fff1e2', 17, '#d9b59b');
+      this.text(this.toast.text, 195, ty + 17, 13, C.ink, 'center', 700, tw - 28); c.restore();
     }
   }
   private starScores(): [number, number, number] {
@@ -1475,73 +1504,70 @@ export class GameApp {
     }
     return 1;
   }
+  /** Goal plate under the level plate (B_game): one cell per goal, icon and count side by side. */
+  private goalLayout() {
+    const n = Math.max(1, getLevelGoals(this.state).length), compact = this.headerScale < 1;
+    const w = n === 1 ? 200 : n === 2 ? 292 : 362, h = compact ? 52 : 58;
+    const plate = { x: 195 - w / 2, y: this.safeTop + 46, w, h }, cell = (w - 36) / n;
+    return { plate, cells: Array.from({ length: n }, (_, i) => ({ x: plate.x + 18 + cell * i, w: cell, cy: plate.y + h / 2 })) };
+  }
   private drawHeader(now: number) {
     const c = this.ctx, top = this.safeTop, settings = this.settingsButton();
-    if (!this.pageArt.fit(c, 'btn_settings', settings.x + settings.w / 2, settings.y + settings.h / 2, 42, 42).w || !this.pageArt.has('btn_settings')) {
+    if (!this.pageArt.fit(c, 'btn_pause', settings.x + settings.w / 2, settings.y + settings.h / 2, 42, 42).w || !this.pageArt.has('btn_pause')) {
       this.skin(settings, 'ui_icon_button'); this.icon('icon_settings', settings.x + settings.w / 2, settings.y + settings.h / 2, 32);
     }
-    this.text(this.state.tutorial ? tx('初次体验') : this.levelDefinition ? tx('第 {0} 关', this.levelDefinition.number) : tx('无限挑战'),
-      195, top + 18, 22, '#f2f6ff', 'center', 750);
-    const y = top + 42, h = this.headerScale < 1 ? 60 : 67, valueY = y + h * .68;
-    const task = { x: 10, y: y - 5, w: 370, h: h + 10 };
+    if (SHOW_SCORE && !this.levelDefinition && !this.state.tutorial) { this.drawEndlessHeader(top); return; }
+    const title = this.state.tutorial ? tx('初次体验') : this.levelDefinition ? tx('第 {0} 关', this.levelDefinition.number) : tx('无限挑战');
+    c.font = `800 24px ${FONT}`;
+    const titleW = Math.min(230, Math.max(150, (typeof c.measureText === 'function' ? c.measureText(title).width : title.length * 20) + 60));
+    this.pageArt.nine(c, 'plate_level', 195 - titleW / 2, top - 4, titleW, 44);
+    this.text(title, 195, top + 18, 24, C.ink, 'center', 800, titleW - 34);
+    const { plate, cells } = this.goalLayout();
     c.save();
-    c.shadowColor = '#78f4d3'; c.shadowBlur = Math.max(0, 1 - (now - this.goalPulseAt) / 700) * 8;
-    this.skin(task, 'ui_task_strip'); c.restore();
-    if (this.state.tutorial) {
-      this.text(tx('填满整行或整列即可消除'), 195, y + h / 2, 13, '#eef8ff', 'center', 600);
-      return;
-    }
-    const goals = getLevelGoals(this.state);
-    if (this.levelDefinition) {
-      const width = 348 / Math.max(1, goals.length), countSize = 21;
-      goals.forEach((goal, i) => {
-        const x = 21 + width * i, done = goal.current >= goal.target;
-        if (i) this.line(x, y + 12, x, y + h - 11, '#8fc7ff44');
-        // Combo goals also show the live streak and whether the one free miss is still available.
-        const comboLabel = goal.kind === 'combo' && this.state.combo > 0
-          ? `${tx('当前×{0}', this.state.combo)} · ${this.state.level?.comboMisses ? tx('下一步要消') : tx('可空1步')}` : '';
-        const shield = comboLabel && !this.state.level?.comboMisses && this.pageArt.has('icon_combo_shield');
-        this.text(comboLabel || this.goalName(goal.kind, goal.color), x + width / 2 + (shield ? 9 : 0), y + 17, 13, comboLabel ? '#ffd77c' : '#d2e5ff', 'center', 600);
+    // A goal that just moved glows warm for a moment.
+    c.shadowColor = '#ffd56a'; c.shadowBlur = Math.max(0, 1 - (now - this.goalPulseAt) / 700) * 14;
+    if (!this.pageArt.nine(c, 'plate_goal', plate.x, plate.y, plate.w, plate.h)) this.skin(plate, 'ui_task_strip');
+    c.restore();
+    if (this.state.tutorial) { this.text(tx('填满整行或整列即可消除'), 195, plate.y + plate.h / 2, 15, C.ink, 'center', 700, plate.w - 30); return; }
+    const goals = getLevelGoals(this.state), countSize = this.headerScale < 1 ? 22 : 25;
+    goals.forEach((goal, i) => {
+      const cell = cells[i], done = goal.current >= goal.target;
+      if (i) this.line(cell.x, plate.y + 11, cell.x, plate.y + plate.h - 11, '#d9b59b', 2);
+      // Combo goals also show the live streak and whether the one free miss is still available.
+      const comboLabel = goal.kind === 'combo' && this.state.combo > 0
+        ? `${tx('当前×{0}', this.state.combo)} · ${this.state.level?.comboMisses ? tx('下一步要消') : tx('可空1步')}` : '';
+      const cy = comboLabel ? cell.cy - 7 : cell.cy;
+      const progress = goal.current + '/' + goal.target, iconWidth = 34, gap = 6;
+      c.font = `800 ${countSize}px ${FONT}`;
+      const progressWidth = done ? 26 : typeof c.measureText === 'function' ? c.measureText(progress).width : progress.length * countSize * .58;
+      const left = cell.x + (cell.w - iconWidth - gap - progressWidth) / 2;
+      this.goalIcon(goal.kind, left + iconWidth / 2, cy, goal.color);
+      if (done) this.check(left + iconWidth + gap + progressWidth / 2, cy, C.good);
+      else this.text(progress, left + iconWidth + gap, cy + 1, countSize, C.ink, 'left', 800);
+      if (comboLabel) {
+        const shield = !this.state.level?.comboMisses && this.pageArt.has('icon_combo_shield');
+        this.text(comboLabel, cell.x + cell.w / 2 + (shield ? 8 : 0), cell.cy + 17, 11, this.state.level?.comboMisses ? C.warn : C.muted, 'center', 700, cell.w - (shield ? 18 : 4));
         if (shield) {
-          const labelWidth = typeof c.measureText === 'function' ? c.measureText(comboLabel).width : comboLabel.length * 13;
-          this.pageArt.fit(c, 'icon_combo_shield', x + width / 2 + 9 - labelWidth / 2 - 11, y + 16, 16, 17);
+          const labelWidth = Math.min(cell.w - 22, typeof c.measureText === 'function' ? c.measureText(comboLabel).width : comboLabel.length * 11);
+          this.pageArt.fit(c, 'icon_combo_shield', cell.x + cell.w / 2 + 8 - labelWidth / 2 - 10, cell.cy + 17, 14, 15);
         }
-        const center = x + width / 2;
-        const progress = goal.current + '/' + goal.target, iconWidth = goal.kind === 'gems' ? 28 : goal.kind === 'lines' ? 42 : 24, gap = 4;
-        c.font = `750 ${countSize}px ${FONT}`;
-        const progressWidth = done ? 19 : typeof c.measureText === 'function' ? c.measureText(progress).width : progress.length * countSize * .58;
-        const left = center - (iconWidth + gap + progressWidth) / 2;
-        this.goalIcon(goal.kind, left + iconWidth / 2, valueY, goal.color);
-        if (done) this.check(left + iconWidth + gap + progressWidth / 2, valueY, '#8ff1cf');
-        else this.text(progress, left + iconWidth + gap, valueY + 1.5, countSize, '#f5f8ff', 'left', 750);
-      });
-    } else if (!SHOW_SCORE) {
-      const stats = [
-        { label: tx('消除行列'), value: tx('{0}行', this.state.lines) },
-        { label: tx('当前连消'), value: tx('{0}次', this.state.combo) },
-        { label: tx('挑战'), value: tx('无步数限制') },
-      ];
-      stats.forEach((stat, i) => {
-        const x = 74 + i * 121;
-        if (i) this.line(x - 60, y + 12, x - 60, y + h - 11, '#8fc7ff44');
-        this.text(stat.label, x, y + 17, 12, '#c0d9f6', 'center');
-        this.text(stat.value, x, valueY + 1.5, i === 2 ? 13 : 19, i === 2 ? '#ffe58a' : i === 1 && this.state.combo > 1 ? '#8ff1cf' : '#f2f7ff', 'center', 700);
-      });
-    } else {
-      // Endless: score is the headline number; it rolls up instead of jumping.
-      const shown = Math.round(this.displayScore), rolling = shown !== this.state.score;
-      const stats = [
-        { label: this.newBestShown ? tx('得分 · 新纪录') : tx('得分'), value: String(shown), size: rolling ? 23 : 21, color: '#ffe58a' },
-        { label: tx('最高分'), value: String(Math.max(this.bestScore, this.state.score)), size: 19, color: '#f2f7ff' },
-        { label: tx('当前连消'), value: tx('{0}次', this.state.combo), size: 19, color: this.state.combo > 1 ? '#8ff1cf' : '#f2f7ff' },
-      ];
-      stats.forEach((stat, i) => {
-        const x = 74 + i * 121;
-        if (i) this.line(x - 60, y + 12, x - 60, y + h - 11, '#8fc7ff44');
-        this.text(stat.label, x, y + 17, 12, i === 0 && this.newBestShown ? '#ffd477' : '#c0d9f6', 'center', i === 0 && this.newBestShown ? 700 : 400);
-        this.text(stat.value, x, valueY + 1.5, stat.size, stat.color, 'center', 750);
-      });
-    }
+      }
+    });
+  }
+  /** Endless (P04): the score in a big plate beside the pause button, the best score with a crown. */
+  private drawEndlessHeader(top: number) {
+    const c = this.ctx, shown = Math.round(this.displayScore), rolling = shown !== this.state.score;
+    // In WeChat the capsule owns the top row's right end, so the best score moves under the score.
+    const score = { x: 62, y: top - 5, w: 146, h: 46 }, best = this.nativeHeader ? { x: 113, y: top + 50, w: 164, h: 40 } : { x: 214, y: top - 3, w: 164, h: 42 };
+    c.save();
+    c.shadowColor = '#ffd56a'; c.shadowBlur = this.newBestShown ? 10 : 0;
+    this.pageArt.nine(c, 'plate_score_big', score.x, score.y, score.w, score.h);
+    c.restore();
+    this.text(String(shown), score.x + score.w / 2, score.y + score.h / 2, rolling ? 32 : 30, C.ink, 'center', 800, score.w - 28);
+    this.pageArt.nine(c, 'plate_level', best.x, best.y, best.w, best.h);
+    this.pageArt.fit(c, 'crown_small', best.x + 26, best.y + best.h / 2 - 1, 30, 24);
+    const label = this.newBestShown ? tx('新纪录!') : tx('最高分 {0}', Math.max(this.bestScore, this.state.score));
+    this.text(label, best.x + 46, best.y + best.h / 2 + 1, 16, this.newBestShown ? C.warn : C.ink, 'left', 800, best.w - 58);
   }
   private coinIcon(x: number, y: number, r: number) {
     this.icon('icon_coin', x, y, r * 2.5);
@@ -1550,13 +1576,13 @@ export class GameApp {
     this.icon('icon_check', x, y, 19);
   }
   private goalIcon(kind: LevelGoalKind, x: number, y: number, color = 0) {
-    if (kind === 'gems') this.icon('goal_star_outline', x, y, 28);
-    else if (kind === 'color') this.tile(x - 12, y - 12, 24, color);
-    else if (kind === 'lines') { if (this.pageArt.has('goal_lines')) this.pageArt.fit(this.ctx, 'goal_lines', x, y, 42, 26); else this.icon('goal_lines', x, y, 28); }
-    else if (kind === 'crates') { if (!this.pageArt.has('goal_crate')) this.special(x - 12, y - 12, 24, CRATE - 1); else this.pageArt.fit(this.ctx, 'goal_crate', x, y, 26, 26); }
-    else if (kind === 'bombs') { if (!this.pageArt.has('goal_bomb')) this.icon('icon_bomb', x, y, 26); else this.pageArt.fit(this.ctx, 'goal_bomb', x, y, 26, 27); }
-    else if (kind === 'combo') { if (!this.pageArt.has('goal_combo')) this.text(tx('连'), x, y + 1, 19, '#ffd477', 'center', 900); else this.pageArt.fit(this.ctx, 'goal_combo', x, y, 24, 27); }
-    else this.icon('goal_star_outline', x, y, 24);
+    const art = this.pageArt, c = this.ctx;
+    if (kind === 'color') { this.tile(x - 15, y - 15, 30, color); return; }
+    const sprite: PageSprite = kind === 'gems' ? 'goal_star' : kind === 'lines' ? 'goal_lines' : kind === 'crates' ? 'goal_crate' : kind === 'bombs' ? 'goal_bomb' : kind === 'combo' ? 'goal_combo' : 'goal_star';
+    if (art.has(sprite)) { art.fit(c, sprite, x, y, 34, 34); return; }
+    if (kind === 'crates') this.special(x - 12, y - 12, 24, CRATE - 1);
+    else if (kind === 'combo') this.text(tx('连'), x, y + 1, 19, C.warn, 'center', 900);
+    else this.icon(kind === 'bombs' ? 'icon_bomb' : kind === 'lines' ? 'goal_lines' : 'goal_star_outline', x, y, 26);
   }
   private drawBoard(now: number) {
     const b = this.board, c = this.ctx;
@@ -1569,11 +1595,17 @@ export class GameApp {
     // Landing: the whole board gives a tiny downward nudge, like a block knocked into a tray.
     const landed = this.placeFx ? now - this.placeFx.at : 1000;
     if (landed < FEEL.nudgeMs) c.translate(0, Math.sin(landed / FEEL.nudgeMs * Math.PI) * 2.2);
-    this.skin({ x: b.x - 9, y: b.y - 9, w: b.w + 18, h: b.h + 18 }, 'ui_icon_button');
-    this.panel({ x: b.x - 1, y: b.y - 1, w: b.w + 2, h: b.h + 2 }, '#071b45', 6);
+    // The cream clay tray (B_game): its rim sits about a third of a cell outside the wells; the lip is deeper at the bottom.
+    const rim = this.cell * .34;
+    if (!this.pageArt.nine(c, 'board_frame', b.x - rim, b.y - rim, b.w + rim * 2, b.h + rim * 2 + 4)) {
+      this.skin({ x: b.x - 9, y: b.y - 9, w: b.w + 18, h: b.h + 18 }, 'ui_icon_button');
+      this.panel({ x: b.x - 1, y: b.y - 1, w: b.w + 2, h: b.h + 2 }, '#071b45', 6);
+    }
+    const well = this.pageArt.has('cell_empty');
     const placing = this.placeFx && now - this.placeFx.at < FEEL.landMs ? this.placeFx : null;
     for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-      this.assets.draw(c, 'ui_empty_cell', b.x + x * this.cell, b.y + y * this.cell, this.cell, this.cell);
+      if (well) this.pageArt.draw(c, 'cell_empty', b.x + x * this.cell, b.y + y * this.cell, this.cell, this.cell);
+      else this.assets.draw(c, 'ui_empty_cell', b.x + x * this.cell, b.y + y * this.cell, this.cell, this.cell);
       const value = this.state.board[y][x];
       if (value > TILE_IDS.length) this.special(b.x + x * this.cell, b.y + y * this.cell, this.cell, value - 1);
       else if (value && !placing?.cells.some(p => p.x === x && p.y === y)) this.tile(b.x + x * this.cell, b.y + y * this.cell, this.cell, value - 1);
@@ -1692,9 +1724,9 @@ export class GameApp {
   }
   private inventoryName(kind: InventoryKind) { return tx(TOOL_NAMES[kind]); }
   private collectibleStar(x: number, y: number, size: number, tone?: number) {
-    if (tone === undefined) this.icon('goal_star_outline', x, y, size * .78);
-    else this.assets.draw(this.ctx, STAR_TILE_IDS[((tone % STAR_TILE_IDS.length) + STAR_TILE_IDS.length) % STAR_TILE_IDS.length],
-      x - size / 2, y - size / 2, size, size);
+    if (tone === undefined) { if (!this.pageArt.fit(this.ctx, 'goal_star', x, y, size * .78, size * .78).w) this.icon('goal_star_outline', x, y, size * .78); return; }
+    const id = STAR_TILE_IDS[((tone % STAR_TILE_IDS.length) + STAR_TILE_IDS.length) % STAR_TILE_IDS.length];
+    if (!this.pageArt.draw(this.ctx, id, x - size / 2, y - size / 2, size, size)) this.assets.draw(this.ctx, id, x - size / 2, y - size / 2, size, size);
   }
   private drawObjectives() {
     const c = this.ctx, size = this.cell, b = this.board;
@@ -1715,12 +1747,14 @@ export class GameApp {
     const labelY = this.board.y + this.board.h + 14;
     const hasBlocked = this.state.pieces.some((_, i) => this.blocked(i));
     const label = this.state.tutorial ? tx('选出能填满空位的一块') : this.rotationMode ? tx('点选试转 · 拖入放置') : hasBlocked ? tx('灰块暂不可放') : '';
-    if (label) this.text(label, 195, labelY, 10, this.state.tutorial || this.rotationMode ? '#a4f7e3' : C.muted, 'center');
+    if (label) this.text(label, 195, labelY, 11, this.state.tutorial || this.rotationMode ? C.good : C.muted, 'center', 700);
     this.slots.forEach((originalSlot, i) => {
       const elapsed = now - this.rejected.at;
       const offset = this.rejected.index === i && elapsed < 280 ? Math.sin(elapsed / 23) * 3 * (1 - elapsed / 280) : 0;
       const slot = { ...originalSlot, x: originalSlot.x + offset };
       const piece = this.state.pieces[i];
+      // Levels show each candidate in a pressed clay tray (P03); endless keeps them floating (B_game).
+      if (this.slots.length === 4 && (i < 3 || piece)) this.pageArt.nine(c, 'slot_tray', slot.x, slot.y - 4, slot.w, slot.h + 8);
       if (i === 3) this.drawExtraSlot(slot, !piece);
       if (this.state.tutorial && !piece) return;
       const blocked = this.blocked(i);
@@ -1730,38 +1764,27 @@ export class GameApp {
       const pieceX = slot.x + (slot.w - bounds.width * size) / 2, pieceY = slot.y + (slot.h - bounds.height * size) / 2 - 1;
       this.piece(piece, pieceX, pieceY, size, this.drag?.index === i && this.drag.moved || returning ? .2 : blocked ? .65 : 1, blocked);
       if (this.hint?.index === i && !this.drag) {
-        c.save(); c.strokeStyle = TONES[piece.color ?? 0].light; c.lineWidth = 2;
+        c.save(); c.strokeStyle = TONES[piece.color ?? 0].dark; c.lineWidth = 2.5;
         this.rounded(pieceX - 5, pieceY - 5, bounds.width * size + 10, bounds.height * size + 10, 6); c.stroke(); c.restore();
-        this.text(tx('提示方块'), slot.x + slot.w / 2, pieceY - 13, 10, TONES[piece.color ?? 0].light, 'center', 600);
+        this.text(tx('提示方块'), slot.x + slot.w / 2, pieceY - 13, 11, TONES[piece.color ?? 0].dark, 'center', 800);
       }
       if (this.rotationMode && !(this.drag?.index === i && this.drag.moved)) {
         c.save(); c.globalAlpha = .5;
-        c.shadowColor = '#031d51'; c.shadowBlur = 5;
+        c.shadowColor = '#5a332255'; c.shadowBlur = 5;
         this.drawRotateGlyph(slot.x + slot.w / 2, slot.y + slot.h / 2, 30, now); c.restore();
       }
     });
   }
-  /** The 4th slot: a gold frame; while locked, a video badge and "+1格". */
+  /** The 4th slot (P03): while locked, the clay tray with a burnt-orange video card and "+1格"; once open, a plain tray. */
   private drawExtraSlot(slot: Rect, locked: boolean) {
-    // The gold frame stands taller than the slot so the "额外" tag rides above a 4-tall bar instead of covering it.
-    const c = this.ctx, compact = slot.h < 90, up = compact ? 10 : 13, down = compact ? 4 : 7;
-    const r = { x: slot.x + 1, y: slot.y - up, w: slot.w - 2, h: slot.h + up + down };
+    const c = this.ctx, r = { x: slot.x, y: slot.y - 4, w: slot.w, h: slot.h + 8 };
+    if (!locked) return;
     c.save();
     if (this.pendingButton === 65) { const cx = r.x + r.w / 2, cy = r.y + r.h / 2; c.translate(cx, cy); c.scale(.95, .95); c.translate(-cx, -cy); }
-    if (!this.pageArt.nine(c, 'slot_extra_frame', r.x, r.y, r.w, r.h)) {
-      this.panel(r, locked ? '#ffd2591f' : '#ffd25912', 12);
-      c.setLineDash(locked ? [5, 4] : []); c.lineWidth = 1.5; c.strokeStyle = '#ffd259aa';
-      this.rounded(r.x, r.y, r.w, r.h, 12); c.stroke(); c.setLineDash([]);
-    }
-    // Locked: the same frame with a video badge and "+1格" invites the ad. Open: the "额外" tag on its top edge.
-    if (locked) {
-      const cy = r.y + r.h / 2;
-      if (!this.noAds) this.pageArt.fit(c, 'icon_video', r.x + r.w / 2, cy - (compact ? 13 : 17), compact ? 36 : 44, compact ? 29 : 35);
-      this.outlined(this.rewardBusy ? tx('加载中…') : tx('+1格'), r.x + r.w / 2, cy + (compact ? 16 : 21), compact ? 17 : 20, '#ffe38a', 'center', r.w - 16);
-    } else if (this.pageArt.has('tag_extra')) {
-      this.pageArt.fit(c, 'tag_extra', r.x + r.w / 2, r.y + 2, 54, 23);
-      if (this.pageArt.blank('tag_extra')) this.text(tx('额外'), r.x + r.w / 2, r.y + 2, 11, '#5c3809', 'center', 800, 44);
-    } else this.text(tx('额外'), r.x + r.w / 2, r.y + 9, 10, '#ffd77ccc', 'center', 700);
+    if (!this.pageArt.draw(c, 'slot_extra', r.x, r.y, r.w, r.h)) this.panel(r, '#f3d9c4', 14, '#e2a777');
+    // The art's video card sits in the upper half; the words go underneath. Without ads (bought no-ads) the card stays as a picture.
+    const label = this.rewardBusy ? tx('加载中…') : tx('+1格');
+    this.text(label, r.x + r.w / 2, r.y + r.h * .74, r.w < 96 ? 15 : 17, C.ink, 'center', 800, r.w - 14);
     c.restore();
   }
   private drawReturn(now: number) {
@@ -1792,7 +1815,7 @@ export class GameApp {
       if (local < FEEL.clearFlash) {
         const k = local / FEEL.clearFlash, size = this.cell * (1 + .12 * k), offset = (this.cell - size) / 2;
         this.tile(x + offset, y + offset, size, p.tone);
-        c.save(); c.globalAlpha = .7 * k; this.panel({ x: x + offset + 2, y: y + offset + 2, w: size - 4, h: size - 4 }, '#ffffff', size * .14); c.restore();
+        c.save(); c.globalAlpha = .55 * k; this.panel({ x: x + offset + 2, y: y + offset + 2, w: size - 4, h: size - 4 }, '#fff3d2', size * .14); c.restore();
         continue;
       }
       const k = (local - FEEL.clearFlash) / FEEL.clearShrink;
@@ -1803,37 +1826,30 @@ export class GameApp {
       this.tile(-size / 2, -size / 2, size, p.tone); c.restore();
     }
     this.rounded(b.x, b.y, b.w, b.h, 4); c.clip();
-    const flash = Math.max(0, 1 - elapsed / 95);
-    c.globalAlpha = flash * .86;
-    for (const row of effect.rows) this.panel({ x: b.x, y: b.y + row * this.cell, w: b.w, h: this.cell }, '#f4fcff', 1);
-    for (const column of effect.columns) this.panel({ x: b.x + column * this.cell, y: b.y, w: this.cell, h: b.h }, '#f4fcff', 1);
-    const travel = Math.min(1, Math.max(0, (elapsed - 35) / 430));
-    c.globalAlpha = fade * .94; c.shadowColor = tone.base; c.shadowBlur = multiple ? 24 : 16;
-    const tail = this.cell * (multiple ? 2.8 : 2.1);
+    // A warm light band sweeps each cleared row or column (fx_line_clear, B P04); code light is the fallback.
+    const flash = Math.max(0, 1 - elapsed / 120), travel = Math.min(1, Math.max(0, (elapsed - 35) / 430));
+    c.globalAlpha = flash * .55;
+    for (const row of effect.rows) this.panel({ x: b.x, y: b.y + row * this.cell, w: b.w, h: this.cell }, '#fff6d8', 3);
+    for (const column of effect.columns) this.panel({ x: b.x + column * this.cell, y: b.y, w: this.cell, h: b.h }, '#fff6d8', 3);
+    c.globalAlpha = fade * (multiple ? 1 : .9);
+    const band = this.cell * (multiple ? 1.6 : 1.3), sweep = .55 + travel * .45;
     for (const row of effect.rows) {
-      const y = b.y + row * this.cell, head = b.x - this.cell + (b.w + this.cell * 2) * travel;
-      this.panel({ x: b.x, y: y + 2, w: b.w, h: this.cell - 4 }, `${tone.base}44`, 3);
-      const beam = c.createLinearGradient(head - tail, y, head + this.cell * .55, y);
-      beam.addColorStop(0, `${tone.base}00`); beam.addColorStop(.5, `${tone.base}77`); beam.addColorStop(.8, tone.light); beam.addColorStop(.89, '#ffffff'); beam.addColorStop(1, `${tone.light}00`);
-      this.panel({ x: b.x, y: y + 1, w: b.w, h: this.cell - 2 }, beam as unknown as string, 2);
-      if (travel < 1) this.line(head - this.cell * .38, y + this.cell / 2, head + this.cell * .24, y + this.cell / 2, '#ffffff', 3);
+      const y = b.y + (row + .5) * this.cell;
+      if (!this.pageArt.draw(c, 'fx_line_clear', b.x + b.w * (1 - sweep) / 2, y - band / 2, b.w * sweep, band)) this.panel({ x: b.x, y: y - 4, w: b.w, h: 8 }, '#ffe7a3', 4);
     }
     for (const column of effect.columns) {
-      const x = b.x + column * this.cell, head = b.y - this.cell + (b.h + this.cell * 2) * travel;
-      this.panel({ x: x + 2, y: b.y, w: this.cell - 4, h: b.h }, `${tone.base}44`, 3);
-      const beam = c.createLinearGradient(x, head - tail, x, head + this.cell * .55);
-      beam.addColorStop(0, `${tone.base}00`); beam.addColorStop(.5, `${tone.base}77`); beam.addColorStop(.8, tone.light); beam.addColorStop(.89, '#ffffff'); beam.addColorStop(1, `${tone.light}00`);
-      this.panel({ x: x + 1, y: b.y, w: this.cell - 2, h: b.h }, beam as unknown as string, 2);
-      if (travel < 1) this.line(x + this.cell / 2, head - this.cell * .38, x + this.cell / 2, head + this.cell * .24, '#ffffff', 3);
+      const x = b.x + (column + .5) * this.cell;
+      c.save(); c.translate(x, b.y + b.h / 2); c.rotate(Math.PI / 2);
+      if (!this.pageArt.draw(c, 'fx_line_clear', -b.h * sweep / 2, -band / 2, b.h * sweep, band)) this.panel({ x: -b.h / 2, y: -4, w: b.h, h: 8 }, '#ffe7a3', 4);
+      c.restore();
     }
     c.restore();
     if (multiple) {
-      c.save(); c.globalAlpha = Math.sin(Math.min(1, elapsed / duration) * Math.PI) * .85;
-      c.shadowColor = tone.base; c.shadowBlur = 22;
-      this.rounded(b.x - 6, b.y - 6, b.w + 12, b.h + 12, 10);
-      c.strokeStyle = tone.light; c.lineWidth = 2.5; c.stroke();
-      const progress = Math.min(1, elapsed / 430);
-      for (const x of [b.x, b.x + b.w]) for (const y of [b.y, b.y + b.h]) this.star(x, y, 3 + (1 - progress) * 6, '#e7fcff');
+      // Several lines or a combo: the clay tray glows in the cleared colour for a moment.
+      c.save(); c.globalAlpha = Math.sin(Math.min(1, elapsed / duration) * Math.PI) * .7;
+      c.shadowColor = tone.base; c.shadowBlur = 20;
+      this.rounded(b.x - 4, b.y - 4, b.w + 8, b.h + 8, 10);
+      c.strokeStyle = tone.light; c.lineWidth = 3; c.stroke();
       c.restore();
     }
   }
@@ -1843,16 +1859,15 @@ export class GameApp {
     const t = (now - fx.at) / 780;
     if (t >= 1) { this.gainFx = null; return; }
     const c = this.ctx, tone = TONES[fx.tone % TONES.length];
-    const goalCount = Math.max(1, getLevelGoals(this.state).length), goalWidth = 348 / goalCount;
-    const endX = this.levelDefinition ? 21 + goalWidth * ((fx.goalIndex ?? 0) + .5) - 26 : 74;
-    const endY = this.safeTop + 42 + (this.headerScale < 1 ? 60 : 67) * .68;
+    const goal = this.goalLayout().cells[fx.goalIndex ?? 0];
+    const endX = this.levelDefinition && goal ? goal.x + goal.w / 2 - 20 : 135, endY = this.levelDefinition && goal ? goal.cy : this.safeTop + 18;
     c.save(); c.shadowColor = tone.base; c.shadowBlur = 12;
     for (let tail = 0; tail < 6; tail++) {
       const at = Math.max(0, t - tail * .035), eased = at * at * (3 - 2 * at);
       const x = fx.x + (endX - fx.x) * eased + Math.sin(eased * Math.PI) * 32;
       const y = fx.y + (endY - fx.y) * eased;
       c.globalAlpha = (1 - tail / 7) * Math.sin(Math.min(1, t * 2) * Math.PI / 2) * Math.min(1, (1 - t) * 5);
-      if (fx.star && !tail) this.icon('goal_star_outline', x, y, 19);
+      if (fx.star && !tail) { if (!this.pageArt.fit(c, 'goal_star', x, y, 22, 22).w) this.icon('goal_star_outline', x, y, 19); }
       else { c.fillStyle = tail ? tone.light : '#ffffff'; c.beginPath(); c.arc(x, y, Math.max(1, 3.4 - tail * .45), 0, Math.PI * 2); c.fill(); }
     }
     c.restore();
@@ -1868,7 +1883,7 @@ export class GameApp {
     if (word && this.praiseArt.drawRun(c, [word], 0, 0, word === 'praise_tutorial' ? 50 : 58)) {
       let below = 40;
       if (this.pop.combo) { this.praiseArt.drawRun(c, ['combo_label', 'glyph_x', ...digitSprites(this.pop.combo)], 0, below, 30, 2); below += 34; }
-      if (this.pop.detail) { c.shadowColor = '#142052'; c.shadowBlur = 6; this.text(this.pop.detail, 0, below, Math.min(20, 330 / this.pop.detail.length), '#edfcff', 'center', 800); }
+      if (this.pop.detail) { c.shadowColor = '#fff3e2'; c.shadowBlur = 6; this.text(this.pop.detail, 0, below, Math.min(20, 330 / this.pop.detail.length), C.ink, 'center', 800); }
       c.restore();
       return;
     }
@@ -1877,14 +1892,14 @@ export class GameApp {
     c.font = `850 ${size}px ${FONT}`;
     const wide = typeof c.measureText === 'function' ? c.measureText(label).width : 0;
     if (wide > 300) { size = Math.max(16, Math.floor(size * 300 / wide)); c.font = `850 ${size}px ${FONT}`; }
-    c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
-    c.lineWidth = 6; c.strokeStyle = '#142052'; c.strokeText(label, 0, 0);
+    // Languages without word art: thick clay-coloured words with a soft warm shadow (no outline, user rule).
+    c.textAlign = 'center'; c.textBaseline = 'middle';
     const fill = c.createLinearGradient(0, -size / 2, 0, size / 2);
-    fill.addColorStop(0, '#ffffff'); fill.addColorStop(.45, scoring ? '#b7faff' : '#fff1a3'); fill.addColorStop(1, scoring ? '#63d9ff' : '#ffb65b');
-    c.shadowColor = scoring ? '#54cfff' : '#f2a5ff'; c.shadowBlur = scoring ? 10 : 18;
+    fill.addColorStop(0, scoring ? '#ffd45c' : '#f07b3a'); fill.addColorStop(1, scoring ? '#e59a17' : '#c2452c');
+    c.shadowColor = '#5a332288'; c.shadowBlur = 8; c.shadowOffsetY = 3;
     c.fillStyle = fill; c.fillText(label, 0, 0);
-    if (this.pop.detail) { c.shadowBlur = 10; this.text(this.pop.detail, 0, 33, Math.min(20, 330 / this.pop.detail.length), '#edfcff', 'center', 800); }
-    if (!scoring) { this.star(-88, -22, 5, '#a6f9ff'); this.star(91, 12, 4, '#fff0b4'); }
+    if (this.pop.detail) { c.shadowBlur = 6; this.text(this.pop.detail, 0, 33, Math.min(20, 330 / this.pop.detail.length), C.ink, 'center', 800); }
+    if (!scoring) { this.star(-88, -22, 5, '#ffcf4a'); this.star(91, 12, 4, '#f39a4a'); }
     c.restore();
   }
   private drawTutorialGuide(now: number) {
@@ -1909,19 +1924,20 @@ export class GameApp {
       const pop = this.acquiredKind === kind && elapsed < 700 ? Math.sin(elapsed / 700 * Math.PI) : 0;
       c.save(); c.globalAlpha = this.state.tutorial ? .44 : 1;
       c.save(); c.translate(cx, r.y + 30); c.scale(1 + pop * .12, 1 + pop * .12);
-      if (active) { c.shadowColor = '#83ffe2'; c.shadowBlur = 12; }
+      if (active) { c.shadowColor = '#ffcf5a'; c.shadowBlur = 14; }
       if (this.pageArt.has('slot_tool') && this.pageArt.has(`tool_${kind}` as PageSprite)) {
         this.pageArt.fit(c, 'slot_tool', 0, 2, 62, 62);
-        this.pageArt.fit(c, `tool_${kind}` as PageSprite, 0, 2, 44, 44);
+        c.shadowBlur = 0;
+        this.pageArt.fit(c, `tool_${kind}` as PageSprite, 0, 2, kind === 'bulldozer' ? 50 : 42, 42);
       } else { this.skin({ x: -28, y: -25, w: 56, h: 56 }, 'ui_icon_button'); this.toolIcon(kind, 0, 2, 1.65); }
       c.restore();
-      this.outlined(tx(TOOL_NAMES[kind]), cx, r.y + r.h - 13, 13);
-      // Count badge; at zero a gold "+" says the tool can be fetched (ad or coins).
-      const count = this.economy.inventory[kind], bx = r.x + r.w - 4, by = r.y + 6;
+      this.text(tx(TOOL_NAMES[kind]), cx, r.y + r.h - 12, 14, C.ink, 'center', 800, r.w + 6);
+      // Count badge; at zero a terracotta "+" says the tool can be fetched (ad or coins).
+      const count = this.economy.inventory[kind], bx = r.x + r.w - 6, by = r.y + 4;
       if (count > 0) {
         if (!this.pageArt.fit(c, 'badge_count', bx, by, 24, 24).w || !this.pageArt.has('badge_count')) this.icon('ui_count_badge', bx, by, 24);
-        this.text(count > 99 ? '99+' : String(count), bx, by + .5, count > 99 ? 8 : 12, '#ffffff', 'center', 800);
-      } else if (!this.state.tutorial) this.pageArt.fit(c, 'badge_plus', bx, by, 24, 24);
+        this.text(count > 99 ? '99+' : String(count), bx, by + .5, count > 99 ? 9 : 13, C.cream, 'center', 800);
+      } else if (!this.state.tutorial) this.pageArt.fit(c, 'badge_plus', bx, by, 22, 22);
       c.restore();
     });
   }
@@ -1930,69 +1946,82 @@ export class GameApp {
   }
   private drawSheet(rect: Rect) {
     const c = this.ctx;
-    c.fillStyle = '#020a2399'; c.fillRect(-this.offsetX / this.scale, 0, this.width / this.scale, this.logicalH);
-    // Frame shadows are transparent. Expand the painted surface around the
-    // layout rectangle so its visible border matches the approved sheet size.
-    const padX = this.overlay === 'settings' ? 8 : this.overlay === 'acquire' ? 20 : 0;
-    const padY = padX ? 11 : 0;
-    this.skin({ x: rect.x - padX, y: rect.y - padY, w: rect.w + padX * 2, h: rect.h + padY * 2 });
+    c.fillStyle = '#5d312066'; c.fillRect(-this.offsetX / this.scale, 0, this.width / this.scale, this.logicalH);
+    if (!this.pageArt.nine(c, 'panel_dialog', rect.x, rect.y, rect.w, rect.h)) this.panel(rect, '#fbe7d4', 26, '#d9b59b');
   }
   private drawSettings() {
     if (this.leaveConfirm) { this.drawLeaveConfirm(); return; }
-    const c = this.ctx, b = this.sheetRect(436), [rows, resume, restart, home, close] = this.settingsButtons();
-    c.fillStyle = '#020a2399'; c.fillRect(-this.offsetX / this.scale, 0, this.width / this.scale, this.logicalH);
-    if (!this.pageArt.nine(c, 'panel_dialog', b.x, b.y, b.w, b.h)) this.panel(b, '#0b2a78', 24, '#4fb4ff');
-    this.worded('title_settings', tx('设置'), 195, b.y + 4, 250, 74, 26, b.y + 8);
-    this.pageArt.fit(c, 'btn_close', close.x + 24, close.y + 24, 44, 44);
+    const c = this.ctx, b = this.sheetRect(SETTINGS_SHEET_H), [rows, resume, restart, home, close] = this.settingsButtons();
+    this.drawSheet(b);
+    this.plaque(tx('暂停'), 195, b.y + 4, 200);
+    this.closeButton(close);
     ([['icon_sound', tx('音效'), this.sound.enabled], ['icon_vibrate', tx('震动'), this.feedbackEnabled]] as const).forEach(([icon, label, on], i) => {
-      const row = { x: rows.x, y: rows.y + i * 68, w: rows.w, h: 58 }, cy = row.y + row.h / 2;
-      if (!this.pageArt.nine(c, 'row_toggle', row.x, row.y, row.w, row.h)) this.panel(row, '#1d5bc4', 18, '#4fb4ff');
-      this.pageArt.fit(c, icon, row.x + 32, cy, 32, 30);
-      this.outlined(label, row.x + 60, cy, 20, '#ffffff', 'left');
-      if (!this.pageArt.fit(c, on ? 'toggle_on' : 'toggle_off', row.x + row.w - 50, cy, 70, 34).w) this.icon(on ? 'ui_toggle_on' : 'ui_toggle_off', row.x + row.w - 50, cy, 50, 27);
+      const cy = rows.y + rows.h / 4 + i * rows.h / 2;
+      this.pageArt.fit(c, icon, rows.x + 30, cy, 40, 34);
+      this.line(rows.x + 62, cy - 18, rows.x + 62, cy + 18, C.rule, 2);
+      this.text(label, rows.x + 78, cy, 21, C.ink, 'left', 800, rows.w - 170);
+      if (!this.pageArt.fit(c, on ? 'toggle_on' : 'toggle_off', rows.x + rows.w - 40, cy, 70, 36).w) this.icon(on ? 'ui_toggle_on' : 'ui_toggle_off', rows.x + rows.w - 40, cy, 50, 27);
     });
     const pressed = (r: Rect, i: number) => { c.save(); if (this.pendingButton === i) { const x = r.x + r.w / 2, y = r.y + r.h / 2; c.translate(x, y); c.scale(.95, .95); c.translate(-x, -y); } };
-    pressed(resume, 1); this.pageButton(null, 'btn_green', resume, tx('继续游戏'), 22, 'icon_play'); c.restore();
-    pressed(restart, 2); this.pageButton(null, 'btn_blue', restart, tx('重新开始'), 22, 'icon_restart'); c.restore();
-    pressed(home, 3); this.pageButton(null, 'btn_blue', home, tx('返回主页'), 22, 'icon_home'); c.restore();
-    if (this.options.version) this.text(tx('版本 {0}', this.options.version), 195, b.y + b.h - 20, 12, '#b9cdee', 'center', 600);
+    pressed(resume, 1); this.pageButton(null, 'btn_terracotta', resume, tx('继续'), 19); c.restore();
+    pressed(restart, 2); this.pageButton(null, 'btn_mint', restart, tx('重来'), 19); c.restore();
+    pressed(home, 3); this.pageButton(null, 'btn_cream', home, tx('主页'), 19); c.restore();
+    if (this.options.version) this.text(tx('版本 {0}', this.options.version), 195, b.y + b.h + 16, 12, C.cream, 'center', 700);
   }
   private drawLeaveConfirm() {
     const c = this.ctx, b = this.sheetRect(LEAVE_SHEET_H), [stay, leave, close] = this.settingsButtons();
-    c.fillStyle = '#020a2399'; c.fillRect(-this.offsetX / this.scale, 0, this.width / this.scale, this.logicalH);
-    if (!this.pageArt.nine(c, 'panel_dialog', b.x, b.y, b.w, b.h)) this.panel(b, '#0b2a78', 24, '#4fb4ff');
-    this.pageArt.fit(c, 'btn_close', close.x + 24, close.y + 24, 44, 44);
-    this.pageArt.fit(c, 'icon_heart', 195, b.y + 46, 40, 36);
-    this.outlined(tx('返回主页？'), 195, b.y + 92, 26);
-    this.text(tx('这一关已经扣了 1 点体力'), 195, b.y + 126, 15, '#ffe2a8', 'center', 700);
-    this.text(tx('进度会保留，回主页点「继续」就能接着玩'), 195, b.y + 150, 13, '#cfe0ff', 'center', 600);
+    this.drawSheet(b);
+    this.plaque(tx('返回主页？'), 195, b.y + 4, 210);
+    this.closeButton(close);
+    this.text(tx('这一关已经扣了 1 点体力'), 195, b.y + 60, 15, C.warn, 'center', 800, b.w - 40);
+    this.text(tx('进度会保留，回主页点「继续」就能接着玩'), 195, b.y + 86, 13, C.ink, 'center', 700, b.w - 40);
     const pressed = (r: Rect, i: number) => { c.save(); if (this.pendingButton === i) { const x = r.x + r.w / 2, y = r.y + r.h / 2; c.translate(x, y); c.scale(.95, .95); c.translate(-x, -y); } };
-    pressed(stay, 0); this.pageButton(null, 'btn_green', stay, tx('继续游戏'), 22, 'icon_play'); c.restore();
-    pressed(leave, 1); this.pageButton(null, 'btn_blue', leave, tx('返回主页'), 22, 'icon_home'); c.restore();
+    pressed(stay, 0); this.pageButton(null, 'btn_terracotta', stay, tx('继续游戏'), 19); c.restore();
+    pressed(leave, 1); this.pageButton(null, 'btn_mint', leave, tx('返回主页'), 19); c.restore();
   }
+  /** P11: get one tool by video (burnt orange) or coins (cream). */
   private drawAcquire() {
     const kind = this.acquireKind; if (!kind) return;
-    const b = this.sheetRect(374); this.drawSheet(b);
-    this.icon(`icon_${kind}`, 195, b.y + 59, 86, 86);
-    this.text(tx('获取{0}', tx(TOOL_NAMES[kind])), 195, b.y + 121, 25, '#fff8e7', 'center', 750);
-    this.text(tx(TOOL_DETAILS[kind]), 195, b.y + 152, 13, '#e0edff', 'center', 550);
-    this.text(tx('持有 {0} 金币', this.economy.coins), 195, b.y + 183, 13, '#a9c7ee', 'center', 600);
+    const c = this.ctx, b = this.sheetRect(374); this.drawSheet(b);
+    this.plaque(tx('获取{0}', tx(TOOL_NAMES[kind])), 195, b.y + 4, 230);
     const [ad, coin, close] = this.acquireButtons(), enough = this.testConvenience || this.economy.coins >= TOOL_PRICES[kind];
-    const paintedAd = { x: ad.x - 4, y: ad.y - 5, w: ad.w + 8, h: ad.h + 10 };
-    const paintedCoin = { x: coin.x - 4, y: coin.y - 5, w: coin.w + 8, h: coin.h + 10 };
+    c.save(); c.globalAlpha = this.rewardBusy ? .4 : 1; this.closeButton(close); c.restore();
+    if (!this.pageArt.fit(c, `icon_${kind}` as PageSprite, 195, b.y + 92, 84, 76).w) this.icon(`icon_${kind}`, 195, b.y + 92, 76, 76);
+    this.text(tx(TOOL_DETAILS[kind]), 195, b.y + 152, 14, C.ink, 'center', 700, b.w - 40);
+    this.coinLine(tx('持有 {0} 金币', this.economy.coins), 195, b.y + 182);
     if (this.adsOn) {
-      this.button(paintedAd, this.rewardBusy ? tx('正在领取…') : this.testConvenience ? tx('测试领取 · 获得 1 个') : this.noAds ? tx('免费 · 获得 1 个') : tx('观看广告 · 获得 1 个'), 'primary', !this.rewardBusy, 16);
-      if (!this.rewardBusy && !this.noAds) this.icon('icon_video', ad.x + 32, ad.y + ad.h / 2, 24, 22);
-      this.text(this.testConvenience ? tx('测试阶段，点击即可领取') : this.noAds ? tx('已去广告，直接领取') : tx('完整观看后领取'), 195, b.y + 273, 12, '#b3ccef', 'center');
+      const label = this.rewardBusy ? tx('正在领取…') : this.testConvenience ? tx('测试领取 · 获得 1 个') : this.noAds ? tx('免费 · 获得 1 个') : tx('观看广告 · 获得 1 个');
+      this.pageButton(null, this.rewardBusy ? 'btn_disabled' : 'btn_orange', ad, label, 18, this.rewardBusy || this.noAds ? undefined : 'icon_video');
+      this.text(this.testConvenience ? tx('测试阶段，点击即可领取') : this.noAds ? tx('已去广告，直接领取') : tx('完整观看后领取'), 195, ad.y + ad.h + 13, 12, C.muted, 'center', 600);
     }
-    this.button(paintedCoin, this.testConvenience ? tx('测试领取 · 不扣金币') : tx('{0} 金币购买 1 个', TOOL_PRICES[kind]), 'gold', enough && !this.rewardBusy, 15);
-    this.icon('icon_coin', coin.x + 32, coin.y + coin.h / 2, 27);
-    this.ctx.save(); this.ctx.globalAlpha = this.rewardBusy ? .4 : 1;
-    this.skin({ x: close.x + 5, y: close.y + 5, w: 34, h: 34 }, 'ui_icon_button'); this.icon('icon_close', close.x + 22, close.y + 22, 20); this.ctx.restore();
+    this.pageButton(null, enough && !this.rewardBusy ? 'btn_cream' : 'btn_disabled', coin,
+      this.testConvenience ? tx('测试领取 · 不扣金币') : tx('{0} 金币购买 1 个', TOOL_PRICES[kind]), 18, 'icon_coin');
     if (this.acquireMessage) {
-      const parts = this.acquireMessage.match(/.{1,26}/g) ?? [];
-      parts.slice(0, 2).forEach((part, i) => this.text(part, 195, b.y + 352 + i * 13, 9, '#ffe0a0', 'center'));
+      const parts = this.wrapLines(this.acquireMessage, b.w - 40, 12, 700);
+      parts.slice(0, 2).forEach((part, i) => this.text(part, 195, coin.y + coin.h + 16 + i * 15, 12, C.warn, 'center', 700));
     }
+  }
+  /** "持有 1200 金币"-style line with the coin in front. */
+  private coinLine(label: string, cx: number, cy: number, size = 14) {
+    const c = this.ctx;
+    c.font = `700 ${size}px ${FONT}`;
+    const w = typeof c.measureText === 'function' ? c.measureText(label).width : label.length * size, icon = size * 1.5, left = cx - (icon + 5 + w) / 2;
+    this.pageArt.fit(c, 'icon_coin', left + icon / 2, cy, icon, icon);
+    this.text(label, left + icon + 5, cy, size, C.ink, 'left', 700);
+  }
+  /** Terracotta round close button on a dialog's top-right corner (Q01). */
+  private closeButton(r: Rect) {
+    if (!this.pageArt.fit(this.ctx, 'btn_close', r.x + r.w / 2, r.y + r.h / 2, 44, 44).w) { this.skin({ x: r.x + 5, y: r.y + 5, w: 34, h: 34 }, 'ui_icon_button'); this.icon('icon_close', r.x + r.w / 2, r.y + r.h / 2, 20); }
+  }
+  /** Mint (or terracotta) clay title plaque with a leaf tuft at each end (Q01), centred on (cx, cy). */
+  private plaque(label: string, cx: number, cy: number, w: number, tone: 'mint' | 'terracotta' = 'mint', size = 24) {
+    const c = this.ctx, h = 54;
+    c.font = `800 ${size}px ${FONT}`;
+    const width = Math.min(330, Math.max(w, (typeof c.measureText === 'function' ? c.measureText(label).width : label.length * size) + 70));
+    this.pageArt.fit(c, 'plaque_leaf_l', cx - width / 2 - 8, cy + 3, 38, 40);
+    this.pageArt.fit(c, 'plaque_leaf_r', cx + width / 2 + 8, cy + 3, 38, 40);
+    if (!this.pageArt.nine(c, `plaque_${tone}`, cx - width / 2, cy - h / 2, width, h)) this.panel({ x: cx - width / 2, y: cy - h / 2, w: width, h }, tone === 'mint' ? '#a9cfac' : '#c8583f', h / 2);
+    this.text(label, cx, cy - 1, size, tone === 'mint' ? C.ink : C.cream, 'center', 800, width - 46);
   }
   private destructiveIcon(kind: DestructivePower, x: number, y: number) {
     this.icon('icon_' + kind, x, y, 25);
@@ -2001,31 +2030,22 @@ export class GameApp {
     this.icon('icon_' + kind, x, y, 25);
   }
   private levelMenuRect(): Rect {
-    const y = this.safeTop + 46;
+    const y = this.safeTop + 44;
     return { x: 14, y, w: 362, h: this.logicalH - this.safeBottom - y - 8 };
   }
-  /** Tree layout in world coordinates (y up from the bottom of the map): a zigzag of side levels, hard and boss levels centred on the trunk (user 2026-11-22). */
+  /** Path layout in world coordinates (y up from the bottom of the map): one level per row, alternating sides. */
   private mapNodes(): MapNode[] {
     if (this.mapNodesCache) return this.mapNodesCache;
-    const nodes: MapNode[] = [];
-    let y = MAP_BASE, side: -1 | 1 = -1;
-    LEVELS.forEach((level, index) => {
+    const nodes = LEVELS.map((level, index): MapNode => {
       const role = levelTarget(level.id)?.role;
-      if (role === 'boss' || role === 'hard') {
-        const boss = role === 'boss';
-        y += boss ? 48 : 30;
-        nodes.push({ index, side: 0, wy: y, kind: boss ? 'boss' : 'hard' });
-        y += boss ? 100 : 80; return;
-      }
-      nodes.push({ index, side, wy: y, kind: 'normal' });
-      y += MAP_STEP; side = side === -1 ? 1 : -1;
+      return { index, side: index % 2 ? 1 : -1, wy: MAP_BASE + index * MAP_STEP, kind: role === 'boss' ? 'boss' : role === 'hard' ? 'hard' : 'normal' };
     });
     return (this.mapNodesCache = nodes);
   }
   private mapHeight() { const nodes = this.mapNodes(); return nodes[nodes.length - 1].wy + MAP_TOP; }
   /** The scrolling area: under the progress bar, above the continue button. */
   private mapView(): Rect {
-    const b = this.levelMenuRect(), top = b.y + 58, bottom = b.y + b.h - 78;
+    const b = this.levelMenuRect(), top = b.y + 50, bottom = b.y + b.h - 70;
     return { x: -this.offsetX / this.scale, y: top, w: this.width / this.scale, h: bottom - top };
   }
   private clampMapScroll(value: number) { return Math.max(0, Math.min(Math.max(0, this.mapHeight() - this.mapView().h), value)); }
@@ -2036,7 +2056,7 @@ export class GameApp {
     this.invalidate();
   }
   private mapY(wy: number) { const v = this.mapView(); return v.y + v.h - (wy - this.mapScroll); }
-  private nodeSize(kind: MapNode['kind']) { return kind === 'boss' ? { w: 114, h: 88 } : kind === 'hard' ? { w: 96, h: 74 } : { w: 86, h: 66 }; }
+  private nodeSize(kind: MapNode['kind']) { const side = (kind === 'boss' ? 104 : kind === 'hard' ? 90 : 82) * MAP_K; return { w: side, h: side }; }
   /** Screen rect of every level node (all 100; off-screen ones fall outside the map view). */
   private levelButtons(): Rect[] {
     return this.mapNodes().map(node => {
@@ -2045,15 +2065,8 @@ export class GameApp {
     });
   }
   private levelMenuButtons(): Rect[] {
-    const b = this.levelMenuRect(), back = { x: 12, y: this.safeTop - 4, w: 44, h: 44 };
-    return [{ x: b.x + 16, y: b.y + b.h - 68, w: b.w - 32, h: 64 }, back, back];
-  }
-  private treeArt(name: string) { return name as PageSprite; }
-  /** Fallback block for the trunk and branches until the tree art loads. */
-  private mapBlock(x: number, y: number, size: number, color: string) {
-    const c = this.ctx;
-    c.fillStyle = color; this.rounded(x, y, size, size, size * .22); c.fill();
-    c.fillStyle = 'rgba(255,255,255,.28)'; this.rounded(x + size * .14, y + size * .1, size * .72, size * .3, size * .14); c.fill();
+    const b = this.levelMenuRect(), back = { x: 10, y: this.safeTop - 2, w: 44, h: 44 };
+    return [{ x: b.x + 30, y: b.y + b.h - 62, w: b.w - 60, h: 60 }, back, back];
   }
   private drawLevelMenu() {
     const c = this.ctx, now = Date.now();
@@ -2068,140 +2081,111 @@ export class GameApp {
     this.pageBg();
     const view = this.mapView(), nodes = this.mapNodes(), rects = this.levelButtons();
     const next = getNextLevelIndex(this.campaignProgress), completed = this.campaignProgress.completed.length;
-    const art = (name: string) => this.pageArt.has(this.treeArt(name));
-    // Sky over the whole page (as in plan A), tiled and scrolling at half speed behind the tree; the header sits on it.
-    if (art('bg_tree_sky')) {
-      const tileH = 844 * view.w / 390, offset = (this.mapScroll * .5) % tileH, bottom = this.logicalH + tileH;
-      for (let y = bottom - tileH + offset - tileH; y > -tileH; y -= tileH) this.pageArt.draw(c, this.treeArt('bg_tree_sky'), view.x, y, view.w, tileH);
-    }
+    const visible = (y: number, h: number) => y < view.y + view.h + 40 && y + h > view.y - 40;
     c.save(); c.beginPath(); c.rect(view.x, view.y, view.w, view.h); c.clip();
-    // Trunk from the base up to the top level, then the base itself.
-    const topY = this.mapY(this.mapHeight() - MAP_TOP / 2), baseY = this.mapY(MAP_BASE - 40);
-    const palette = ['#f75e58', '#fdc321', '#75d239', '#2d86ef', '#b857e9'];
-    if (art('trunk_segment')) {
-      for (let y = baseY - TRUNK_H; y > topY - TRUNK_H; y -= TRUNK_H) if (y < view.y + view.h && y + TRUNK_H > view.y) this.pageArt.draw(c, this.treeArt('trunk_segment'), 195 - TRUNK_W / 2, y, TRUNK_W, TRUNK_H);
-    } else {
-      for (let y = baseY - 22, k = 0; y > topY - 22; y -= 22, k++) if (y < view.y + view.h && y + 22 > view.y) {
-        this.mapBlock(195 - 22, y, 21, palette[k % 5]); this.mapBlock(195 + 1, y, 21, palette[(k + 2) % 5]);
-      }
-    }
-    if (art('tree_base')) this.pageArt.fit(c, this.treeArt('tree_base'), 195, baseY + 18, 260, 90);
-    else for (let i = -3; i <= 3; i++) this.mapBlock(195 + i * 24 - 11, baseY + Math.abs(i) * 3, 22, palette[(i + 5) % 5]);
-    // Branches (anchored on the trunk and the node edge) and boss clouds, behind the nodes.
+    // Grass tile (seamless vertically), scrolled with the path; wider screens scale it to their width.
+    const tileH = MAP_TILE_H * view.w / 390;
+    if (this.pageArt.has('map_tile')) {
+      const first = this.mapY(0) - Math.ceil((this.mapY(0) - view.y - view.h) / tileH) * tileH;
+      for (let y = first; y > view.y - tileH; y -= tileH) this.pageArt.draw(c, 'map_tile', view.x, y - tileH, view.w, tileH);
+    } else { c.fillStyle = '#cfc884'; c.fillRect(view.x, view.y, view.w, view.h); }
+    // The garden at the start of the path.
+    const baseY = this.mapY(MAP_BASE - 60);
+    if (visible(baseY - 110, 220)) this.pageArt.fit(c, 'map_base', 195, baseY + 20, 390, 220);
+    // Decorations at the outer edge of each row, opposite the level; now and then a waterfall.
+    const decos: PageSprite[] = ['deco_bush', 'deco_flowers', 'deco_tree', 'deco_rock', 'deco_crates', 'deco_flowers'];
     nodes.forEach((node, i) => {
-      const r = rects[i];
-      if (r.y > view.y + view.h + 60 || r.y + r.h < view.y - 60) return;
-      const cy = r.y + r.h / 2;
-      if (node.side) {
-        const left = node.side < 0, spec = left ? BRANCH.left : BRANCH.right, name = left ? 'branch_left' : 'branch_right';
-        const nodeX = left ? r.x + r.w - 6 : r.x + 6, trunkX = 195 + (left ? -1 : 1) * (TRUNK_W / 2 - 8);
-        if (art(name)) {
-          const w = Math.abs(trunkX - nodeX) / Math.abs(spec.trunk[0] - spec.node[0]) * spec.w, h = w * spec.h / spec.w;
-          this.pageArt.draw(c, this.treeArt(name), nodeX - spec.node[0] / spec.w * w, cy - spec.node[1] / spec.h * h, w, h);
-        } else for (let k = 0; k < 2; k++) this.mapBlock(left ? nodeX + k * 16 : trunkX + k * 16, cy - 7 + k * 4, 14, palette[(i + k) % 5]);
-      } else {
-        const big = node.kind === 'boss';
-        if (art('cloud_boss')) this.pageArt.fit(c, this.treeArt('cloud_boss'), 195, cy + r.h * (big ? .36 : .4), big ? 240 : 170, big ? 70 : 50);
-        else { c.fillStyle = 'rgba(180,140,255,.55)'; for (const [dx, rr] of [[-60, 22], [-24, 28], [18, 30], [56, 22]]) { c.beginPath(); c.arc(195 + dx, cy + 34, rr, 0, Math.PI * 2); c.fill(); } }
-      }
+      const cy = this.mapY(node.wy);
+      if (!visible(cy - 70, 140)) return;
+      const x = node.side < 0 ? 330 : 60, sprite = i % 9 === 4 ? 'deco_waterfall' : decos[(i * 7 + 3) % decos.length];
+      const size = sprite === 'deco_waterfall' ? { w: 60, h: 128 } : sprite === 'deco_tree' ? { w: 62, h: 76 } : { w: 54, h: 46 };
+      if (i % 2 === 0 || sprite === 'deco_waterfall') this.pageArt.fit(c, sprite, x + (node.side < 0 ? 18 : -18), cy + (sprite === 'deco_waterfall' ? 8 : 16), size.w, size.h);
     });
-    // Nodes: number in the upper part, stars below (the slices' number / star areas).
+    // Path pieces join each level to the next: lower-left to upper-right, or lower-right to upper-left.
+    nodes.slice(0, -1).forEach((node, i) => {
+      const y = this.mapY(node.wy + MAP_STEP / 2);
+      if (!visible(y - 60, 120)) return;
+      if (!this.pageArt.fit(c, node.side < 0 ? 'path_lr' : 'path_rl', 195, y, 260 * MAP_K, 150 * MAP_K).w) this.line(195 + node.side * MAP_SIDE, y + MAP_STEP / 2, 195 - node.side * MAP_SIDE, y - MAP_STEP / 2, '#e8c9a4', 14);
+    });
+    // Nodes: clay discs on stone stands; number in the upper part, stars below; clouds under hard and boss levels.
     nodes.forEach((node, i) => {
       const r = rects[i];
-      if (r.y > view.y + view.h || r.y + r.h < view.y - 40) return;
+      if (!visible(r.y, r.h)) return;
       const level = LEVELS[node.index], unlocked = this.levelUnlocked(node.index), done = this.campaignProgress.completed.includes(level.id);
       const current = node.index === next || this.state.level?.id === level.id && this.state.status === 'playing';
-      const sprite = node.kind === 'boss' ? (unlocked ? 'node_boss' : 'node_boss_locked') : node.kind === 'hard' ? (unlocked ? 'node_hard' : 'node_hard_locked')
+      const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+      if (node.kind !== 'normal') this.pageArt.fit(c, node.kind === 'boss' ? 'cloud_big' : 'cloud_small', cx, r.y + r.h * .86, (node.kind === 'boss' ? 160 : 124) * MAP_K, (node.kind === 'boss' ? 66 : 52) * MAP_K);
+      const sprite: PageSprite = node.kind === 'boss' ? (unlocked ? 'node_boss' : 'node_boss_locked') : node.kind === 'hard' ? (unlocked ? 'node_hard' : 'node_hard_locked')
         : !unlocked ? 'node_locked' : current ? 'node_current' : 'node_done';
-      const cx = r.x + r.w / 2;
-      if (art(sprite)) this.pageArt.fit(c, this.treeArt(sprite), cx, r.y + r.h / 2, r.w, r.h);
-      else {
-        const fill = !unlocked ? (node.kind === 'boss' ? '#5b3a8a' : node.kind === 'hard' ? '#7a5a5a' : '#5c6c88') : node.kind === 'boss' ? '#8a3fd8' : node.kind === 'hard' ? '#f0662d' : current ? '#25b7ff' : '#2d86ef';
-        this.panel(r, fill, 16, node.kind === 'boss' ? '#ffd34d' : node.kind === 'hard' ? '#ffb37a' : current ? '#a8f3ff' : '#8fd0ff');
-      }
-      const size = node.kind === 'boss' ? 30 : node.kind === 'hard' ? 27 : 25, numberY = r.y + r.h * (done ? .38 : .48);
-      if (!unlocked) {
-        this.pageArt.fit(c, 'icon_lock', cx - size * .62, numberY, size * .72, size * .78);
-        this.outlined(String(level.number), cx + size * .34, numberY, size);
-      } else this.outlined(String(level.number), cx, numberY, size);
+      const grow = current && node.kind === 'normal' ? 1.18 : 1;
+      if (!this.pageArt.fit(c, sprite, cx, cy, r.w * grow, r.h * grow).w) this.panel(r, unlocked ? '#f6dcc0' : '#b8b0a8', r.w / 2, '#d9b59b');
+      const size = node.kind === 'boss' ? 24 : node.kind === 'hard' ? 22 : 20, numberY = r.y + r.h * (done ? .36 : .44);
+      this.text(String(level.number), cx - (unlocked ? 0 : 6), numberY, size, unlocked ? C.ink : '#5f5650', 'center', 800);
+      if (!unlocked) this.pageArt.fit(c, 'lock_small', cx + r.w * .36, cy + 6, 16, 19);
       if (done) {
-        const earned = this.economy.levels[level.id]?.stars ?? 0, star = node.kind === 'boss' ? 17 : 14;
-        for (let s = 0; s < 3; s++) this.pageArt.fit(c, s < earned ? 'icon_star_on' : 'icon_star_off', cx + (s - 1) * star * 1.15, r.y + r.h * .72, star, star);
+        const earned = this.economy.levels[level.id]?.stars ?? 0, star = node.kind === 'boss' ? 14 : 12;
+        for (let s = 0; s < 3; s++) this.pageArt.fit(c, s < earned ? 'icon_star_on' : 'icon_star_off', cx + (s - 1) * star * 1.1, r.y + r.h * .62, star, star);
       }
       if (node.kind !== 'normal') {
-        const tag = node.kind === 'boss' ? 'tag_boss' : 'tag_hard', tr = { x: r.x + r.w - 38, y: r.y - 14, w: 58, h: 25 };
-        const word = node.kind === 'boss' ? tx('超难') : tx('困难');
-        if (art(tag)) {
-          this.pageArt.fit(c, this.treeArt(tag), tr.x + tr.w / 2, tr.y + tr.h / 2, tr.w, tr.h);
-          // The hard tag's blank version keeps its flame on the left.
-          if (this.pageArt.blank(this.treeArt(tag))) this.text(word, tr.x + tr.w / 2 + (node.kind === 'boss' ? 0 : 7), tr.y + tr.h / 2, 11, '#ffffff', 'center', 800, tr.w - (node.kind === 'boss' ? 14 : 26));
-        } else { this.panel(tr, node.kind === 'boss' ? '#8a3fd8' : '#e0352b', 12); this.text(word, tr.x + tr.w / 2, tr.y + tr.h / 2, 12, '#ffffff', 'center', 800, tr.w - 8); }
+        const boss = node.kind === 'boss', tr = { x: cx + r.w * .15, y: r.y + r.h * .72, w: boss ? 58 : 52, h: boss ? 22 : 21 };
+        this.pageArt.fit(c, boss ? 'tag_boss' : 'tag_hard', tr.x + tr.w / 2, tr.y + tr.h / 2, tr.w, tr.h);
+        this.text(boss ? tx('超难') : tx('困难'), tr.x + tr.w / 2, tr.y + tr.h / 2, 11, boss ? C.ink : C.cream, 'center', 800, tr.w - 10);
+        if (boss) this.pageArt.fit(c, 'crown', cx, r.y - 2, 44, 30);
       }
-      if (node.kind === 'boss') {
-        if (art('crown')) this.pageArt.fit(c, this.treeArt('crown'), cx, r.y - 10, 52, 34);
-        else {
-          c.fillStyle = '#ffcf3a'; c.beginPath();
-          c.moveTo(cx - 20, r.y + 2); c.lineTo(cx - 22, r.y - 20); c.lineTo(cx - 9, r.y - 9); c.lineTo(cx, r.y - 25); c.lineTo(cx + 9, r.y - 9); c.lineTo(cx + 22, r.y - 20); c.lineTo(cx + 20, r.y + 2);
-          c.closePath(); c.fill();
-        }
-      }
-      if (current && unlocked) {
-        this.pageArt.nine(c, 'tag_current', r.x - 8, r.y - 13, 48, 22);
-        this.text(tx('当前'), r.x + 16, r.y - 2, 11, '#5c3809', 'center', 800, 42);
-      }
+      if (current && unlocked) this.pageArt.fit(c, 'flag_current', cx + r.w * .44, r.y + 2, 24, 28);
     });
     c.restore();
-    // Fixed chrome over the map: back, title, progress, continue.
+    // Fixed chrome over the map: back button, the wooden chapter sign with progress, continue.
     const b = this.levelMenuRect(), back = this.levelMenuButtons()[1];
-    this.pageArt.fit(c, 'btn_back', back.x + back.w / 2, back.y + back.h / 2, 42, 42);
-    if (!this.pageArt.has('title_levels')) this.outlined(tx('选择关卡'), 195, this.safeTop + 18, 28);
-    this.pageArt.fit(c, 'title_levels', 195, this.safeTop + 18, 180, 54);
+    this.pageArt.fit(c, 'btn_back', back.x + back.w / 2, back.y + back.h / 2, 44, 44);
     const stars = Object.values(this.economy.levels).reduce((sum, level) => sum + (level.stars ?? 0), 0);
-    const bar = { x: b.x, y: b.y + 4, w: b.w, h: 48 };
-    if (!this.pageArt.nine(c, 'panel_progress', bar.x, bar.y, bar.w, bar.h)) this.panel(bar, '#0b2a78', 24, '#4fb4ff');
-    this.outlined(tx('已通关 {0}/{1}', completed, LEVELS.length), bar.x + 22, bar.y + bar.h / 2, 18, '#ffffff', 'left');
-    this.pageArt.fit(c, 'icon_star_on', bar.x + bar.w - 104, bar.y + bar.h / 2, 28, 28);
-    this.outlined(`${stars}/${LEVELS.length * 3}`, bar.x + bar.w - 84, bar.y + bar.h / 2, 18, '#ffffff', 'left');
+    const sign = { x: 45, y: this.safeTop + 42, w: 300, h: 46 };
+    this.pageArt.fit(c, 'plaque_leaf_l', sign.x - 4, sign.y + sign.h / 2, 30, 32);
+    this.pageArt.fit(c, 'plaque_leaf_r', sign.x + sign.w + 4, sign.y + sign.h / 2, 30, 32);
+    if (!this.pageArt.nine(c, 'sign_chapter', sign.x, sign.y, sign.w, sign.h)) this.panel(sign, '#c98a52', 20);
+    const label = tx('已通关 {0}/{1}', completed, LEVELS.length), starText = `${stars}/${LEVELS.length * 3}`;
+    this.text(label, sign.x + 30, sign.y + sign.h / 2, 16, C.cream, 'left', 800, sign.w - 130);
+    this.pageArt.fit(c, 'icon_star_on', sign.x + sign.w - 92, sign.y + sign.h / 2, 22, 22);
+    this.text(starText, sign.x + sign.w - 78, sign.y + sign.h / 2, 16, C.cream, 'left', 800, 70);
     const resume = this.state.mode === 'level' && this.state.status === 'playing';
-    this.pageButton(null, 'btn_green', this.levelMenuButtons()[0],
-      resume ? tx('继续 第{0}关', this.levelDefinition?.number ?? '') : completed === LEVELS.length ? tx('重玩 第{0}关', LEVELS.length) : tx('继续 第{0}关', next + 1), 24);
+    this.pageButton(null, 'btn_terracotta', this.levelMenuButtons()[0],
+      resume ? tx('继续 第{0}关', this.levelDefinition?.number ?? '') : completed === LEVELS.length ? tx('重玩 第{0}关', LEVELS.length) : tx('继续 第{0}关', next + 1), 24, 'icon_play');
     if (now - this.toast.at < 2300 && this.toast.text) this.drawPageToast(now);
   }
   private lessonRect(): Rect { return this.sheetRect(420); }
-  private lessonButton(): Rect { const b = this.lessonRect(); return { x: b.x + 28, y: b.y + b.h - 78, w: b.w - 56, h: 60 }; }
+  private lessonButton(): Rect { const b = this.lessonRect(); return { x: b.x + 50, y: b.y + b.h - 72, w: b.w - 100, h: 56 }; }
   /** New-mechanic popup: ribbon, mechanic name, one picture card and one line of text (user: less text). */
   private drawLesson() {
     const c = this.ctx, level = this.levelDefinition!, b = this.lessonRect();
-    c.fillStyle = '#020a2399'; c.fillRect(-this.offsetX / this.scale, 0, this.width / this.scale, this.logicalH);
-    if (!this.pageArt.nine(c, 'panel_dialog', b.x, b.y, b.w, b.h)) this.panel(b, '#0b2a78', 24, '#4fb4ff');
-    this.worded('title_lesson', tx('新玩法'), 195, b.y + 4, 250, 74, 26, b.y + 8);
+    this.drawSheet(b);
+    this.plaque(tx('新玩法'), 195, b.y + 4, 230);
     const names: Record<LevelDefinition['mechanic'], string> = { lines: tx('消线'), gems: tx('星星收集'), colors: tx('颜色消除'), ice: tx('破冰'), dual: tx('组合目标'),
       crates: tx('木箱'), bombs: tx('炸弹块'), steel: tx('铁块'), combo: tx('连消挑战'), mixed: tx('混合') };
     const lines: Record<LevelDefinition['mechanic'], string> = { lines: tx('填满一行或一列就能消除'), gems: tx('消除带星方块，收集星星'), colors: tx('消除指定颜色的方块'),
       ice: tx('铺满行列，清除薄冰'), dual: tx('同时完成所有目标'), crates: tx('木箱消两次才碎'), bombs: tx('消掉炸弹方块，炸开周围一圈'),
       steel: tx('铁块不会消失，能帮你凑满行列'), combo: tx('连着消除涨连消，空一步也不断'), mixed: tx('铁块、木箱和炸弹一起上') };
-    this.outlined(names[level.mechanic], 195, b.y + 70, 30);
-    const card = { x: b.x + 22, y: b.y + 98, w: b.w - 44, h: 170 };
-    if (!this.pageArt.nine(c, 'card_lesson', card.x, card.y, card.w, card.h)) this.panel(card, '#0a2366', 18, '#4fb4ff');
-    const art = `art_lesson_${level.mechanic}` as PageSprite;
-    if (this.pageArt.has(art)) this.pageArt.fit(c, art, 195, card.y + card.h / 2, card.w - 16, card.h - 16);
-    else this.lessonPicture(level, card.y + card.h / 2);
-    this.outlined(lines[level.mechanic], 195, card.y + card.h + 26, 17, '#ffffff', 'center', b.w - 30);
+    // P05: the picture straight on the panel, then the mechanic's name and one line (user: less text).
+    const art = `art_lesson_${level.mechanic}` as PageSprite, top = b.y + 40, bottom = b.y + b.h - 150;
+    if (this.pageArt.has(art)) this.pageArt.fit(c, art, 195, (top + bottom) / 2, b.w - 50, bottom - top);
+    else this.lessonPicture(level, (top + bottom) / 2);
+    this.text(names[level.mechanic], 195, b.y + b.h - 128, 28, C.ink, 'center', 800, b.w - 40);
+    const description = this.wrapLines(lines[level.mechanic], b.w - 50, 15, 700);
+    description.slice(0, 2).forEach((line, i) => this.text(line, 195, b.y + b.h - 98 + i * 19 - (description.length > 1 ? 6 : 0), 15, C.ink, 'center', 700));
     const button = this.lessonButton();
     c.save(); if (this.pendingButton === 0) { const x = button.x + button.w / 2, y = button.y + button.h / 2; c.translate(x, y); c.scale(.95, .95); c.translate(-x, -y); }
-    this.pageButton(null, 'btn_green', button, tx('开始挑战'), 24); c.restore();
+    this.pageButton(null, 'btn_terracotta', button, tx('开始挑战'), 24); c.restore();
   }
   /** Code-drawn pictures for mechanics whose lesson art has not arrived yet. */
   private lessonPicture(level: LevelDefinition, cy: number) {
     const top = cy - 28;
     const color = level.goals.find(goal => goal.kind === 'color')?.color ?? 2;
     if (level.mechanic === 'crates' || level.mechanic === 'mixed') {
-      this.special(195 - 70, top, 56, CRATE - 1); this.text('→', 195, cy, 26, '#ffffff', 'center', 800); this.special(195 + 14, top, 56, CRATE_CRACKED - 1);
+      this.special(195 - 70, top, 56, CRATE - 1); this.text('→', 195, cy, 26, C.ink, 'center', 800); this.special(195 + 14, top, 56, CRATE_CRACKED - 1);
     } else if (level.mechanic === 'bombs') {
       for (let i = 0; i < 9; i++) if (i !== 4) this.tile(195 - 42 + (i % 3) * 28, cy - 42 + Math.floor(i / 3) * 28, 28, i % 5);
       this.tile(195 - 14, cy - 14, 28, 3); this.bombMark(195, cy, 28);
     } else if (level.mechanic === 'steel') [0, 1, 2].forEach(i => this.special(195 - 84 + i * 56, top, 56, STEEL - 1));
-    else if (level.mechanic === 'combo') this.outlined(tx('连消 ×3'), 195, cy, 34, '#ffd477');
+    else if (level.mechanic === 'combo') this.outlined(tx('连消 ×3'), 195, cy, 34, C.warn);
     else if (level.mechanic === 'ice') this.goalIcon('ice', 195, cy);
     else if (level.mechanic === 'colors') this.icon(TILE_IDS[color], 195, cy, 57);
     else [0, 1, 3].forEach((tone, i) => this.icon(TILE_IDS[tone], 146 + i * 49, cy, 47));
@@ -2269,11 +2253,11 @@ export class GameApp {
     this.pageArt.fit(c, 'avatar_default', me.x + 92, me.y + 48, 33, 33);
     this.outlined(tx('我'), me.x + 120, me.y + 50, 20, '#ffffff', 'left');
     this.outlined(String(self?.score ?? localScore), me.x + 200, me.y + 50, 22, '#ffe58a', 'center');
-    this.pageButton(null, 'btn_green', buttons[5], tx('邀请好友'), 17);
+    this.pageButton(null, 'btn_terracotta', buttons[5], tx('邀请好友'), 17);
   }
   /** Endless results; level results use resultLayout(). */
   private modalRect(): Rect {
-    const h = Math.min(360, this.logicalH - this.safeTop - this.safeBottom - 24);
+    const h = Math.min(440, this.logicalH - this.safeTop - this.safeBottom - 24);
     return { x: 32, y: this.safeTop + (this.logicalH - this.safeTop - this.safeBottom - h) / 2, w: 326, h };
   }
   /**
@@ -2288,18 +2272,20 @@ export class GameApp {
   }
   private resultButtons(b: Rect): Rect[] {
     const bottom = b.y + b.h;
+    // P07: next (terracotta), double coins (burnt orange), then round retry and map buttons.
     if (this.state.status === 'won') return [
-      { x: b.x + 20, y: bottom - 106, w: 286, h: 44 },
-      { x: b.x + 18, y: bottom - 54, w: 140, h: 38 },
-      { x: b.x + 168, y: bottom - 54, w: 140, h: 38 },
-      { x: b.x + 20, y: bottom - 159, w: 286, h: 44 },
+      { x: b.x + 24, y: bottom - 206, w: 278, h: 56 },
+      { x: 195 - 74, y: bottom - 82, w: 62, h: 62 },
+      { x: 195 + 12, y: bottom - 82, w: 62, h: 62 },
+      { x: b.x + 24, y: bottom - 144, w: 278, h: 54 },
     ];
+    // P08: revive (burnt orange), the two clearing tools, retry (terracotta) with the round map button beside it.
     return [
-      { x: b.x + 20, y: bottom - 212, w: 286, h: 46 },
-      { x: b.x + 20, y: bottom - 96, w: 286, h: 44 },
-      { x: b.x + 84, y: bottom - 42, w: 158, h: 26 },
-      { x: b.x + 16, y: bottom - 154, w: 143, h: 46 },
-      { x: b.x + 167, y: bottom - 154, w: 143, h: 46 },
+      { x: b.x + 22, y: bottom - 222, w: 282, h: 58 },
+      { x: b.x + 22, y: bottom - 84, w: 206, h: 56 },
+      { x: b.x + 240, y: bottom - 87, w: 62, h: 62 },
+      { x: b.x + 16, y: bottom - 156, w: 143, h: 58 },
+      { x: b.x + 167, y: bottom - 156, w: 143, h: 58 },
     ];
   }
   private modalButtons(): Rect[] {
@@ -2307,10 +2293,11 @@ export class GameApp {
       const { b, k } = this.resultLayout();
       return this.resultButtons(b).map(r => ({ x: 195 + (r.x - 195) * k, y: b.y + (r.y - b.y) * k, w: r.w * k, h: r.h * k }));
     }
+    // P09: revive (burnt orange) or play again, a free restart (terracotta), the level map (mint).
     const b = this.modalRect();
-    return [{ x: b.x + 34, y: b.y + b.h - 160, w: 258, h: 44 },
-      { x: b.x + 34, y: b.y + b.h - 92, w: 258, h: 42 },
-      { x: b.x + 84, y: b.y + b.h - 40, w: 158, h: 26 }];
+    return [{ x: b.x + 30, y: b.y + b.h - 196, w: b.w - 60, h: 56 },
+      { x: b.x + 30, y: b.y + b.h - 132, w: b.w - 60, h: 54 },
+      { x: b.x + 30, y: b.y + b.h - 70, w: b.w - 60, h: 52 }];
   }
   private modalAction(index: number) {
     if (this.rewardBusy || this.disposed) return;
@@ -2342,24 +2329,27 @@ export class GameApp {
   private drawModal() {
     const won = this.state.status === 'won';
     if (this.levelDefinition) { this.drawLevelResult(won); return; }
-    const b = this.modalRect(); this.drawSheet(b);
-    this.text(won ? tx('目标完成') : tx('本局挑战结束'), 195, b.y + 36, 25, '#fff8e7', 'center', 750);
-    this.text(won ? tx('再挑战一次，刷新最佳成绩') : tx('剩余方块都无处可放'), 195, b.y + 68, 13, '#e3eeff', 'center', 550);
-    this.skin({ x: b.x + 24, y: b.y + 91, w: b.w - 48, h: 65 }, 'ui_task_strip');
-    this.text(String(this.state.lines), 125, b.y + 113, 27, '#ffe084', 'center', 700);
-    this.text(String(this.state.score), 265, b.y + 113, 27, '#ffe084', 'center', 700);
-    this.text(tx('消除行列'), 125, b.y + 140, 13, '#e4efff', 'center', 600);
-    this.text(tx('本局得分'), 265, b.y + 140, 13, '#e4efff', 'center', 600);
-    this.text(this.powerMessage || tx('历史最高 {0} 分', this.bestScore), 195, b.y + 177, 11, this.powerMessage ? '#ffe0a0' : '#b9d2f1', 'center');
-    const buttons = this.modalButtons(), canRevive = this.powerUses.revive < 1 && !!this.powerEffect('revive');
-    if (won || this.adsOn) {
-      this.button(buttons[0], won ? tx('再玩一次') : this.rewardBusy ? tx('正在打开视频…') : this.powerUses.revive >= 1 ? tx('复活已用完') : this.noAds ? tx('免费复活') : tx('观看广告复活'), 'primary', (won || canRevive) && !this.rewardBusy, 19);
-      if (!won && canRevive && !this.rewardBusy && !this.noAds) this.icon('icon_video', buttons[0].x + 38, buttons[0].y + 22, 27, 22);
-      this.text(won ? tx('继续拼出更好的成绩') : tx('保留盘面继续 · 本局限1次'), 195, b.y + b.h - 103, 11, '#c4daf7', 'center');
+    const c = this.ctx, b = this.modalRect(); this.drawSheet(b);
+    this.plaque(won ? tx('目标完成') : tx('本局挑战结束'), 195, b.y + 4, 230);
+    this.text(won ? tx('再挑战一次，刷新最佳成绩') : tx('剩余方块都无处可放'), 195, b.y + 46, 14, C.ink, 'center', 700, b.w - 40);
+    const plate = { x: b.x + 40, y: b.y + 68, w: b.w - 80, h: 74 };
+    if (!this.pageArt.nine(c, 'plate_score', plate.x, plate.y, plate.w, plate.h)) this.panel(plate, '#fbe7d4', 30, '#d9b59b');
+    this.text(String(this.state.score), 195, plate.y + plate.h / 2, 44, C.ink, 'center', 800, plate.w - 40);
+    if (this.newBestShown) {
+      this.pageArt.fit(c, 'sticker_yellow', plate.x + plate.w - 4, plate.y + 2, 70, 54);
+      this.text(tx('新纪录!'), plate.x + plate.w - 4, plate.y + 2, 12, C.ink, 'center', 800, 56);
     }
-    this.button(buttons[1], tx('免费重新挑战'), 'secondary', !this.rewardBusy, 18);
-    this.text(tx('关卡地图'), 195, buttons[2].y + 13, 14, '#bbdcff', 'center', 650);
-    this.line(164, buttons[2].y + 23, 226, buttons[2].y + 23, '#8abde8');
+    this.text(`${tx('消除行列')} ${this.state.lines} · ${tx('历史最高 {0} 分', this.bestScore)}`, 195, plate.y + plate.h + 18, 14, C.ink, 'center', 700, b.w - 40);
+    if (this.powerMessage) this.text(this.powerMessage, 195, plate.y + plate.h + 40, 12, C.warn, 'center', 700, b.w - 40);
+    const buttons = this.modalButtons(), canRevive = this.powerUses.revive < 1 && !!this.powerEffect('revive');
+    if (won) this.pageButton(null, this.rewardBusy ? 'btn_disabled' : 'btn_terracotta', buttons[0], tx('再玩一次'), 22);
+    else if (this.adsOn) {
+      const live = canRevive && !this.rewardBusy;
+      this.pageButton(null, live ? 'btn_orange' : 'btn_disabled', buttons[0], this.rewardBusy ? tx('正在打开视频…') : this.powerUses.revive >= 1 ? tx('复活已用完') : this.noAds ? tx('免费复活') : tx('观看广告复活'), 21, live && !this.noAds ? 'icon_video' : undefined);
+      this.text(tx('保留盘面继续 · 本局限1次'), 195, buttons[0].y - 10, 11, C.muted, 'center', 700);
+    }
+    this.pageButton(null, this.rewardBusy ? 'btn_disabled' : won ? 'btn_mint' : 'btn_terracotta', buttons[1], tx('免费重新挑战'), 20);
+    this.pageButton(null, 'btn_mint', buttons[2], tx('关卡地图'), 19, 'icon_map');
   }
   /**
    * The failure picture: a 3×3 board with exactly two empty cells and a three-cell piece that cannot go in,
@@ -2368,15 +2358,14 @@ export class GameApp {
   private drawNoRoom(cy: number) {
     const c = this.ctx, cell = 30, gap = 14, arrowW = 44, pieceW = 2 * cell;
     const left = 195 - (3 * cell + gap + arrowW + gap + pieceW) / 2, top = cy - 1.5 * cell;
-    this.skin({ x: left - 7, y: top - 7, w: 3 * cell + 14, h: 3 * cell + 14 }, 'ui_icon_button');
-    this.panel({ x: left - 1, y: top - 1, w: 3 * cell + 2, h: 3 * cell + 2 }, '#071b45', 5);
+    if (!this.pageArt.nine(c, 'board_frame', left - 10, top - 10, 3 * cell + 20, 3 * cell + 22)) this.panel({ x: left - 6, y: top - 6, w: 3 * cell + 12, h: 3 * cell + 12 }, '#f6dcc4', 8, '#d9b59b');
     const tones = [[0, -1, -1], [2, 3, 1], [4, 1, 0]];
     for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) {
-      this.assets.draw(c, 'ui_empty_cell', left + x * cell, top + y * cell, cell, cell);
+      if (!this.pageArt.draw(c, 'cell_empty', left + x * cell, top + y * cell, cell, cell)) this.assets.draw(c, 'ui_empty_cell', left + x * cell, top + y * cell, cell, cell);
       if (tones[y][x] >= 0) this.tile(left + x * cell, top + y * cell, cell, tones[y][x]);
     }
     const arrowX = left + 3 * cell + gap + arrowW / 2;
-    if (this.pageArt.has('arrow_left')) this.pageArt.fit(c, 'arrow_left', arrowX, cy, arrowW, 32); else this.text('←', arrowX, cy, 26, '#9fdcff', 'center', 800);
+    if (this.pageArt.has('arrow_left')) this.pageArt.fit(c, 'arrow_left', arrowX, cy, 30, 30); else this.text('←', arrowX, cy, 26, C.warn, 'center', 800);
     const piece: Piece = { id: 'no-room', color: 4, cells: [{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }] };
     this.piece(piece, left + 3 * cell + gap + arrowW + gap, cy - cell, cell);
   }
@@ -2384,94 +2373,103 @@ export class GameApp {
   private drawLevelResult(won: boolean) {
     const c = this.ctx, level = this.levelDefinition!, goals = getLevelGoals(this.state), { b, k } = this.resultLayout();
     const buttons = this.resultButtons(b), bottom = b.y + b.h;
-    c.fillStyle = '#020a23b3'; c.fillRect(-this.offsetX / this.scale, 0, this.width / this.scale, this.logicalH);
+    c.fillStyle = '#5d312077'; c.fillRect(-this.offsetX / this.scale, 0, this.width / this.scale, this.logicalH);
     c.save(); c.translate(195, b.y); c.scale(k, k); c.translate(-195, -b.y);
     this.drawLevelResultSheet(b, won, level, goals, buttons, bottom);
     c.restore();
   }
   private drawLevelResultSheet(b: Rect, won: boolean, level: LevelDefinition, goals: ReturnType<typeof getLevelGoals>, buttons: Rect[], bottom: number) {
     const c = this.ctx;
-    if (!this.pageArt.nine(c, 'panel_dialog', b.x, b.y, b.w, b.h)) this.panel(b, '#0b2a78', 24, '#4fb4ff');
-    this.worded(won ? 'ribbon_win' : 'ribbon_lose', won ? tx('过关啦') : tx('挑战失败'), 195, b.y - 3, 260, 76, 26);
-    const pill = (i: number, sprite: PageSprite, label: string, size: number, icon?: PageSprite, dim = false) => {
+    if (!this.pageArt.nine(c, 'panel_dialog', b.x, b.y, b.w, b.h)) this.panel(b, '#fbe7d4', 26, '#d9b59b');
+    // Terracotta ribbon for a win, mint for a loss (P07, P08); the words are written on them.
+    const ribbon = this.pageArt.fit(c, won ? 'ribbon_win' : 'ribbon_lose', 195, b.y - 2, 300, 84);
+    this.text(won ? tx('过关啦') : tx('挑战失败'), 195, b.y - 8, 28, won ? C.cream : C.ink, 'center', 800, (ribbon.w || 300) * .62);
+    const pill = (i: number, sprite: ButtonArt, label: string, size: number, icon?: PageSprite, dim = false) => {
       const r = buttons[i]; c.save(); if (dim) c.globalAlpha = .6;
       if (this.pendingButton === i) { const x = r.x + r.w / 2, y = r.y + r.h / 2; c.translate(x, y); c.scale(.95, .95); c.translate(-x, -y); }
       this.pageButton(null, sprite, r, label, size, icon); c.restore();
     };
+    const round = (i: number, icon: PageSprite, dim = false) => {
+      const r = buttons[i]; c.save(); if (dim) c.globalAlpha = .6;
+      if (this.pendingButton === i) { const x = r.x + r.w / 2, y = r.y + r.h / 2; c.translate(x, y); c.scale(.95, .95); c.translate(-x, -y); }
+      this.pageArt.fit(c, 'btn_round_small', r.x + r.w / 2, r.y + r.h / 2, r.w, r.h);
+      this.pageArt.fit(c, icon, r.x + r.w / 2, r.y + r.h / 2 - 1, r.w * .5, r.h * .5);
+      c.restore();
+    };
     // Icon, name, progress and tick sit as one group in the middle of the row, not pushed to its ends;
-    // the columns line up across rows (widest icon, name and progress set the group).
-    c.font = `700 15px ${FONT}`;
-    const measure = (text: string) => typeof c.measureText === 'function' ? c.measureText(text).width : text.length * 15;
+    // the columns line up across rows (widest name and progress set the group).
+    c.font = `800 16px ${FONT}`;
+    const measure = (text: string) => typeof c.measureText === 'function' ? c.measureText(text).width : text.length * 16;
     const progressOf = (goal: ReturnType<typeof getLevelGoals>[number]) => `${Math.min(goal.current, goal.target)}/${goal.target}`;
-    const iconW = Math.max(...goals.map(goal => goal.kind === 'lines' ? 42 : 28));
+    const iconW = 32;
     const nameW = Math.max(...goals.map(goal => measure(this.goalName(goal.kind, goal.color))));
     const progressW = Math.max(...goals.map(goal => measure(progressOf(goal))));
     const goalRow = (goal: ReturnType<typeof getLevelGoals>[number], r: Rect, done: boolean) => {
-      if (!this.pageArt.nine(c, 'row_goal', r.x, r.y, r.w, r.h)) this.skin(r, 'ui_task_strip');
-      const tick = done && won, width = iconW + 10 + nameW + 28 + progressW + (won ? 32 : 0);
+      if (!this.pageArt.nine(c, 'row_goal', r.x, r.y, r.w, r.h)) this.panel(r, '#f3dcc8', r.h / 2, '#d9b59b');
+      const tick = done && won, width = Math.min(r.w - 24, iconW + 10 + nameW + 24 + progressW + (won ? 34 : 0));
       const left = r.x + (r.w - width) / 2, cy = r.y + r.h / 2;
       this.goalIcon(goal.kind, left + iconW / 2, cy, goal.color);
-      this.text(this.goalName(goal.kind, goal.color), left + iconW + 10, cy, 15, '#ffffff', 'left', 700);
-      this.text(progressOf(goal), left + iconW + 10 + nameW + 28 + progressW, cy, 15, done && !won ? '#8cf2d2' : '#ffffff', 'right', 700);
-      if (tick) this.icon('icon_check', left + width - 11, cy, 22);
+      this.text(this.goalName(goal.kind, goal.color), left + iconW + 10, cy, 16, C.ink, 'left', 800, nameW);
+      this.text(progressOf(goal), left + iconW + 10 + nameW + 24 + progressW, cy, 16, done && !won ? C.good : C.ink, 'right', 800);
+      if (tick && !this.pageArt.fit(c, 'icon_check', left + width - 12, cy, 26, 24).w) this.icon('icon_check', left + width - 11, cy, 22);
     };
     if (won) {
       const all = this.campaignProgress.completed.length === LEVELS.length, stars = this.settlement?.stars ?? 1;
       // Stars pop in one after another once the sheet appears; a full house gets the gold burst behind them.
       const age = Date.now() - this.resultAt - 520;
-      if (stars === 3) { c.save(); c.globalAlpha = Math.max(0, Math.min(1, (age - 360) / 300)); this.pageArt.fit(c, 'fx_star_rays', 195, b.y + 100, 292, 172); c.restore(); }
-      this.outlined(all ? tx('{0} 关全部完成', LEVELS.length) : tx('第 {0} 关', level.number), 195, b.y + 46, 17);
+      if (stars === 3) { c.save(); c.globalAlpha = Math.max(0, Math.min(1, (age - 360) / 300)) * .85; this.pageArt.fit(c, 'fx_star_rays', 195, b.y + 92, 130, 130); c.restore(); }
+      this.text(all ? tx('{0} 关全部完成', LEVELS.length) : tx('第 {0} 关', level.number), 195, b.y + 46, 16, C.muted, 'center', 800);
       for (let i = 0; i < 3; i++) {
         const t = Math.max(0, Math.min(1, (age - i * 140) / 260)), pop = t < 1 ? 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2 : 1;
         if (pop <= 0) continue;
-        const x = 120 + i * 75, y = b.y + (i === 1 ? 94 : 102), w = i === 1 ? 71 : 61, h = i === 1 ? 67 : 59;
-        this.pageArt.fit(c, i < stars ? 'star_on' : 'star_off', x, y, w * pop, h * pop);
+        const x = 120 + i * 75, y = b.y + (i === 1 ? 92 : 100), size = i === 1 ? 72 : 62;
+        this.pageArt.fit(c, i < stars ? 'star_on' : 'star_off', x, y, size * pop, size * pop);
       }
-      const plate = { x: 89, y: b.y + 141, w: 213, h: 50 };
-      if (!this.pageArt.nine(c, 'plate_score', plate.x, plate.y, plate.w, plate.h)) this.panel(plate, '#0b2a78', 25, '#ffd45a');
-      this.outlined(tx('{0} 分', this.state.score), 195, plate.y + plate.h / 2 - 1, 28);
-      goals.forEach((goal, i) => goalRow(goal, { x: b.x + 21, y: b.y + 203 + i * 40, w: 284, h: 33 }, true));
-      const card = { x: b.x + 20, y: bottom - 264, w: 286, h: 91 }, coins = this.settlement?.coinsGranted ?? 0, chest = this.settlement?.chest;
-      if (!this.pageArt.nine(c, 'card_reward', card.x, card.y, card.w, card.h)) this.panel(card, '#1c2240', 18, '#ffcc55');
-      this.pageArt.fit(c, 'icon_coin', card.x + 54, card.y + 27, 38, 34);
-      this.outlined(coins ? tx('+{0} 金币', coins) : tx('奖励已领取'), card.x + 94, card.y + 27, 22, '#ffffff', 'left', card.w - 104);
-      c.save(); if (!chest) c.globalAlpha = .6; this.pageArt.fit(c, 'icon_chest', card.x + 54, card.y + 64, 46, 36); c.restore();
-      this.text(chest ? tx('三星宝箱：{0} ×{1}', this.inventoryName(chest.kind), chest.count) : stars === 3 ? tx('三星宝箱已领取') : tx('达到三星，可获得关卡宝箱'), card.x + 94, card.y + 64, 15, '#ffffff', 'left', 700, card.w - 104);
-      if (this.powerMessage) this.text(this.powerMessage, 195, card.y + card.h + 7, 11, '#ffe0a0', 'center', 600);
+      const plate = { x: 89, y: b.y + 141, w: 213, h: 48 };
+      if (!this.pageArt.nine(c, 'plate_score', plate.x, plate.y, plate.w, plate.h)) this.panel(plate, '#fbe7d4', 24, '#d9b59b');
+      this.text(tx('{0} 分', this.state.score), 195, plate.y + plate.h / 2, 26, C.ink, 'center', 800, plate.w - 30);
+      goals.forEach((goal, i) => goalRow(goal, { x: b.x + 24, y: b.y + 200 + i * 42, w: 278, h: 38 }, true));
+      // Mint reward pill (P07): coins on top, the three-star chest below.
+      const card = { x: b.x + 34, y: bottom - 280, w: 258, h: 66 }, coins = this.settlement?.coinsGranted ?? 0, chest = this.settlement?.chest;
+      if (!this.pageArt.nine(c, 'card_reward', card.x, card.y, card.w, card.h)) this.panel(card, '#bfdcbf', 24, '#8fbf94');
+      this.pageArt.fit(c, 'icon_coin', card.x + 34, card.y + 22, 28, 28);
+      this.text(coins ? tx('+{0} 金币', coins) : tx('奖励已领取'), card.x + 56, card.y + 22, 19, C.ink, 'left', 800, card.w - 70);
+      c.save(); if (!chest) c.globalAlpha = .55; this.pageArt.fit(c, 'icon_chest', card.x + 34, card.y + 47, 30, 24); c.restore();
+      this.text(chest ? tx('三星宝箱：{0} ×{1}', this.inventoryName(chest.kind), chest.count) : stars === 3 ? tx('三星宝箱已领取') : tx('达到三星，可获得关卡宝箱'), card.x + 56, card.y + 47, 13, C.ink, 'left', 700, card.w - 70);
+      if (this.powerMessage) this.text(this.powerMessage, 195, card.y + card.h + 10, 11, C.warn, 'center', 700);
       const doubled = this.economy.doubledRuns.includes(this.settlement?.runId ?? ''), canDouble = !!this.settlement?.canDouble && !doubled;
-      if (canDouble && !this.rewardBusy && this.adsOn) pill(3, 'btn_gold', this.noAds ? tx('免费 金币翻倍') : tx('看视频 金币翻倍'), 20, this.noAds ? undefined : 'icon_video');
-      else if (this.adsOn || doubled) pill(3, 'btn_gray', this.rewardBusy ? tx('正在领取…') : doubled ? tx('双倍已领取') : tx('本关奖励已领取'), 20);
+      if (canDouble && !this.rewardBusy && this.adsOn) pill(3, 'btn_orange', this.noAds ? tx('免费 金币翻倍') : tx('看视频 金币翻倍'), 20, this.noAds ? undefined : 'icon_video');
+      else if (this.adsOn || doubled) pill(3, 'btn_disabled', this.rewardBusy ? tx('正在领取…') : doubled ? tx('双倍已领取') : tx('本关奖励已领取'), 19);
       const last = LEVELS[LEVELS.length - 1].id === level.id;
-      pill(0, 'btn_green', last ? tx('查看通关地图') : tx('下一关'), 24, undefined, this.rewardBusy);
-      pill(1, 'btn_blue', tx('重试本关'), 19, undefined, this.rewardBusy);
-      pill(2, 'btn_blue', tx('关卡地图'), 19, undefined, this.rewardBusy);
+      pill(0, 'btn_terracotta', last ? tx('查看通关地图') : tx('下一关'), 26, undefined, this.rewardBusy);
+      round(1, 'icon_retry', this.rewardBusy);
+      round(2, 'icon_map', this.rewardBusy);
       return;
     }
-    this.drawNoRoom(b.y + 106);
-    this.outlined(tx('剩余方块都没有可放位置'), 195, b.y + 192, 18);
-    goals.forEach((goal, i) => goalRow(goal, { x: b.x + 23, y: b.y + 210 + i * 38, w: 280, h: 33 }, goal.current >= goal.target));
-    this.text(this.powerMessage || tx('腾出空间，继续本关'), 195, bottom - 232, 15, this.powerMessage ? '#ffe0a0' : '#e3eeff', 'center', 700);
+    this.drawNoRoom(b.y + 100);
+    this.text(tx('剩余方块都没有可放位置'), 195, b.y + 168, 17, C.ink, 'center', 800, b.w - 30);
+    goals.forEach((goal, i) => goalRow(goal, { x: b.x + 24, y: b.y + 190 + i * 40, w: 278, h: 36 }, goal.current >= goal.target));
+    this.text(this.powerMessage || tx('腾出空间，继续本关'), 195, bottom - 238, 14, this.powerMessage ? C.warn : C.ink, 'center', 700, b.w - 30);
     const canRevive = this.powerUses.revive < 1 && !!this.powerEffect('revive');
-    if (canRevive && !this.rewardBusy && this.adsOn) pill(0, 'btn_green', this.noAds ? tx('免费复活') : tx('看视频复活'), 24, this.noAds ? undefined : 'icon_video');
-    else if (this.adsOn) pill(0, 'btn_gray', this.rewardBusy ? tx('正在打开视频…') : this.powerUses.revive >= 1 ? tx('复活已用完') : tx('本关无法复活'), 20);
+    if (canRevive && !this.rewardBusy && this.adsOn) pill(0, 'btn_orange', this.noAds ? tx('免费复活') : tx('看视频复活'), 24, this.noAds ? undefined : 'icon_video');
+    else if (this.adsOn) pill(0, 'btn_disabled', this.rewardBusy ? tx('正在打开视频…') : this.powerUses.revive >= 1 ? tx('复活已用完') : tx('本关无法复活'), 20);
     for (const [i, kind] of ['bomb', 'bulldozer'].entries()) {
       const tool = kind as DestructivePower, r = buttons[i + 3], stock = this.economy.inventory[tool];
       const enabled = !this.rewardBusy && !!this.powerEffect(tool);
-      pill(i + 3, 'btn_blue', '', 16, undefined, !enabled);
+      pill(i + 3, 'btn_cream', '', 16, undefined, !enabled);
       const cx = r.x + r.w / 2;
       c.save(); if (!enabled) c.globalAlpha = .6;
-      this.pageArt.fit(c, `icon_${tool}`, cx - 28, r.y + r.h / 2 - 2, 40, 38);
-      this.outlined(tx(TOOL_NAMES[tool]), cx + 22, r.y + 16, 16, '#ffffff', 'center', r.w * .52);
-      this.outlined(stock > 0 ? tx('使用 ×{0}', stock) : tx('获取'), cx + 22, r.y + 32, 12, '#d9ecff', 'center', r.w * .52);
+      this.pageArt.fit(c, `icon_${tool}`, cx - 34, r.y + r.h / 2 - 3, 40, 38);
+      this.text(tx(TOOL_NAMES[tool]), cx + 18, r.y + r.h / 2 - 11, 15, C.ink, 'center', 800, r.w * .56);
+      this.text(stock > 0 ? tx('使用 ×{0}', stock) : tx('获取'), cx + 18, r.y + r.h / 2 + 8, 12, C.muted, 'center', 700, r.w * .56);
       c.restore();
     }
-    pill(1, 'btn_blue', tx('免费重试'), 22, undefined, this.rewardBusy);
-    this.outlined(tx('关卡地图'), 195, buttons[2].y + 12, 16, '#d6ebff');
-    this.line(161, buttons[2].y + 24, 229, buttons[2].y + 24, '#9fd0ff', 1.5);
+    pill(1, 'btn_terracotta', tx('免费重试'), 22, undefined, this.rewardBusy);
+    round(2, 'icon_map', this.rewardBusy);
   }
   // ---------- Home, check-in, stamina, shop (docs/SYSTEMS.md) ----------
   private get pageMode() {
-    return this.overlay === 'checkin' || this.overlay === 'stamina' || this.overlay === 'shop' || this.overlay === 'homeSettings' || this.overlay === 'language' || this.overlay === 'tuner' ||
+    return this.overlay === 'checkin' || this.overlay === 'stamina' || this.overlay === 'shop' || this.overlay === 'tasks' || this.overlay === 'homeSettings' || this.overlay === 'language' || this.overlay === 'tuner' ||
       (this.screen === 'home' && !this.overlay);
   }
   private saveMeta(meta: MetaState) {
@@ -2502,9 +2500,9 @@ export class GameApp {
     this.announce(tx('主页。可以闯关、无尽挑战、签到、进入商城和排行榜。'));
     this.invalidate();
   }
-  private openPage(overlay: 'checkin' | 'stamina' | 'shop' | 'homeSettings' | 'language' | 'tuner') {
+  private openPage(overlay: 'checkin' | 'stamina' | 'shop' | 'tasks' | 'homeSettings' | 'language' | 'tuner') {
     this.stopRotation(); this.pointerCancel(); this.overlay = overlay; this.toast.at = 0;
-    if (overlay === 'shop') { this.refreshStore(); this.track('shop_open'); }
+    if (overlay === 'shop') { this.refreshStore(); this.track('shop_open'); this.shopScroll = 0; }
     this.invalidate();
   }
   /** Loads prices once (retrying after a failure) and grants anything paid but not yet delivered. */
@@ -2559,11 +2557,15 @@ export class GameApp {
     return null;
   }
   private pageDown(p: { x: number; y: number }) {
+    this.pageDrag = this.overlay === 'shop' && p.y > this.shopView().y ? { y: p.y, scroll: this.shopScroll, moved: false } : null;
     this.pressedHit = this.hitAt(p);
     this.pendingButton = this.pressedHit ? 99 : -1;
     this.invalidate();
   }
   private pageUp(p: { x: number; y: number }) {
+    const dragged = this.pageDrag?.moved;
+    this.pageDrag = null;
+    if (dragged) { this.pressedHit = null; this.pendingButton = -1; this.invalidate(); return; }
     const id = this.pressedHit;
     this.pressedHit = null; this.pendingButton = -1;
     if (id && this.hitAt(p) === id) void this.pageAction(id);
@@ -2584,7 +2586,10 @@ export class GameApp {
     }
     if (id === 'levels') { this.openLevels(); return; }
     if (id === 'rank') { this.openRanking(); return; }
-    if (id === 'checkin' || id === 'stamina' || id === 'shop' || id === 'homeSettings') { this.openPage(id); return; }
+    if (id === 'checkin' || id === 'stamina' || id === 'shop' || id === 'tasks' || id === 'homeSettings') { this.openPage(id); return; }
+    if (id.startsWith('task:')) { this.taskAction(Number(id.slice(5))); return; }
+    if (id === 'tab:boosters' || id === 'tab:coins') { this.shopTab = id === 'tab:coins' ? 'coins' : 'boosters'; this.shopScroll = 0; this.invalidate(); return; }
+    if (id === 'taskChest' || id === 'taskChestDouble') { await this.openTaskChest(id === 'taskChestDouble'); return; }
     if (id.startsWith('iap:')) { if (productDef(id.slice(4))) void this.buyProduct(id.slice(4) as ProductId); return; }
     if (id === 'restore') { this.refreshStore(); this.notify(tx('正在恢复购买…')); return; }
     if (id === 'tuner') { this.tunerLevel = Math.max(0, LEVELS.findIndex(level => level.id === this.state.level?.id)); this.tunerView = 'level'; this.openPage('tuner'); return; }
@@ -2643,30 +2648,128 @@ export class GameApp {
       if (done) { this.saveMeta(done.meta); this.saveEconomy(done.economy); this.sound.win(); this.notify(tx('金币 +{0}', FREE_COINS)); }
     }
   }
+  /** A task row's button: claim its coins when done, otherwise go where it can be played. */
+  private taskAction(index: number) {
+    const day = this.tasksToday(), def = tasksFor(day.date)[index];
+    if (!def || day.claimed[index]) return;
+    const claimed = claimTask(day, index);
+    if (claimed) {
+      const paid = applyReward(this.meta, this.economy, { coins: claimed.coins }, Date.now());
+      this.saveMeta({ ...paid.meta, tasks: claimed.day }); this.saveEconomy(paid.economy);
+      this.sound.win(); this.feedback('win'); this.notify(tx('金币 +{0}', claimed.coins)); return;
+    }
+    // Not done yet: endless scores go to Endless, everything else to the level map.
+    this.overlay = null;
+    if (def.kind === 'endless') void this.pageAction('endless'); else this.openLevels();
+  }
+  /** All three tasks claimed: the chest pays coins and a bomb; a rewarded video doubles it. */
+  private async openTaskChest(double: boolean) {
+    if (this.rewardBusy || !chestReady(this.tasksToday())) return;
+    if (double) {
+      this.rewardBusy = true; this.invalidate();
+      const result = await this.requestReward('tasksDouble');
+      this.rewardBusy = false;
+      if (result !== 'completed') { this.notify(result === 'unavailable' ? tx('视频暂不可用') : tx('视频未看完,没有发放奖励')); return; }
+    }
+    const day = claimChest(this.tasksToday());
+    if (!day) return;
+    const paid = applyReward(this.meta, this.economy, TASK_CHEST, Date.now(), double ? 2 : 1);
+    this.saveMeta({ ...paid.meta, tasks: day }); this.saveEconomy(paid.economy);
+    this.sound.win(); this.feedback('win'); this.celebrate();
+    this.notify(tx('宝箱已打开:{0}', this.rewardText(TASK_CHEST, double ? 2 : 1)));
+  }
+  /** Daily tasks (Q04): chest scene with progress dots, then one card per task with progress bar and Claim / Go. */
+  private drawTasks(now: number) {
+    const c = this.ctx, top = this.safeTop, day = this.tasksToday(), defs = tasksFor(day.date), done = day.claimed.filter(Boolean).length;
+    this.pageBg();
+    this.backButton();
+    this.pageTitle(tx('每日任务'), top + 18);
+    // Resets at local midnight.
+    const midnight = new Date(now); midnight.setHours(24, 0, 0, 0);
+    const left = Math.max(0, midnight.getTime() - now), hh = Math.floor(left / 3600000), mm = Math.floor(left / 60000) % 60, ss = Math.floor(left / 1000) % 60;
+    const timer = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+    const pill = { x: 105, y: top + 46, w: 180, h: 30 };
+    if (!this.pageArt.nine(c, 'pill_timer', pill.x, pill.y, pill.w, pill.h)) this.panel(pill, '#f6d6cd', 15);
+    this.pageArt.fit(c, 'icon_clock', pill.x + 20, pill.y + pill.h / 2, 18, 18);
+    this.text(tx('{0} 后刷新', timer), pill.x + pill.w / 2 + 10, pill.y + pill.h / 2, 14, C.ink, 'center', 800, pill.w - 46);
+    // The chest on its stone stage; the plate under it counts claimed tasks.
+    const sceneTop = top + 82, cards = defs.length, cardH = 86, gap = 8, bottom = this.logicalH - this.safeBottom;
+    const cardsTop = bottom - cards * (cardH + gap);
+    const stageH = Math.max(170, cardsTop - sceneTop - 96);
+    this.pageArt.fit(c, 'tasks_scene', 195, sceneTop + stageH / 2, 380, stageH);
+    const ready = chestReady(day), opened = day.chest;
+    this.pageArt.fit(c, opened ? 'icon_chest' : 'icon_chest_locked', 195, sceneTop + stageH * .52, opened ? 120 : 150, opened ? 94 : 128);
+    const plate = { x: 22, y: sceneTop + stageH - 4, w: 346, h: 90 };
+    this.pageArt.fit(c, 'plaque_leaf_l', plate.x + 22, plate.y + plate.h / 2 + 4, 36, 40);
+    this.pageArt.fit(c, 'plaque_leaf_r', plate.x + plate.w - 22, plate.y + plate.h / 2 + 4, 36, 40);
+    if (!this.pageArt.nine(c, 'panel_dialog', plate.x + 30, plate.y, plate.w - 60, plate.h)) this.panel(plate, '#fbe7d4', 30, '#d9b59b');
+    for (let i = 0; i < 3; i++) this.pageArt.fit(c, i < done ? 'dot_on' : 'dot_off', 195 + (i - 1) * 26, plate.y + 2, 18, 18);
+    if (ready) {
+      const half = (plate.w - 92) / 2, open = { x: plate.x + 40, y: plate.y + 22, w: half, h: 48 }, video = { x: open.x + half + 12, y: open.y, w: half, h: 48 };
+      this.pageButton('taskChest', 'btn_terracotta', open, tx('打开宝箱'), 17);
+      if (this.adsOn) this.pageButton('taskChestDouble', this.rewardBusy ? 'btn_disabled' : 'btn_orange', video, this.noAds ? tx('免费双倍') : tx('双倍'), 17, this.rewardBusy || this.noAds ? undefined : 'icon_video');
+    } else {
+      this.text(opened ? tx('今天的宝箱已打开') : tx('完成全部 3 个任务'), 195, plate.y + 36, 20, C.ink, 'center', 800, plate.w - 120);
+      this.text(tx('{0} 金币 + 炸弹×{1}', TASK_CHEST.coins, TASK_CHEST.bomb), 195, plate.y + 62, 15, C.ink, 'center', 700, plate.w - 120);
+    }
+    const icons: Record<TaskKind, PageSprite> = { lines: 'icon_task_lines', games: 'icon_task_lines', wins: 'icon_task_win', stars3: 'icon_task_win', booster: 'icon_task_booster', combo: 'goal_combo', endless: 'icon_task_win' };
+    defs.forEach((def, i) => {
+      const r = { x: 8, y: cardsTop + i * (cardH + gap), w: 374, h: cardH }, cy = r.y + r.h / 2;
+      const progress = day.progress[i], complete = progress >= def.target, claimed = day.claimed[i];
+      if (!this.pageArt.nine(c, 'card_task', r.x, r.y, r.w, r.h)) this.panel(r, '#fbe7d4', 24, '#d9b59b');
+      this.pageArt.fit(c, icons[def.kind], r.x + 56, cy, 80, 60);
+      this.line(r.x + 112, r.y + 14, r.x + 112, r.y + r.h - 14, C.rule, 2);
+      const name = this.wrapLines(tx(def.label, def.target), 148, 17, 800);
+      if (name.length > 1) name.slice(0, 2).forEach((line, k) => this.text(line, r.x + 126, r.y + 16 + k * 17, 15, C.ink, 'left', 800, 150));
+      else this.text(name[0] ?? '', r.x + 126, r.y + 28, 17, C.ink, 'left', 800, 150);
+      const bar = { x: r.x + 126, y: r.y + 50, w: 142, h: 24 };
+      if (!this.pageArt.nine(c, 'bar_task_track', bar.x, bar.y, bar.w, bar.h)) this.panel(bar, '#efd7c2', 12);
+      const k = Math.min(1, progress / def.target);
+      if (k > 0 && !this.pageArt.nine(c, 'bar_task_fill', bar.x, bar.y, Math.max(bar.h, bar.w * k), bar.h)) this.panel({ ...bar, w: Math.max(bar.h, bar.w * k) }, '#5b9a3a', 12);
+      this.text(`${Math.min(progress, def.target)}/${def.target}`, bar.x + bar.w / 2, bar.y + bar.h / 2, 13, k > .5 ? C.cream : C.ink, 'center', 800);
+      // Coins on offer in a small cream chip, the button under it.
+      const chip = { x: r.x + r.w - 96, y: r.y + 10, w: 86, h: 28 };
+      if (!this.pageArt.nine(c, 'chip', chip.x, chip.y, chip.w, chip.h)) this.panel(chip, '#fbe7d4', 14);
+      this.pageArt.fit(c, 'icon_coin', chip.x + 16, chip.y + chip.h / 2, 22, 22);
+      this.text(`+${TASK_COINS}`, chip.x + 52, chip.y + chip.h / 2, 15, C.ink, 'center', 800);
+      const button = { x: r.x + r.w - 98, y: r.y + 42, w: 90, h: 38 };
+      if (claimed) { this.pageArt.fit(c, 'stamp_check', button.x + button.w / 2, button.y + button.h / 2, 34, 34); return; }
+      this.pageButton(`task:${i}`, complete ? 'btn_terracotta' : 'btn_mint', button, complete ? tx('领取') : tx('去完成'), 16);
+    });
+    if (this.overlay === 'tasks' && this.homeTimer === null) this.homeTimer = setTimeout(() => { this.homeTimer = null; this.invalidate(); }, 1000);
+  }
   private rewardText(reward: Reward, times = 1) {
     const names: Record<string, string> = { coins: tx('金币'), stamina: tx('体力'), ...Object.fromEntries(Object.entries(TOOL_NAMES).map(([k, v]) => [k, tx(v)])) };
     return Object.entries(reward).map(([k, v]) => `${names[k]}×${(v ?? 0) * times}`).join(' ');
   }
 
   // ---------- page drawing helpers ----------
+  /** Game page (B_game): apricot with the arch, lantern and tree along the top; extra height shows more plain apricot below. */
+  private gameBg() {
+    const c = this.ctx, left = -this.offsetX / this.scale, w = this.width / this.scale;
+    c.fillStyle = '#ebc5af'; c.fillRect(left, 0, w, this.logicalH);
+    const art = this.pageArt.size('bg_game'), k = Math.max(w / art.w, this.logicalH / art.h);
+    if (!this.pageArt.draw(c, 'bg_game', left + (w - art.w * k) / 2, 0, art.w * k, art.h * k)) this.assets.background(c, left, 0, w, this.logicalH);
+  }
   private pageBg() {
     const c = this.ctx, left = -this.offsetX / this.scale, w = this.width / this.scale, h = this.logicalH;
-    c.fillStyle = '#0b2a78'; c.fillRect(left, 0, w, h);
+    c.fillStyle = '#ebc5af'; c.fillRect(left, 0, w, h);
     const art = this.pageArt.size('bg'), k = Math.max(w / art.w, h / art.h);
     this.pageArt.draw(c, 'bg', left + (w - art.w * k) / 2, (h - art.h * k) / 2, art.w * k, art.h * k);
   }
   private dim() {
-    const c = this.ctx; c.fillStyle = '#020a2399';
+    const c = this.ctx; c.fillStyle = '#5d312066';
     c.fillRect(-this.offsetX / this.scale, 0, this.width / this.scale, this.logicalH);
     this.hitsFloor = this.hits.length;
   }
-  /** Bold page text: no outline (user rule), only a soft navy drop shadow for legibility on bright art. */
-  private outlined(text: string, x: number, y: number, size: number, color = '#ffffff', align: CanvasTextAlign = 'center', maxWidth?: number) {
+  /** Bold page text: no outline (user rule); light words get a soft warm drop shadow for legibility on clay. */
+  private outlined(text: string, x: number, y: number, size: number, color = C.ink, align: CanvasTextAlign = 'center', maxWidth?: number) {
     const c = this.ctx;
     c.save();
     const room = this.fitFont(text, 800, size, x, align, maxWidth);
     c.textAlign = align; y = this.inkY(text, y);
-    c.shadowColor = '#04185066'; c.shadowBlur = Math.max(2, size * .12); c.shadowOffsetY = Math.max(1, size * .06);
+    // Dark ink needs no shadow; cream words on clay buttons get a soft warm-brown one.
+    if (color !== C.ink) { c.shadowColor = '#5a332266'; c.shadowBlur = Math.max(2, size * .1); c.shadowOffsetY = Math.max(1, size * .05); }
     c.fillStyle = color;
     if (room) c.fillText(text, x, y, room); else c.fillText(text, x, y);
     c.restore();
@@ -2677,48 +2780,62 @@ export class GameApp {
     c.translate(cx, cy); c.scale(.95, .95); c.translate(-cx, -cy);
   }
   /** Nine-slice button with centred label; `id` null draws without a tap target. */
-  private pageButton(id: string | null, sprite: PageSprite, r: Rect, label: string, size = 22, icon?: PageSprite) {
-    const c = this.ctx;
+  private pageButton(id: string | null, sprite: ButtonArt, r: Rect, label: string, size = 22, icon?: PageSprite) {
+    const c = this.ctx, ink = BUTTON_INK[sprite];
     if (id) this.hit(id, r);
     c.save(); if (id) this.pressScale(id, r);
-    if (!this.pageArt.nine(c, sprite, r.x, r.y, r.w, r.h)) this.panel(r, '#2d86ef', r.h / 2);
-    // Every pill carries a lower lip, so its glossy face centre sits a little above the box centre (labels are ink-centred).
-    const cy = r.y + r.h / 2 - r.h * .04;
+    if (!this.pageArt.nine(c, sprite, r.x, r.y, r.w, r.h)) this.panel(r, BUTTON_FILL[sprite], r.h / 2);
+    // Clay slabs carry a thicker lower lip, so the face centre sits a little above the box centre (labels are ink-centred).
+    const cy = r.y + r.h / 2 - r.h * .05;
     if (icon) {
       c.font = `800 ${size}px ${FONT}`;
       const iw = size * 1.4, room = r.w - iw - 36;
       const tw = Math.min(room, typeof c.measureText === 'function' ? c.measureText(label).width : label.length * size);
       const left = r.x + (r.w - tw - iw - 8) / 2;
       this.pageArt.fit(c, icon, left + iw / 2, cy, iw, iw);
-      this.outlined(label, left + iw + 8, cy, size, '#ffffff', 'left', room);
-    } else if (label) this.outlined(label, r.x + r.w / 2, cy, size, '#ffffff', 'center', r.w - 36);
+      this.outlined(label, left + iw + 8, cy, size, ink, 'left', room);
+    } else if (label) this.outlined(label, r.x + r.w / 2, cy, size, ink, 'center', r.w - 30);
     c.restore();
   }
   private roundIcon(id: string, cx: number, cy: number, icon: PageSprite, label: string, dot = false) {
     const c = this.ctx, r = { x: cx - 30, y: cy - 30, w: 60, h: 82 };
     this.hit(id, r);
     c.save(); this.pressScale(id, r);
-    this.pageArt.fit(c, 'btn_round', cx, cy, 62, 62);
-    this.pageArt.fit(c, icon, cx, cy - 1, 38, 38);
-    if (dot) this.pageArt.fit(c, 'badge_red_dot', cx + 22, cy - 22, 16, 16);
-    this.outlined(label, cx, cy + 43, 16, '#ffffff', 'center', 86);
+    this.pageArt.fit(c, 'btn_round', cx, cy, 64, 64);
+    this.pageArt.fit(c, icon, cx, cy - 1, 40, 40);
+    if (dot) this.pageArt.fit(c, 'badge_red_dot', cx + 23, cy - 23, 16, 16);
+    this.text(label, cx, cy + 44, 16, C.ink, 'center', 800, 86);
     c.restore();
   }
   private chip(id: string, r: Rect, icon: PageSprite, value: string) {
     const c = this.ctx;
     this.hit(id, r);
     c.save(); this.pressScale(id, r);
-    if (!this.pageArt.nine(c, 'chip', r.x, r.y, r.w, r.h)) this.panel(r, '#0b2a78', r.h / 2, '#4fb4ff');
-    this.pageArt.fit(c, icon, r.x + 17, r.y + r.h / 2, 30, 26);
-    this.outlined(value, r.x + (r.w + 4) / 2, r.y + r.h / 2, 18, '#ffffff', 'center', r.w - 68);
-    this.pageArt.fit(c, 'btn_plus', r.x + r.w - 15, r.y + r.h / 2, 24, 24);
+    if (!this.pageArt.nine(c, 'chip', r.x, r.y, r.w, r.h)) this.panel(r, '#fbe7d4', r.h / 2, '#d9b59b');
+    this.pageArt.fit(c, icon, r.x + 20, r.y + r.h / 2, 34, 30);
+    this.text(value, r.x + (r.w + 6) / 2, r.y + r.h / 2, 19, C.ink, 'center', 800, r.w - 76);
+    this.pageArt.fit(c, 'btn_plus', r.x + r.w - 19, r.y + r.h / 2, 28, 28);
     c.restore();
+  }
+  /**
+   * Full-page header (Q03, Q04): the title on a cream plate beside the back button, coins on the right.
+   * In WeChat the capsule owns the right end, so the plate takes the room and the coins stay off.
+   */
+  private pageTitle(label: string, cy: number) {
+    const c = this.ctx, plate = { x: 62, y: cy - 22, w: this.nativeHeader ? 220 : 190, h: 44 };
+    if (!this.pageArt.nine(c, 'chip', plate.x, plate.y, plate.w, plate.h)) this.panel(plate, '#fbe7d4', 22, '#d9b59b');
+    this.text(label, plate.x + plate.w / 2, cy, 24, C.ink, 'center', 800, plate.w - 30);
+    if (this.nativeHeader) return;
+    const coins = { x: 260, y: cy - 21, w: 120, h: 42 };
+    if (!this.pageArt.nine(c, 'chip', coins.x, coins.y, coins.w, coins.h)) this.panel(coins, '#fbe7d4', 21, '#d9b59b');
+    this.pageArt.fit(c, 'icon_coin', coins.x + 21, cy, 32, 32);
+    this.text(String(this.economy.coins), coins.x + 76, cy, 20, C.ink, 'center', 800, 80);
   }
   private backButton() {
     const r = { x: 12, y: this.safeTop - 4, w: 44, h: 44 };
     this.hit('close', r);
     const c = this.ctx; c.save(); this.pressScale('close', r);
-    this.pageArt.fit(c, 'btn_back', r.x + r.w / 2, r.y + r.h / 2, 42, 42); c.restore();
+    this.pageArt.fit(c, 'btn_back', r.x + r.w / 2, r.y + r.h / 2, 44, 44); c.restore();
   }
   private drawPageToast(now: number) {
     if (now - this.toast.at > 2300 || !this.toast.text) return;
@@ -2726,7 +2843,8 @@ export class GameApp {
     c.save(); c.globalAlpha = Math.min(1, (2300 - (now - this.toast.at)) / 220);
     // On the home screen the bottom row holds the round shortcuts, so the toast sits under the resource chips.
     const tw = Math.min(350, this.toast.text.length * 14 + 40), ty = this.screen === 'home' && !this.overlay ? this.safeTop + 40 : this.logicalH - this.safeBottom - 64;
-    this.panel({ x: (390 - tw) / 2, y: ty, w: tw, h: 36 }, '#061848f0', 18, '#4fb4ff'); this.text(this.toast.text, 195, ty + 18, 14, '#edf7ff', 'center', 700);
+    if (!this.pageArt.nine(c, 'toast', (390 - tw) / 2, ty - 2, tw, 40)) this.panel({ x: (390 - tw) / 2, y: ty, w: tw, h: 36 }, '#fff1e2', 18, '#d9b59b');
+    this.text(this.toast.text, 195, ty + 18, 14, C.ink, 'center', 700, tw - 30);
     c.restore();
   }
 
@@ -2737,176 +2855,171 @@ export class GameApp {
     const c = this.ctx, top = this.safeTop, rowY = top + 18, bottom = this.logicalH - this.safeBottom;
     this.refreshMeta();
     this.pageBg();
-    // Resource chips share the capsule row and stop well short of the WeChat capsule (x < 288).
-    this.chip('stamina', { x: 12, y: rowY - 17, w: 116, h: 34 }, 'icon_heart', `${this.meta.stamina}/${STAMINA_MAX}`);
-    this.chip('shop', { x: 136, y: rowY - 17, w: 140, h: 34 }, 'icon_coin', String(this.economy.coins));
-    // 20 below the resource chips (they end at top + 35).
-    const logoH = this.logoHeight(), logoY = top + 55 + logoH / 2;
-    if (!this.pageArt.has('title_logo_en')) this.outlined('Block Spree', 195, logoY, 44, '#ffe58a');
-    this.pageArt.fit(c, 'title_logo_en', 195, logoY, logoH * 2, logoH);
-    // Bottom up: round shortcuts row, 无尽挑战 (best score inside), 闯关; the hero art fills what is left.
-    const dockY = bottom - 56, blueY = dockY - 30 - 20 - 74, greenY = blueY - 94;
+    // Resource chips (B_home): lives on the left, coins on the right; in WeChat both stay left of the capsule (x < 288).
+    this.chip('stamina', { x: 10, y: rowY - 20, w: 132, h: 40 }, 'icon_heart', `${this.meta.stamina}/${STAMINA_MAX}`);
+    this.chip('shop', this.nativeHeader ? { x: 150, y: rowY - 20, w: 132, h: 40 } : { x: 238, y: rowY - 20, w: 142, h: 40 }, 'icon_coin', String(this.economy.coins));
+    const logoH = this.logoHeight(), logoY = top + 46 + logoH / 2;
+    if (!this.pageArt.has('title_logo_en')) this.outlined('Block Spree', 195, logoY, 44, C.warn);
+    this.pageArt.fit(c, 'title_logo_en', 195, logoY, logoH * 1.7, logoH);
+    // Bottom up: round shortcuts, Endless (mint, best score inside), Play (terracotta); the hero scene fills the rest.
+    const dockY = bottom - 58, endlessY = dockY - 54 - 78, playY = endlessY - 98;
     const next = getNextLevelIndex(this.campaignProgress);
     const resume = this.state.mode === 'level' && this.state.status === 'playing' ? this.levelDefinition!.number : 0;
-    const green = { x: 45, y: greenY, w: 300, h: 82 }, blue = { x: 45, y: blueY, w: 300, h: 74 };
-    this.pageButton('play', 'btn_green', green, '');
-    c.save(); this.pressScale('play', green);
-    this.outlined(tx('闯关'), 195, greenY + 27, 30); this.outlined(resume ? tx('继续第{0}关', resume) : tx('第{0}关', next + 1), 195, greenY + 53, 16);
+    const play = { x: 30, y: playY, w: 330, h: 90 }, endless = { x: 34, y: endlessY, w: 322, h: 76 };
+    const heroTop = logoY + logoH / 2 - 16, heroBottom = playY + 6;
+    this.pageArt.fit(c, 'hero_home', 195, (heroTop + heroBottom) / 2, 390, Math.max(120, heroBottom - heroTop));
+    this.pageButton('play', 'btn_terracotta', play, '');
+    c.save(); this.pressScale('play', play);
+    this.pageArt.fit(c, 'icon_play', 108, playY + 41, 36, 40);
+    this.outlined(tx('闯关'), 208, playY + 32, 36, C.cream, 'center', 170);
+    this.outlined(resume ? tx('继续第{0}关', resume) : tx('第{0}关', next + 1), 208, playY + 62, 17, C.cream, 'center', 170);
     c.restore();
-    this.pageButton('endless', 'btn_blue', blue, '');
-    c.save(); this.pressScale('endless', blue);
-    this.outlined(tx('无尽挑战'), 195, blueY + 24, 28); this.outlined(tx('最高分 {0}', this.bestScore), 195, blueY + 49, 15, '#e8f2ff');
+    this.pageButton('endless', 'btn_mint', endless, '');
+    c.save(); this.pressScale('endless', endless);
+    this.outlined('∞', 104, endlessY + 34, 42, C.cream);
+    this.text(tx('无尽挑战'), 214, endlessY + 28, 28, C.ink, 'center', 800, 180);
+    this.text(tx('最高分 {0}', this.bestScore), 214, endlessY + 54, 16, C.ink, 'center', 700, 180);
     c.restore();
-    const heroTop = logoY + logoH / 2 - 12, heroBottom = greenY - 10;
-    const heroH = Math.max(120, heroBottom - heroTop);
-    this.pageArt.fit(c, 'hero_home', 195, (heroTop + heroBottom) / 2, 380, heroH);
-    const status = checkinStatus(this.meta, now);
-    this.roundIcon('checkin', 60, dockY, 'icon_checkin', tx('签到'), !status.claimedToday);
-    this.roundIcon('shop', 150, dockY, 'icon_shop', tx('商城'));
-    this.roundIcon('rank', 240, dockY, 'icon_rank', tx('排行榜'));
-    this.roundIcon('homeSettings', 330, dockY, 'icon_settings', tx('设置'));
+    // Daily, Shop, Tasks, (WeChat: Ranking,) Settings.
+    const status = checkinStatus(this.meta, now), ranking = !this.options.leaderboard?.offline;
+    const icons: [string, PageSprite, string, boolean][] = [['checkin', 'icon_checkin', tx('签到'), !status.claimedToday], ['shop', 'icon_shop', tx('商城'), false],
+      ['tasks', 'icon_tasks', tx('任务'), tasksBadge(this.tasksToday())], ...(ranking ? [['rank', 'icon_rank', tx('排行榜'), false] as [string, PageSprite, string, boolean]] : []),
+      ['homeSettings', 'icon_settings', tx('设置'), false]];
+    const step = icons.length > 4 ? 74 : 93;
+    icons.forEach(([id, icon, label, dot], i) => this.roundIcon(id, 195 + (i - (icons.length - 1) / 2) * step, dockY, icon, label, dot));
     if (this.meta.stamina < STAMINA_MAX && this.homeTimer === null) {
       this.homeTimer = setTimeout(() => { this.homeTimer = null; this.invalidate(); }, 1000);
     }
   }
 
-  /** Worded art (src/ui/page-art.ts): the picture, its blank version with `label` written on it, or `label` alone at `textY`. */
-  private worded(name: PageSprite, label: string, cx: number, cy: number, w: number, h: number, size: number, textY = cy) {
-    if (!this.pageArt.has(name)) { this.outlined(label, cx, textY, size, '#ffffff', 'center', w - 40); return; }
-    const box = this.pageArt.fit(this.ctx, name, cx, cy, w, h);
-    if (this.pageArt.blank(name)) this.outlined(label, cx, cy - box.h * .07, size, '#ffffff', 'center', box.w * .58);
-  }
-  /** "已领" stamp on check-in days; the blank version keeps its tick on the left. */
-  private stamp(cx: number, cy: number) {
-    const c = this.ctx;
-    if (!this.pageArt.has('stamp_claimed')) { this.panel({ x: cx - 33, y: cy - 11, w: 66, h: 22 }, '#2f9e45', 11); this.text(tx('已领'), cx, cy, 12, '#ffffff', 'center', 800, 58); return; }
-    const box = this.pageArt.fit(c, 'stamp_claimed', cx, cy, 66, 22);
-    if (this.pageArt.blank('stamp_claimed')) this.text(tx('已领'), cx + box.w * .12, cy, 12, '#ffffff', 'center', 800, box.w * .62);
-  }
   private dialogRect(w: number, h: number): Rect {
     const H = Math.min(h, this.logicalH - this.safeTop - this.safeBottom - 30);
     return { x: (390 - w) / 2, y: this.safeTop + 30 + (this.logicalH - this.safeTop - this.safeBottom - 30 - H) / 2, w, h: H };
   }
-  private dialogFrame(r: Rect, title: PageSprite, fallback: string) {
+  /** Dialog panel with its mint title plaque and the round close button (Q01, Q02, Q05). */
+  private dialogFrame(r: Rect, title: string) {
     const c = this.ctx;
-    if (!this.pageArt.nine(c, 'panel_dialog', r.x, r.y, r.w, r.h)) this.panel(r, '#0b2a78', 24, '#4fb4ff');
-    this.worded(title, fallback, 195, r.y + 6, 280, 78, 28, r.y + 8);
-    const close = { x: r.x + r.w - 40, y: r.y - 10, w: 48, h: 48 };
+    if (!this.pageArt.nine(c, 'panel_dialog', r.x, r.y, r.w, r.h)) this.panel(r, '#fbe7d4', 26, '#d9b59b');
+    this.plaque(title, 195, r.y + 4, 230);
+    const close = { x: r.x + r.w - 42, y: r.y - 20, w: 48, h: 48 };
     this.hit('close', close);
-    c.save(); this.pressScale('close', close); this.pageArt.fit(c, 'btn_close', close.x + 24, close.y + 24, 44, 44); c.restore();
+    c.save(); this.pressScale('close', close); this.closeButton(close); c.restore();
   }
   private rewardIcon(reward: Reward): PageSprite {
     if (reward.hint && Object.keys(reward).length > 2) return 'icon_chest';
-    return reward.coins ? 'icon_coin' : reward.stamina ? 'icon_heart' : reward.hint ? 'icon_hint' : reward.rotate ? 'icon_rotate' : 'icon_chest';
+    return reward.coins ? 'art_coins_1' : reward.stamina ? 'icon_heart' : reward.hint ? 'icon_hint' : reward.rotate ? 'icon_rotate' : 'icon_chest';
   }
+  /** Q01: six day cells, a wide day-7 chest, then claim (terracotta) and claim ×2 by video (burnt orange) side by side. */
   private drawCheckin(now: number) {
     const c = this.ctx;
     this.dim();
-    const r = this.dialogRect(350, 548);
-    this.dialogFrame(r, 'title_checkin', tx('每日签到'));
+    const r = this.dialogRect(364, 520);
+    this.dialogFrame(r, tx('每日签到'));
     const status = checkinStatus(this.meta, now), claimedCount = status.claimed;
-    const gx = r.x + 22, gw = r.w - 44, cw = (gw - 16) / 3, ch = Math.max(84, Math.min(118, (r.h - 320) / 2));
-    let y = r.y + 64;
+    const gx = r.x + 18, gw = r.w - 36, cw = (gw - 14) / 3, ch = Math.max(84, Math.min(110, (r.h - 300) / 2));
+    let y = r.y + 46;
     for (let i = 0; i < 6; i++) {
-      const cell = { x: gx + (i % 3) * (cw + 8), y: y + Math.floor(i / 3) * (ch + 10), w: cw, h: ch };
+      const cell = { x: gx + (i % 3) * (cw + 7), y: y + Math.floor(i / 3) * (ch + 8), w: cw, h: ch };
       const claimed = i < claimedCount, today = !status.claimedToday && i === status.index;
       const reward = CHECKIN_REWARDS[i], amount = Object.values(reward)[0] ?? 0;
-      c.save(); if (claimed) c.globalAlpha = .72;
       this.pageArt.nine(c, claimed ? 'cell_day_claimed' : today ? 'cell_day_today' : 'cell_day', cell.x, cell.y, cell.w, cell.h);
-      this.outlined(tx('第{0}天', i + 1), cell.x + cell.w / 2, cell.y + cell.h * .21, 15);
-      this.pageArt.fit(c, this.rewardIcon(reward), cell.x + cell.w / 2, cell.y + cell.h * .5, cell.w * .46, cell.h * .3);
-      this.outlined(`×${amount}`, cell.x + cell.w / 2, cell.y + cell.h * .8, 18);
+      c.save(); if (claimed) c.globalAlpha = .55;
+      this.text(tx('第{0}天', i + 1), cell.x + cell.w / 2, cell.y + cell.h * .2, 15, C.ink, 'center', 800, cell.w - 30);
+      this.pageArt.fit(c, this.rewardIcon(reward), cell.x + cell.w / 2, cell.y + cell.h * .5, cell.w * .62, cell.h * .34);
+      this.text(reward.coins ? String(amount) : `×${amount}`, cell.x + cell.w / 2, cell.y + cell.h * .8, 18, C.ink, 'center', 800);
       c.restore();
-      // The "已领" stamp sits over the reward icon so the amount below stays readable.
-      if (claimed) this.stamp(cell.x + cell.w / 2, cell.y + cell.h * .5);
+      // Claimed days are pressed down and darker, with a terracotta tick stamp in the corner.
+      if (claimed) this.pageArt.fit(c, 'stamp_check', cell.x + cell.w - 12, cell.y + 12, 26, 26);
     }
-    y += ch * 2 + 20;
-    const big = { x: gx, y, w: gw, h: 84 }, claimed7 = claimedCount >= 7, today7 = !status.claimedToday && status.index === 6;
-    c.save(); if (claimed7) c.globalAlpha = .72;
-    this.pageArt.nine(c, today7 ? 'cell_day_today' : 'cell_day7', big.x, big.y, big.w, big.h);
-    this.outlined(tx('第{0}天', 7), big.x + big.w * .21, big.y + big.h / 2, 22, '#ffffff', 'center', big.w * .34);
-    this.pageArt.fit(c, 'fx_chest_glow', big.x + big.w / 2, big.y + big.h / 2, 120, 82);
-    this.pageArt.fit(c, 'icon_chest', big.x + big.w / 2, big.y + big.h / 2, 84, 66);
-    this.outlined(tx('大宝箱'), big.x + big.w * .79, big.y + big.h / 2, 22, '#ffffff', 'center', big.w * .34);
+    y += ch * 2 + 16;
+    const big = { x: gx, y, w: gw, h: 88 }, claimed7 = claimedCount >= 7, today7 = !status.claimedToday && status.index === 6;
+    this.pageArt.nine(c, claimed7 ? 'cell_day_claimed' : today7 ? 'cell_day_today' : 'cell_day7', big.x, big.y, big.w, big.h);
+    c.save(); if (claimed7) c.globalAlpha = .55;
+    this.pageArt.fit(c, 'icon_chest', big.x + 70, big.y + big.h / 2, 104, 76);
+    this.text(tx('第{0}天', 7), big.x + big.w * .62, big.y + big.h * .36, 24, C.ink, 'center', 800, big.w * .5);
+    this.text(tx('大宝箱'), big.x + big.w * .62, big.y + big.h * .68, 16, C.ink, 'center', 700, big.w * .5);
     c.restore();
-    if (claimed7) this.stamp(big.x + big.w * .79, big.y + big.h - 12);
-    y += 84 + 16;
-    const bw = r.w - 60, bx = r.x + 30;
+    if (claimed7) this.pageArt.fit(c, 'stamp_check', big.x + big.w - 14, big.y + 14, 28, 28);
+    y += 88 + 16;
     if (status.claimedToday) {
-      this.pageButton(null, 'btn_gray', { x: bx, y, w: bw, h: 52 }, tx('今日已签到'), 22);
-      this.text(tx('明天再来领下一天的奖励'), 195, y + 72, 14, '#cfe0ff', 'center', 600);
-    } else {
-      this.pageButton('claim', 'btn_green', { x: bx, y, w: bw, h: 52 }, tx('签到'), 24);
-      if (this.adsOn) this.pageButton('claimDouble', 'btn_gold', { x: bx, y: y + 62, w: bw, h: 52 }, this.noAds ? tx('免费 双倍领取') : tx('看视频 双倍领取'), 21, this.noAds ? undefined : 'icon_video');
-    }
+      this.pageButton(null, 'btn_disabled', { x: r.x + 30, y, w: r.w - 60, h: 54 }, tx('今日已签到'), 22);
+      this.text(tx('明天再来领下一天的奖励'), 195, y + 70, 14, C.ink, 'center', 700);
+    } else if (this.adsOn) {
+      const half = (r.w - 48) / 2;
+      this.pageButton('claim', 'btn_terracotta', { x: r.x + 18, y, w: half, h: 56 }, tx('领取'), 22);
+      this.pageButton('claimDouble', this.rewardBusy ? 'btn_disabled' : 'btn_orange', { x: r.x + 30 + half, y, w: half, h: 56 }, this.noAds ? tx('免费 双倍领取') : tx('双倍领取'), 19, this.noAds || this.rewardBusy ? undefined : 'icon_video');
+    } else this.pageButton('claim', 'btn_terracotta', { x: r.x + 30, y, w: r.w - 60, h: 56 }, tx('领取'), 24);
   }
+  /** Q02: the big clay heart with the count in it, the next-life timer, +1 by video and refill for coins. */
   private drawStamina(now: number) {
     const c = this.ctx;
     this.refreshMeta();
     this.dim();
-    const ads = this.adsOn, r = this.dialogRect(340, ads ? 432 : 366);
-    this.dialogFrame(r, this.meta.stamina > 0 ? 'title_stamina' : 'title_stamina_low', this.meta.stamina > 0 ? tx('体力') : tx('体力不足'));
-    this.pageArt.fit(c, 'icon_heart_big', 195, r.y + 112, 118, 100);
-    this.outlined(`${this.meta.stamina}/${STAMINA_MAX}`, 195, r.y + 194, 40);
+    const ads = this.adsOn, r = this.dialogRect(350, ads ? 420 : 350);
+    this.dialogFrame(r, this.meta.stamina > 0 ? tx('体力') : tx('体力不足'));
+    this.pageArt.fit(c, 'plaque_leaf_l', r.x + 62, r.y + 104, 40, 44);
+    this.pageArt.fit(c, 'plaque_leaf_r', r.x + r.w - 62, r.y + 104, 40, 44);
+    this.pageArt.fit(c, 'icon_heart_big', 195, r.y + 102, 150, 120);
+    this.outlined(String(this.meta.stamina), 195, r.y + 96, 52, C.cream);
+    this.text(`${this.meta.stamina}/${STAMINA_MAX}`, 195, r.y + 186, 30, C.ink, 'center', 800);
     const wait = staminaWaitMs(this.meta, now), mm = Math.floor(wait / 60000), ss = Math.floor(wait / 1000) % 60;
-    this.text(wait ? tx('下一点体力 {0} 后恢复', `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`) : tx('体力已满'), 195, r.y + 234, 17, '#ffffff', 'center', 700);
-    this.text(tx('每10分钟恢复1点'), 195, r.y + 260, 15, '#cfe0ff', 'center', 600);
-    const bx = r.x + 26, bw = r.w - 52;
-    if (ads) this.pageButton('staminaAd', 'btn_gold', { x: bx, y: r.y + 290, w: bw, h: 56 }, this.noAds ? tx('免费 +1体力') : tx('看视频 +1体力'), 22, this.noAds ? undefined : 'icon_video');
-    const buy = { x: bx, y: r.y + (ads ? 356 : 290), w: bw, h: 56 }, full = this.meta.stamina >= STAMINA_MAX;
-    this.pageButton(full ? null : 'staminaBuy', full ? 'btn_gray' : 'btn_blue', buy, '');
+    this.text(wait ? tx('下一点体力 {0} 后恢复', `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`) : tx('体力已满'), 195, r.y + 216, 17, C.ink, 'center', 700, r.w - 40);
+    this.text(tx('每10分钟恢复1点'), 195, r.y + 240, 14, C.muted, 'center', 700);
+    const bx = r.x + 28, bw = r.w - 56;
+    if (ads) this.pageButton('staminaAd', this.rewardBusy ? 'btn_disabled' : 'btn_orange', { x: bx, y: r.y + 266, w: bw, h: 60 }, this.noAds ? tx('免费 +1体力') : tx('看视频 +1体力'), 22, this.noAds || this.rewardBusy ? undefined : 'icon_video');
+    const buy = { x: bx, y: r.y + (ads ? 336 : 266), w: bw, h: 58 }, full = this.meta.stamina >= STAMINA_MAX;
+    this.pageButton(full ? null : 'staminaBuy', full ? 'btn_disabled' : 'btn_cream', buy, '');
     c.save(); this.pressScale('staminaBuy', buy);
-    this.outlined(tx('补满体力'), buy.x + buy.w * .4, buy.y + buy.h / 2 - 2, 22, '#ffffff', 'center', buy.w * .5 - 32);
-    this.pageArt.fit(c, 'icon_coin', buy.x + buy.w * .66, buy.y + buy.h / 2 - 2, 28, 26);
-    this.outlined(String(STAMINA_REFILL_PRICE), buy.x + buy.w * .74, buy.y + buy.h / 2 - 2, 22, '#ffffff', 'left');
+    this.text(tx('补满体力'), buy.x + buy.w * .36, buy.y + buy.h / 2 - 3, 22, full ? '#8f7d71' : C.ink, 'center', 800, buy.w * .5 - 20);
+    this.pageArt.fit(c, 'icon_coin', buy.x + buy.w * .66, buy.y + buy.h / 2 - 3, 30, 30);
+    this.text(String(STAMINA_REFILL_PRICE), buy.x + buy.w * .72, buy.y + buy.h / 2 - 3, 22, full ? '#8f7d71' : C.ink, 'left', 800);
     c.restore();
   }
+  /** Q05: one clay row per setting; toggles on the right, chevrons on rows that open something. */
   private drawHomeSettings() {
     this.dim();
-    const privacy = this.privacyRequired, r = this.dialogRect(320, 308 + (this.testTools ? 58 : 0) + (privacy ? 58 : 0)), c = this.ctx;
-    if (!this.pageArt.nine(c, 'panel_dialog', r.x, r.y, r.w, r.h)) this.panel(r, '#0b2a78', 24, '#4fb4ff');
-    this.outlined(tx('设置'), 195, r.y + 38, 28);
-    if (this.testTools) this.pageButton('tuner', 'btn_gold', { x: r.x + 24, y: r.y + 246, w: r.w - 48, h: 48 }, '难度调试', 20);
-    if (privacy) {
-      const row = { x: r.x + 24, y: r.y + 246 + (this.testTools ? 58 : 0), w: r.w - 48, h: 48 };
-      this.hit('privacy', row);
-      c.save(); this.pressScale('privacy', row);
-      this.skin({ x: row.x - 4, y: row.y - 5, w: row.w + 8, h: row.h + 10 }, 'ui_button_secondary');
-      this.text(tx('隐私选项'), row.x + 20, row.y + row.h / 2, 18, '#fff8e7', 'left', 700, row.w - 60);
-      this.text('›', row.x + row.w - 16, row.y + row.h / 2, 16, '#cfe0ff', 'right', 700);
+    const privacy = this.privacyRequired, restore = !!this.options.billing, c = this.ctx;
+    type Row = { id: string; icon: PageSprite; label: string; on?: boolean; value?: string };
+    const rows: Row[] = [
+      { id: 'sound', icon: 'icon_sound', label: tx('音效'), on: this.sound.enabled },
+      { id: 'vibe', icon: 'icon_vibrate', label: tx('震动'), on: this.feedbackEnabled },
+      { id: 'language', icon: 'icon_language', label: tx('语言'), value: LOCALES.find(item => item.code === getLocale())?.name ?? '' },
+      ...(privacy ? [{ id: 'privacy', icon: 'icon_privacy' as PageSprite, label: tx('隐私选项') }] : []),
+      ...(restore ? [{ id: 'restore', icon: 'icon_restore' as PageSprite, label: tx('恢复购买') }] : []),
+      ...(this.testTools ? [{ id: 'tuner', icon: 'icon_settings' as PageSprite, label: '难度调试' }] : []),
+    ];
+    const r = this.dialogRect(350, 96 + rows.length * 62 + 30);
+    this.dialogFrame(r, tx('设置'));
+    rows.forEach((row, i) => {
+      const box = { x: r.x + 18, y: r.y + 50 + i * 62, w: r.w - 36, h: 54 }, cy = box.y + box.h / 2;
+      this.hit(row.id, box);
+      c.save(); this.pressScale(row.id, box);
+      if (!this.pageArt.nine(c, 'row_setting', box.x, box.y, box.w, box.h)) this.panel(box, '#fbe7d4', 20, '#d9b59b');
+      this.pageArt.fit(c, row.icon, box.x + 32, cy, 40, 34);
+      this.text(row.label, box.x + 62, cy, 19, C.ink, 'left', 800, row.on === undefined ? box.w - 170 : box.w - 150);
+      if (row.on !== undefined) { if (!this.pageArt.fit(c, row.on ? 'toggle_on' : 'toggle_off', box.x + box.w - 42, cy, 64, 34).w) this.icon(row.on ? 'ui_toggle_on' : 'ui_toggle_off', box.x + box.w - 42, cy, 50, 27); }
+      else {
+        if (row.value) this.text(row.value, box.x + box.w - 34, cy, 15, C.muted, 'right', 700, 100);
+        this.pageArt.fit(c, 'icon_chevron', box.x + box.w - 18, cy, 12, 18);
+      }
       c.restore();
-    }
-    const close = { x: r.x + r.w - 40, y: r.y - 10, w: 48, h: 48 };
-    this.hit('close', close); this.pageArt.fit(c, 'btn_close', close.x + 24, close.y + 24, 44, 44);
-    const rows: [string, string, boolean][] = [['sound', tx('音效'), this.sound.enabled], ['vibe', tx('震动'), this.feedbackEnabled]];
-    rows.forEach(([id, label, on], i) => {
-      const row = { x: r.x + 24, y: r.y + 72 + i * 58, w: r.w - 48, h: 48 };
-      this.hit(id, row);
-      this.skin({ x: row.x - 4, y: row.y - 5, w: row.w + 8, h: row.h + 10 }, 'ui_button_secondary');
-      this.text(label, row.x + 20, row.y + row.h / 2, 18, '#fff8e7', 'left', 700);
-      this.icon(on ? 'ui_toggle_on' : 'ui_toggle_off', row.x + row.w - 40, row.y + row.h / 2, 50, 27);
     });
-    const lang = { x: r.x + 24, y: r.y + 188, w: r.w - 48, h: 48 };
-    this.hit('language', lang);
-    c.save(); this.pressScale('language', lang);
-    this.skin({ x: lang.x - 4, y: lang.y - 5, w: lang.w + 8, h: lang.h + 10 }, 'ui_button_secondary');
-    this.text(tx('语言'), lang.x + 20, lang.y + lang.h / 2, 18, '#fff8e7', 'left', 700);
-    this.text(`${LOCALES.find(item => item.code === getLocale())?.name ?? ''}  ›`, lang.x + lang.w - 16, lang.y + lang.h / 2, 16, '#cfe0ff', 'right', 700);
-    c.restore();
-    if (this.options.version) this.text(tx('版本 {0}', this.options.version), 195, r.y + r.h - 22, 12, '#b9cdee', 'center', 600);
+    if (this.options.version) this.text(tx('版本 {0}', this.options.version), 195, r.y + r.h - 24, 14, C.ink, 'center', 700);
   }
-  /** Language list (opened from settings); the current one is green. */
+  /** Q06: the languages as pressed clay rows in two columns; the current one is lifted with a terracotta tick. */
   private drawLanguage() {
     this.dim();
-    const rows = Math.ceil(LOCALES.length / 2), r = this.dialogRect(350, 96 + rows * 52), c = this.ctx;
-    if (!this.pageArt.nine(c, 'panel_dialog', r.x, r.y, r.w, r.h)) this.panel(r, '#0b2a78', 24, '#4fb4ff');
-    this.outlined(tx('语言'), 195, r.y + 38, 28);
-    const close = { x: r.x + r.w - 40, y: r.y - 10, w: 48, h: 48 };
-    this.hit('close', close); this.pageArt.fit(c, 'btn_close', close.x + 24, close.y + 24, 44, 44);
-    const top = r.y + 72, w = (r.w - 52) / 2, h = Math.min(46, (r.h - 92) / rows - 6);
+    const rows = Math.ceil(LOCALES.length / 2), r = this.dialogRect(362, 74 + rows * 54), c = this.ctx;
+    this.dialogFrame(r, tx('语言'));
+    const top = r.y + 48, w = (r.w - 44) / 2, h = Math.min(48, (r.h - 70) / rows - 6);
     LOCALES.forEach((locale, i) => {
-      const cell = { x: r.x + 20 + (i % 2) * (w + 12), y: top + Math.floor(i / 2) * (h + 6), w, h };
-      this.pageButton(`lang:${locale.code}`, locale.code === getLocale() ? 'btn_green' : 'btn_blue', cell, locale.name, 17);
+      const cell = { x: r.x + 16 + (i % 2) * (w + 12), y: top + Math.floor(i / 2) * (h + 6), w, h }, on = locale.code === getLocale(), id = `lang:${locale.code}`;
+      this.hit(id, cell);
+      c.save(); this.pressScale(id, cell);
+      if (!this.pageArt.nine(c, on ? 'row_lang_on' : 'row_lang', cell.x, cell.y, cell.w, cell.h)) this.panel(cell, on ? '#fff1e2' : '#f3dcc8', 16, '#d9b59b');
+      this.text(locale.name, cell.x + 16, cell.y + cell.h / 2, 16, C.ink, 'left', 800, cell.w - (on ? 52 : 26));
+      if (on) this.pageArt.fit(c, 'check_big', cell.x + cell.w - 22, cell.y + cell.h / 2, 26, 22);
+      c.restore();
     });
   }
   private changeLocale(code: string) {
@@ -2966,7 +3079,7 @@ export class GameApp {
     return {
       text: (_, text, x, y, size, color, align) => this.outlined(text, x, y, size, color, align, 360),
       card: (_, r) => { if (!this.pageArt.nine(this.ctx, 'row_normal', r.x, r.y, r.w, r.h)) this.panel(r, '#1b4fb8', 14, '#4fb4ff'); },
-      button: (_, r, tone, label, size) => this.pageButton(null, tone === 'secondary' ? 'btn_blue' : tone === 'accent' ? 'btn_gold' : 'btn_green', r, label, size),
+      button: (_, r, tone, label, size) => this.pageButton(null, tone === 'secondary' ? 'btn_mint' : tone === 'accent' ? 'btn_cream' : 'btn_terracotta', r, label, size),
       colors: { text: '#ffffff', detail: '#d6e6ff', highlight: '#ffd34d', muted: '#ffe9a8' },
     };
   }
@@ -3104,83 +3217,175 @@ export class GameApp {
     if (this.liveCheck?.timer) clearTimeout(this.liveCheck.timer);
     this.liveCheck = null;
   }
+  /** The scrolling list under the shop's header and tabs. */
+  private shopView(): Rect {
+    const top = this.safeTop + 96;
+    return { x: -this.offsetX / this.scale, y: top, w: this.width / this.scale, h: this.logicalH - this.safeBottom - top };
+  }
+  private clampShopScroll(value: number) { return Math.max(0, Math.min(Math.max(0, this.shopHeight - this.shopView().h), value)); }
+  /** Shop (Q03, B_shop): Boosters (starter pack and the five tools for coins) and Coins & Packs (free coins, store items). */
   private drawShop(now: number) {
-    const c = this.ctx, top = this.safeTop, bottom = this.logicalH - this.safeBottom;
+    const c = this.ctx, top = this.safeTop;
     this.hitsFloor = this.hits.length;
     this.pageBg();
+    const view = this.shopView();
+    this.shopScroll = this.clampShopScroll(this.shopScroll);
+    // List first (clipped), header and tabs over it.
+    c.save(); c.beginPath(); c.rect(view.x, view.y, view.w, view.h); c.clip();
+    const visible = (r: Rect) => r.y + r.h > view.y && r.y < view.y + view.h;
+    const hitIn = (id: string, r: Rect) => { if (visible(r)) this.hit(id, { x: r.x, y: Math.max(r.y, view.y), w: r.w, h: Math.min(r.y + r.h, view.y + view.h) - Math.max(r.y, view.y) }); };
+    const start = view.y + 6 - this.shopScroll;
+    let y = start;
+    this.pageArt.fit(c, 'shop_scene', 195, y + 52, 350, 104);
+    y += 112;
+    const heading = (label: string) => { this.plaque(label, 195, y + 26, 230, 'mint', 22); y += 60; };
+    const coinButton = (id: string | null, r: Rect, price: number, enabled: boolean) => {
+      if (id && enabled) hitIn(id, r);
+      c.save(); if (id && enabled) this.pressScale(id, r);
+      this.pageButton(null, enabled ? 'btn_cream' : 'btn_disabled', r, '');
+      const size = Math.min(21, r.h * .5), label = String(price), iw = r.h * .72, cy = r.y + r.h / 2 - r.h * .05;
+      c.font = `800 ${size}px ${FONT}`;
+      const tw = typeof c.measureText === 'function' ? c.measureText(label).width : label.length * size * .6, left = r.x + (r.w - iw - 5 - tw) / 2;
+      this.pageArt.fit(c, 'icon_coin', left + iw / 2, cy, iw, iw);
+      this.text(label, left + iw + 5, cy, size, enabled ? C.ink : '#8f7d71', 'left', 800);
+      c.restore();
+    };
+    if (this.shopTab === 'boosters') {
+      // Starter pack: three tools for coins, once per save.
+      const offer = { x: 8, y, w: 374, h: 196 }, bought = this.meta.packBought;
+      if (!this.pageArt.nine(c, 'card_offer', offer.x, offer.y, offer.w, offer.h)) this.panel(offer, '#fbe7d4', 26, '#d9b59b');
+      this.pageArt.fit(c, 'sticker_yellow', offer.x + 46, offer.y + 24, 80, 60);
+      this.text(tx('限购1次'), offer.x + 46, offer.y + 24, 13, C.ink, 'center', 800, 60);
+      this.text(tx('新手礼包'), offer.x + offer.w / 2 + 24, offer.y + 30, 26, C.ink, 'center', 800, offer.w - 140);
+      this.pageArt.fit(c, 'art_starter_pack', 195, offer.y + 84, 250, 66);
+      this.text((['hint', 'rotate', 'refresh'] as const).map(kind => `${tx(TOOL_NAMES[kind])} ×${PACK_CONTENTS[kind]}`).join(' · '), 195, offer.y + 130, 17, C.ink, 'center', 800, offer.w - 40);
+      const packBtn = { x: 98, y: offer.y + 146, w: 194, h: 44 };
+      if (bought) this.pageButton(null, 'btn_disabled', packBtn, tx('已购买'), 18);
+      else coinButton('pack', packBtn, PACK_PRICE, true);
+      y += offer.h + 12;
+      heading(tx('道具'));
+      const details: Record<InventoryKind, string> = { hint: tx('标出一块方块和它的可放位置'), rotate: tx('试转候选方块，放入后消耗一次'), refresh: tx('将剩余候选变成容易放入的单格'), bomb: tx('清除一片 3×3 区域，腾出新空间'), bulldozer: tx('清空底部三排，让棋盘重新舒展') };
+      for (const kind of DOCK_KINDS) {
+        const row = { x: 6, y, w: 378, h: 88 }, cy = row.y + row.h / 2;
+        if (!this.pageArt.nine(c, 'card_row', row.x, row.y, row.w, row.h)) this.panel(row, '#fbe7d4', 24, '#d9b59b');
+        this.pageArt.fit(c, `icon_${kind}` as PageSprite, row.x + 50, cy, 70, 62);
+        this.line(row.x + 100, row.y + 14, row.x + 100, row.y + row.h - 14, C.rule, 2);
+        this.text(tx(TOOL_NAMES[kind]), row.x + 114, cy - 13, 21, C.ink, 'left', 800, 140);
+        const lines = this.wrapLines(details[kind], 148, 12, 700);
+        lines.slice(0, 2).forEach((line, i) => this.text(line, row.x + 114, cy + 12 + i * 15 - (lines.length > 1 ? 4 : 0), 12, C.muted, 'left', 700));
+        coinButton(`buy:${kind}`, { x: row.x + row.w - 112, y: row.y + 12, w: 102, h: 42 }, TOOL_PRICES[kind], this.economy.coins >= TOOL_PRICES[kind]);
+        this.text(tx('持有 {0}', this.economy.inventory[kind]), row.x + row.w - 61, row.y + row.h - 17, 14, C.ink, 'center', 700, 100);
+        y += row.h + 6;
+      }
+      // Short of coins: the other tab has free and store coins.
+      const need = { x: 6, y: y + 4, w: 378, h: 92 };
+      if (!this.pageArt.nine(c, 'card_row', need.x, need.y, need.w, need.h)) this.panel(need, '#fbe7d4', 24, '#d9b59b');
+      this.pageArt.fit(c, 'icon_coin_pile', need.x + 54, need.y + need.h / 2, 76, 60);
+      this.line(need.x + 104, need.y + 14, need.x + 104, need.y + need.h - 14, C.rule, 2);
+      this.text(tx('金币不够？'), need.x + 120, need.y + 30, 20, C.ink, 'left', 800, 150);
+      this.text(tx('去「金币礼包」领免费金币'), need.x + 120, need.y + 58, 13, C.muted, 'left', 700, 150);
+      const go = { x: need.x + need.w - 100, y: need.y + 24, w: 90, h: 44 };
+      hitIn('tab:coins', go);
+      c.save(); this.pressScale('tab:coins', go); this.pageButton(null, 'btn_mint', go, tx('前往'), 19); c.restore();
+      y = need.y + need.h + 16;
+    } else {
+      const billing = !!this.options.billing, price = (id: ProductId) => this.storePrices[id]?.price ?? (this.storeStatus === 'failed' ? tx('暂不可用') : '…');
+      if (this.adsOn) {
+        // Daily free coins by video (burnt orange).
+        const free = { x: 8, y, w: 374, h: 96 }, left = freeCoinsLeft(this.meta, now);
+        if (!this.pageArt.nine(c, 'card_offer', free.x, free.y, free.w, free.h)) this.panel(free, '#fbe7d4', 26, '#d9b59b');
+        this.pageArt.fit(c, 'art_free_coins', free.x + 56, free.y + free.h / 2, 86, 70);
+        this.line(free.x + 108, free.y + 14, free.x + 108, free.y + free.h - 14, C.rule, 2);
+        this.text(tx('免费金币'), free.x + 122, free.y + 24, 19, C.ink, 'left', 800, 140);
+        this.text(tx('看视频领 {0} 金币', FREE_COINS), free.x + 122, free.y + 50, 15, C.warn, 'left', 800, 140);
+        this.text(tx('今日剩余 {0} 次', left), free.x + 122, free.y + 74, 13, C.ink, 'left', 700, 140);
+        const btn = { x: free.x + free.w - 104, y: free.y + 22, w: 94, h: 52 };
+        if (left > 0 && !this.rewardBusy) { hitIn('free', btn); c.save(); this.pressScale('free', btn); this.pageButton(null, 'btn_orange', btn, tx('领取'), 17, this.noAds ? undefined : 'icon_video'); c.restore(); }
+        else this.pageButton(null, 'btn_disabled', btn, left > 0 ? '…' : tx('明日再来'), 15);
+        y += free.h + 12;
+      }
+      if (billing) {
+        const showSuper = !this.economy.purchases.superPack && superPackLeft(this.meta.firstSeenAt, now) > 0;
+        if (showSuper || !this.noAds) heading(tx('特惠'));
+        const moss = (id: ProductId, r: Rect) => {
+          const enabled = !this.buying && !!this.storePrices[id];
+          if (enabled) hitIn(`iap:${id}`, r);
+          c.save(); if (enabled) this.pressScale(`iap:${id}`, r);
+          this.pageButton(null, enabled ? 'btn_moss' : 'btn_disabled', r, price(id), 18); c.restore();
+        };
+        if (showSuper) {
+          const card = { x: 8, y, w: 374, h: 140 }, left = superPackLeft(this.meta.firstSeenAt, now);
+          if (!this.pageArt.nine(c, 'card_offer', card.x, card.y, card.w, card.h)) this.panel(card, '#fbe7d4', 26, '#d9b59b');
+          this.pageArt.fit(c, 'art_super_pack', card.x + 84, card.y + card.h / 2 + 8, 136, 92);
+          this.pageArt.fit(c, 'sticker_yellow', card.x + 40, card.y + 22, 78, 60);
+          this.text(tx('超值'), card.x + 40, card.y + 22, 13, C.ink, 'center', 800, 58);
+          this.line(card.x + 164, card.y + 16, card.x + 164, card.y + card.h - 16, C.rule, 2);
+          this.text(tx('超值礼包'), card.x + 268, card.y + 26, 23, C.ink, 'center', 800, 190);
+          const hh = Math.floor(left / 3600000), mm = Math.floor(left / 60000) % 60, ss = Math.floor(left / 1000) % 60;
+          const pill = { x: card.x + 212, y: card.y + 42, w: 112, h: 24 };
+          if (!this.pageArt.nine(c, 'pill_timer', pill.x, pill.y, pill.w, pill.h)) this.panel(pill, '#f6d6cd', 12);
+          this.pageArt.fit(c, 'icon_clock', pill.x + 13, pill.y + pill.h / 2, 18, 18);
+          this.text(`${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`, pill.x + 64, pill.y + pill.h / 2, 13, C.ink, 'center', 800);
+          const items = Object.values(productDef('super_pack')!.items ?? {}).reduce((sum, n) => sum + (n ?? 0), 0);
+          this.text(tx('{0} 金币 + {1} 个道具', productDef('super_pack')!.coins, items), card.x + 268, card.y + 84, 15, C.ink, 'center', 800, 196);
+          moss('super_pack', { x: card.x + 196, y: card.y + 98, w: 150, h: 36 });
+          y += card.h + 10;
+        }
+        if (!this.noAds) {
+          const card = { x: 8, y, w: 374, h: 124 };
+          if (!this.pageArt.nine(c, 'card_offer', card.x, card.y, card.w, card.h)) this.panel(card, '#fbe7d4', 26, '#d9b59b');
+          this.pageArt.fit(c, 'art_no_ads', card.x + 84, card.y + card.h / 2, 130, 92);
+          this.line(card.x + 164, card.y + 14, card.x + 164, card.y + card.h - 14, C.rule, 2);
+          this.text(tx('去广告'), card.x + 268, card.y + 22, 22, C.ink, 'center', 800, 190);
+          [tx('不再播放插屏广告'), tx('看视频的奖励直接领取')].forEach((line, i) => {
+            this.pageArt.fit(c, 'icon_check', card.x + 186, card.y + 50 + i * 20, 16, 14);
+            this.text(line, card.x + 198, card.y + 50 + i * 20, 13, C.ink, 'left', 700, 170);
+          });
+          moss('no_ads', { x: card.x + 196, y: card.y + 82, w: 150, h: 36 });
+          y += card.h + 10;
+        }
+        heading(tx('金币包'));
+        COIN_PACKS.forEach((def, i) => {
+          const card = { x: i % 2 ? 199 : 8, y: y + Math.floor(i / 2) * 132, w: 183, h: 124 };
+          if (!this.pageArt.nine(c, 'card_pack', card.x, card.y, card.w, card.h)) this.panel(card, '#fbe7d4', 24, '#d9b59b');
+          this.text(tx('{0} 金币', def.coins), card.x + card.w / 2, card.y + 20, 17, C.ink, 'center', 800, card.w - 20);
+          this.pageArt.fit(c, `art_coins_${i + 1}` as PageSprite, card.x + card.w / 2, card.y + 56, 120, 50);
+          const bonus = coinBonus(def, this.storePrices);
+          if (bonus) { this.pageArt.fit(c, 'tag_bonus', card.x + card.w - 34, card.y + 44, 60, 26); this.text(`+${bonus}%`, card.x + card.w - 30, card.y + 44, 13, C.cream, 'center', 800, 46); }
+          moss(def.id, { x: card.x + 22, y: card.y + 84, w: card.w - 44, h: 34 });
+        });
+        y += Math.ceil(COIN_PACKS.length / 2) * 132 + 4;
+        const restore = { x: 90, y, w: 210, h: 34 };
+        hitIn('restore', restore);
+        c.save(); this.pressScale('restore', restore);
+        if (!this.pageArt.nine(c, 'chip', restore.x, restore.y, restore.w, restore.h)) this.panel(restore, '#fbe7d4', 17);
+        this.text(tx('恢复购买'), 195, restore.y + restore.h / 2, 15, C.ink, 'center', 800, restore.w - 30);
+        c.restore();
+        y += restore.h + 16;
+      }
+    }
+    this.shopHeight = y + this.shopScroll - view.y;
+    c.restore();
+    // Fixed header: back, title with coins, then the two tabs.
     this.backButton();
-    if (!this.pageArt.has('title_shop')) this.outlined(tx('道具商城'), 195, top + 18, 30);
-    // As large as fits centred between the back button and the capsule (capsule starts near x 296).
-    this.pageArt.fit(c, 'title_shop', 195, top + 20, 194, 76);
-    // Coin balance sits under the title's right end, clear of the capsule; icon and number stay together.
-    const coin = { x: 264, y: top + 64, w: 112, h: 32 };
-    if (!this.pageArt.nine(c, 'chip', coin.x, coin.y, coin.w, coin.h)) this.panel(coin, '#0b2a78', 16);
-    this.pageArt.fit(c, 'icon_coin', coin.x + 18, coin.y + 16, 28, 24);
-    this.outlined(String(this.economy.coins), coin.x + 38, coin.y + 16, 18, '#ffffff', 'left', coin.w - 48);
-    // Cards only (no section labels); content shrinks uniformly on short screens, nothing scrolls.
-    const gap = 12, y0 = top + 110, need = 2 * 140 + gap + 4 * gap + 80 + 110 + 110, k = Math.min(1, (bottom - y0 - 8) / need);
-    let y = y0;
-    const items: InventoryKind[] = ['hint', 'rotate', 'refresh', 'bomb'];
-    const cw = 176, chh = 140 * k;
-    items.forEach((kind, i) => {
-      const r = { x: 14 + (i % 2) * (cw + 10), y: y + Math.floor(i / 2) * (chh + gap), w: cw, h: chh };
-      this.hit(`buy:${kind}`, r);
-      c.save(); this.pressScale(`buy:${kind}`, r);
-      this.pageArt.nine(c, 'card_item', r.x, r.y, r.w, r.h);
-      this.pageArt.fit(c, `icon_${kind}` as PageSprite, r.x + r.w / 2, r.y + r.h * .29, 54 * k, 50 * k);
-      this.outlined('×1', r.x + r.w - 26, r.y + 22, 16);
-      this.outlined(tx(TOOL_NAMES[kind]), r.x + r.w / 2, r.y + r.h * .58, 17);
-      this.priceTag({ x: r.x + 28, y: r.y + r.h - 46 * k, w: r.w - 56, h: 34 * k }, TOOL_PRICES[kind]);
+    this.pageTitle(tx('商城'), top + 18);
+    const tabs: ['boosters' | 'coins', PageSprite, string][] = [['boosters', 'icon_rocket', tx('道具')], ['coins', 'icon_coins_tab', tx('金币礼包')]];
+    tabs.forEach(([tab, icon, label], i) => {
+      const r = { x: 12 + i * 184, y: top + 44, w: 182, h: 46 }, on = this.shopTab === tab, id = `tab:${tab}`;
+      this.hit(id, r);
+      c.save(); this.pressScale(id, r);
+      if (!this.pageArt.nine(c, on ? 'tab_on' : 'tab_off', r.x, r.y, r.w, r.h)) this.panel(r, on ? '#c8583f' : '#fbe7d4', 20);
+      this.pageArt.fit(c, icon, r.x + 30, r.y + r.h / 2 - 1, 30, 30);
+      this.text(label, r.x + 106, r.y + r.h / 2 - 1, 18, on ? C.cream : C.ink, 'center', 800, r.w - 70);
       c.restore();
     });
-    y += 2 * chh + 2 * gap;
-    const wide = { x: 14, y, w: 362, h: 80 * k };
-    this.hit('buy:bulldozer', wide);
-    c.save(); this.pressScale('buy:bulldozer', wide);
-    this.pageArt.nine(c, 'card_wide', wide.x, wide.y, wide.w, wide.h);
-    this.pageArt.fit(c, 'icon_bulldozer', wide.x + 74, wide.y + wide.h / 2, 70 * k, 52 * k);
-    this.outlined(`${tx(TOOL_NAMES.bulldozer)} ×1`, wide.x + 168, wide.y + wide.h / 2, 20, '#ffffff', 'center', 108);
-    this.priceTag({ x: wide.x + wide.w - 136, y: wide.y + (wide.h - 38 * k) / 2, w: 120, h: 38 * k }, TOOL_PRICES.bulldozer);
-    c.restore();
-    y += wide.h + gap;
-    const pack = { x: 14, y, w: 362, h: 110 * k };
-    this.hit('pack', pack);
-    c.save(); this.pressScale('pack', pack);
-    this.pageArt.nine(c, 'card_pack', pack.x, pack.y, pack.w, pack.h);
-    this.outlined(tx('新手礼包'), pack.x + 22, pack.y + 30 * k, 20, '#ffffff', 'left', 236);
-    this.pageArt.fit(c, 'ribbon_limit', pack.x + pack.w - 46, pack.y + 14, 84, 30);
-    this.text(tx('限购1次'), pack.x + pack.w - 40, pack.y + 13, 12, '#5c3809', 'center', 800, 60);
-    (['hint', 'rotate', 'refresh'] as const).forEach((kind, i) => {
-      const ix = pack.x + 36 + i * 70, iy = pack.y + pack.h * .68;
-      this.pageArt.fit(c, `icon_${kind}` as PageSprite, ix, iy, 34, 32);
-      this.outlined(`×${PACK_CONTENTS[kind]}`, ix + 30, iy + 6, 15);
-    });
-    const packBtn = { x: pack.x + pack.w - 132, y: pack.y + pack.h * .44, w: 116, h: 40 * k };
-    if (this.meta.packBought) this.pageButton(null, 'btn_gray', packBtn, tx('已购买'), 17);
-    else this.priceTag(packBtn, PACK_PRICE);
-    c.restore();
-    y += pack.h + gap;
-    if (!this.adsOn) return;
-    const free = { x: 14, y, w: 362, h: 110 * k }, left = freeCoinsLeft(this.meta, now);
-    this.pageArt.nine(c, 'card_free', free.x, free.y, free.w, free.h);
-    this.pageArt.fit(c, 'icon_coin_pile', free.x + 48, free.y + free.h / 2, 66 * k, 58 * k);
-    this.outlined(tx('免费金币'), free.x + 153, free.y + free.h * .28, 20, '#ffffff', 'center', 134);
-    this.text(tx('看视频领 {0} 金币', FREE_COINS), free.x + 153, free.y + free.h * .55, 13, '#ffffff', 'center', 700, 134);
-    this.text(tx('今日剩余 {0} 次', left), free.x + 153, free.y + free.h * .78, 12, '#cfe0ff', 'center', 600, 134);
-    const btn = { x: free.x + free.w - 136, y: free.y + (free.h - 48 * k) / 2, w: 124, h: 48 * k };
-    if (left > 0) this.pageButton('free', 'btn_gold', btn, tx('免费领'), 19, this.noAds ? undefined : 'icon_video');
-    else this.pageButton(null, 'btn_gray', btn, tx('明日再来'), 17);
-  }
-  private priceTag(r: Rect, price: number) {
-    const c = this.ctx;
-    if (!this.pageArt.nine(c, 'btn_price', r.x, r.y, r.w, r.h)) this.panel(r, '#2d86ef', r.h / 2);
-    // Coin + number centred as one group on the pill's face, which sits a little above the box centre (lower lip).
-    const size = Math.min(20, r.h * .62), label = String(price), iw = r.h * .8, gap = 4, cy = r.y + r.h / 2 - r.h * .04;
-    c.font = `800 ${size}px ${FONT}`;
-    const tw = typeof c.measureText === 'function' ? c.measureText(label).width : label.length * size * .6;
-    const left = r.x + (r.w - iw - gap - tw) / 2;
-    this.pageArt.fit(c, 'icon_coin', left + iw / 2, cy, iw, r.h * .7);
-    this.outlined(label, left + iw + gap, cy, size, '#ffffff', 'left');
+    // A slim clay scroll bar while the list is longer than the view.
+    if (this.shopHeight > view.h + 4) {
+      const track = { x: 382, y: view.y + 6, w: 5, h: view.h - 12 }, k = view.h / this.shopHeight;
+      this.pageArt.nine(c, 'scroll_track', track.x, track.y, track.w, track.h);
+      const thumbH = Math.max(30, track.h * k), thumbY = track.y + (track.h - thumbH) * (this.shopScroll / Math.max(1, this.shopHeight - view.h));
+      this.pageArt.nine(c, 'scroll_thumb', track.x, thumbY, track.w, thumbH);
+    }
   }
   private star(x: number, y: number, r: number, color = '#ffd77c') {
     const c = this.ctx; c.beginPath();
@@ -3222,8 +3427,8 @@ export class GameApp {
       c.save(); c.globalAlpha = t > .7 ? (1 - t) / .3 : 1;
       c.translate(f.x, f.y - t * 30); c.scale(pop, pop);
       if (f.sprites && this.praiseArt.drawRun(c, f.sprites, 0, 0, f.size * (f.sprites.length === 1 ? 1.5 : 1.15), -2)) { c.restore(); continue; }
-      c.font = `850 ${f.size}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
-      c.lineWidth = Math.max(3, f.size * .22); c.strokeStyle = '#142052'; c.strokeText(tx(f.text), 0, 0);
+      c.font = `850 ${f.size}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.shadowColor = '#5a332288'; c.shadowBlur = f.size * .18; c.shadowOffsetY = f.size * .08;
       c.fillStyle = f.color; c.fillText(tx(f.text), 0, 0); c.restore();
     }
   }
@@ -3232,19 +3437,22 @@ export class GameApp {
     for (const p of cells) {
       const now = start + this.clearDelay({ cx, cy }, p) + FEEL.clearFlash;
       const tone = TONES[(p.tone ?? 0) % TONES.length];
+      // Clay crumbs (P04): chunks of the cleared tile itself fly up and fall; now and then a gold spark.
       for (let i = 0; i < (combo > 1 ? 4 : 3); i++) {
-        const angle = Math.random() * Math.PI * 2, speed = 35 + Math.random() * (combo > 1 ? 155 : 115);
+        const angle = -Math.PI / 2 + (Math.random() - .5) * 2.4, speed = 60 + Math.random() * (combo > 1 ? 150 : 110), piece = .26 + Math.random() * .2;
         this.particles.push({ x: this.board.x + (p.x + .5) * this.cell, y: this.board.y + (p.y + .5) * this.cell,
-          vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 65, size: 1.8 + Math.random() * 3.2,
-          color: i === 0 ? tone.light : i === 1 ? tone.base : '#ecfbff', born: now, life: 430 + Math.random() * 270,
-          star: i === 0 && (p.x + p.y) % 3 === 0 });
+          vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, size: this.cell * (.2 + Math.random() * .16),
+          color: tone.base, born: now, life: 520 + Math.random() * 260, shard: (p.tone ?? 0) % TONES.length,
+          crop: [Math.random() * (1 - piece), Math.random() * (1 - piece), piece] });
       }
+      if ((p.x + p.y) % 3 === 0) this.particles.push({ x: this.board.x + (p.x + .5) * this.cell, y: this.board.y + (p.y + .5) * this.cell,
+        vx: (Math.random() - .5) * 120, vy: -70 - Math.random() * 90, size: 3 + Math.random() * 2, color: '#ffc93a', born: now, life: 500, star: true });
     }
     this.particles = this.particles.slice(-200);
   }
   private celebrate() {
     const now = Date.now();
-    for (let i = 0; i < 45; i++) this.particles.push({ x: 50 + Math.random() * 290, y: this.board.y + Math.random() * 60, vx: (Math.random() - .5) * 130, vy: -30 - Math.random() * 140, size: 2 + Math.random() * 4, color: ['#7ce9ff', '#c397ff', '#ffcf81'][i % 3], born: now, life: 900 + Math.random() * 500 });
+    for (let i = 0; i < 45; i++) this.particles.push({ x: 50 + Math.random() * 290, y: this.board.y + Math.random() * 60, vx: (Math.random() - .5) * 130, vy: -30 - Math.random() * 140, size: 2 + Math.random() * 4, color: ['#f75e58', '#fdc321', '#75d239', '#2d86ef', '#b857e9'][i % 5], born: now, life: 900 + Math.random() * 500 });
     this.particles = this.particles.slice(-160);
   }
   private drawParticles(now: number) {
@@ -3257,6 +3465,14 @@ export class GameApp {
         c.beginPath(); c.arc(p.x + p.vx * e, p.y + p.vy * e, p.size * (1 + k), 0, Math.PI * 2); c.fill(); c.restore();
         continue;
       }
+      if (p.shard !== undefined && p.crop) {
+        const e = (now - p.born) / 1000, [u, v, k] = p.crop;
+        c.save(); c.globalAlpha = Math.min(1, (p.life - (now - p.born)) / 200);
+        c.translate(p.x + p.vx * e, p.y + p.vy * e + 520 * e * e); c.rotate(e * (p.vx > 0 ? 6 : -6));
+        if (!this.pageArt.part(c, TILE_IDS[p.shard], u, v, k, k, -p.size / 2, -p.size / 2, p.size, p.size)) { c.fillStyle = p.color; c.fillRect(-p.size / 2, -p.size / 2, p.size, p.size); }
+        c.restore();
+        continue;
+      }
       if (p.chip && this.pageArt.has(p.chip)) {
         const e = (now - p.born) / 1000;
         c.save(); c.globalAlpha = Math.min(1, (p.life - (now - p.born)) / 180);
@@ -3264,7 +3480,7 @@ export class GameApp {
         this.pageArt.fit(c, p.chip, 0, 0, p.size, p.size); c.restore();
         continue;
       }
-      const elapsed = (now - p.born) / 1000; c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(1, (p.life - (now - p.born)) / 200); c.shadowColor = p.color; c.shadowBlur = p.star ? 8 : 3; c.translate(p.x + p.vx * elapsed, p.y + p.vy * elapsed + 150 * elapsed * elapsed); c.rotate(elapsed * 3); c.fillStyle = p.color; if (p.star) this.star(0, 0, p.size * 1.4, p.color); else c.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * .65); c.restore();
+      const elapsed = (now - p.born) / 1000; c.save(); c.globalAlpha = Math.min(1, (p.life - (now - p.born)) / 200); c.shadowColor = p.color; c.shadowBlur = p.star ? 6 : 0; c.translate(p.x + p.vx * elapsed, p.y + p.vy * elapsed + 150 * elapsed * elapsed); c.rotate(elapsed * 3); c.fillStyle = p.color; if (p.star) this.star(0, 0, p.size * 1.4, p.color); else c.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * .65); c.restore();
     }
   }
 }

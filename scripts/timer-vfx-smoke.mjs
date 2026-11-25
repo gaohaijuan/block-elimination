@@ -81,16 +81,25 @@ try {
     };
     // Page-art goal icons (e.g. goal_lines) are drawn through PageArt.fit.
     const fit = g.pageArt.fit;
+    let fitting = false;
     g.pageArt.fit = function (ctx, id, cx, cy, w, h) {
-      const size = fit.call(this, ctx, id, cx, cy, w, h);
+      fitting = true;
+      let size; try { size = fit.call(this, ctx, id, cx, cy, w, h); } finally { fitting = false; }
       if (recording) sprites.push({ id, left: cx - size.w / 2, right: cx + size.w / 2, top: cy - size.h / 2, bottom: cy + size.h / 2 });
       return size;
     };
+    // Colour goals show the board tile itself, drawn whole through PageArt.draw.
+    const pageDraw = g.pageArt.draw;
+    g.pageArt.draw = function (ctx, id, x, y, w, h) {
+      const drawn = pageDraw.call(this, ctx, id, x, y, w, h);
+      if (recording && drawn && !fitting) sprites.push({ id, left: x, right: x + w, top: y, bottom: y + h });
+      return drawn;
+    };
     if (modal) g.drawModal = function () { recording = true; try { return drawModal.call(this); } finally { recording = false; } };
-    try { g.draw(); } finally { g.ctx.fillText = original; g.assets.draw = draw; g.drawModal = drawModal; g.pageArt.fit = fit; }
+    try { g.draw(); } finally { g.ctx.fillText = original; g.assets.draw = draw; g.drawModal = drawModal; g.pageArt.fit = fit; g.pageArt.draw = pageDraw; }
     // Level results draw at full size and scale as a whole (resultLayout), so labels are compared with the unscaled sheet.
     const layout = g.levelDefinition ? g.resultLayout() : { b: g.modalRect(), k: 1 };
-    return { labels, sprites, board: g.board, scale: g.scale, modal: layout.b, sheet: { top: layout.b.y - 41 * layout.k, bottom: layout.b.y + layout.b.h * layout.k }, buttons: g.modalButtons(),
+    return { labels, sprites, board: g.board, scale: g.scale, modal: layout.b, cells: g.goalLayout().cells, sheet: { top: layout.b.y - 41 * layout.k, bottom: layout.b.y + layout.b.h * layout.k }, buttons: g.modalButtons(),
       safeTop: g.safeTop, safeBottom: g.logicalH - g.safeBottom };
   }, modal);
   const definitions = [1, 2, 3].map(count => LEVELS.find(level => level.goals.length === count));
@@ -102,15 +111,16 @@ try {
       assert.ok(definition); await start(definition);
       const result = await measure(), count = definition.goals.length;
       const labels = result.labels.filter(label => label.y < result.board.y), tasks = labels.filter(label => !/^第\s*\d+\s*关$/.test(label.text));
-      assert.equal(tasks.length, count * 2, 'the task strip contains only actual goals, without a timing placeholder');
+      // B goal plate (B_game): each goal is its icon and progress side by side, centred in its own cell.
+      assert.equal(tasks.length, count, 'the task strip contains only actual goals, without a timing placeholder');
       assert.ok(!tasks.some(label => /倒计时|自由规划|不限时|时间|\d+:\d\d/.test(label.text)));
-      const captions = tasks.filter(label => !/^\d+\/\d+$/.test(label.text)).sort((a, b) => a.x - b.x);
       const progress = tasks.filter(label => /^\d+\/\d+$/.test(label.text)).sort((a, b) => a.left - b.left);
-      const icons = result.sprites.filter(sprite => sprite.top < result.board.y && /^(tile_|goal_star_outline|goal_lines|goal_crate|goal_bomb|goal_combo)/.test(sprite.id)).sort((a, b) => a.left - b.left);
-      assert.equal(captions.length, count); assert.equal(progress.length, count); assert.equal(icons.length, count);
+      const icons = result.sprites.filter(sprite => sprite.top < result.board.y && /^(tile_|goal_)/.test(sprite.id)).sort((a, b) => a.left - b.left);
+      assert.equal(progress.length, count); assert.equal(icons.length, count);
       for (let i = 0; i < count; i++) {
-        assert.ok(Math.abs(captions[i].x - (21 + 348 * (i + .5) / count)) < .01, 'goal groups spread evenly over the full strip');
-        assert.ok(progress[i].left - icons[i].right >= 3 && progress[i].left - icons[i].right <= 6, 'each icon keeps a small clear gap before its progress');
+        const cell = result.cells[i], middle = (icons[i].left + progress[i].right) / 2;
+        assert.ok(Math.abs(middle - (cell.x + cell.w / 2)) < 4, 'each goal group sits in the middle of its cell');
+        assert.ok(progress[i].left - icons[i].right >= 3 && progress[i].left - icons[i].right <= 14, 'each icon keeps a small clear gap before its progress');
       }
       const boxes = [...labels, ...icons], overlap = (a, b) => Math.min(a.right, b.right) > Math.max(a.left, b.left) + .1 &&
         Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top) + .1;
@@ -134,7 +144,8 @@ try {
         }, definition.starScores[2]);
         const win = await measure(true);
         assert.ok(win.labels.every(label => !/时间奖励|倒计时|剩余.*秒/.test(label.text)), 'settlement has no time bonus text');
-        assert.ok(win.labels.every(label => label.left >= 0 && label.right <= 390 && label.top >= win.modal.y && label.bottom <= win.modal.y + win.modal.h), 'multi-goal settlement text is not clipped');
+        // The ribbon's words (written on the B ribbon) sit above the panel edge, inside the sheet's ribbon allowance.
+        assert.ok(win.labels.every(label => label.left >= 0 && label.right <= 390 && label.top >= win.sheet.top && label.bottom <= win.modal.y + win.modal.h), 'multi-goal settlement text is not clipped');
         assert.ok(win.buttons.every(r => r.y >= win.safeTop && r.y + r.h <= win.safeBottom), 'settlement actions remain inside native safe areas');
         assert.ok(win.sheet.top >= win.safeTop && win.sheet.bottom <= win.safeBottom, 'scaled settlement sheet and ribbon stay inside native safe areas');
         await page.screenshot({ path: `.local/qa/timer-vfx/unlimited-win-${count}-goals-320.png` }); wins.push({ count, ...win });

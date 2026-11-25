@@ -17,7 +17,8 @@
 - **内购**:`@capgo/native-purchases` 7.19.3(Play 结算库 8.3)。商品表与规则见 SYSTEMS.md §5;Play 后台要按表建 8 个“一次性商品”(id 必须一字不差)。电脑预览用假结算(立即成功)。
 - **数据统计**:`src/services/analytics.ts` 已埋点(level_start / level_end / endless_end / tutorial_complete / ad_rewarded / ad_interstitial / shop_open / purchase_granted)。要真正上报:建 Firebase 项目(公司账号)→ 下载 `google-services.json` 放进 `android/app/` → `npm i @capacitor-firebase/analytics@7.5.0 firebase` → `npx cap sync android`。没装之前什么都不发。
 - **返回键**:`@capacitor/app` 的 backButton → `GameApp.back()`:先关弹窗/页面,游戏中打开暂停菜单,主页上才退出 App。
-- **目标版本**:compileSdk / targetSdk 36(Google Play 2026-08-31 起的要求),需要 SDK platform 36。target 35 起强制全面屏:`capacitor.config.json` 的 `adjustMarginsForEdgeToEdge: "force"` 让网页避开状态栏和导航栏,栏位显示游戏蓝(`colors.xml` gameBackground)。
+- **目标版本**:compileSdk / targetSdk 36(Google Play 2026-08-31 起的要求),需要 SDK platform 36。target 35 起强制全面屏:`capacitor.config.json` 的 `adjustMarginsForEdgeToEdge: "force"` 让网页避开状态栏和导航栏,栏位显示页面杏色(`colors.xml` gameBackground #EBC5AF,0.5.0 起)。
+- **图标与启动图**(0.5.0 起):用户 2026-11-25 定 I07_3(赤陶纯色底、3×3 黏土方块、中间一横一竖五块十字炸开)。`store/icon_512.png` 是 Play 的 512 高清图标,`store/feature_graphic.png` 是 1024×500 置顶大图(L2 Logo)。`npm run mobile:icons` 由 icon_512 生成桌面图标:旧版满版、圆形版缩到 86% 再裁圆、自适应图标前景缩到 60%(圆形和圆角方形遮罩下四角方块都完整),底色 #D98060;启动图是 L2 Logo 放在杏色上。
 - 存档:WebView 的 localStorage(与网页版同一套 `wood-blocks.*.v1` 键),卸载 App 会清空。
 - 排行榜:商店版暂不可用(显示未连接),和网页版一样。
 
