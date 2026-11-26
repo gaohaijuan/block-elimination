@@ -145,7 +145,6 @@ const catalog: readonly string[] = [
   "Míralo entero para reclamar",
   "Prueba · Sin gastar monedas",
   "Compra 1 por {0} monedas",
-  "Superados {0}/{1}",
   "Seguir nivel {0}",
   "Rejugar nivel {0}",
   "Nuevo reto",

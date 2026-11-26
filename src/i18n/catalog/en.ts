@@ -145,7 +145,6 @@ const catalog: readonly string[] = [
   "Watch to the end to claim",
   "Test claim · No coins spent",
   "Buy 1 for {0} coins",
-  "Cleared {0}/{1}",
   "Continue Level {0}",
   "Replay Level {0}",
   "New Challenge",

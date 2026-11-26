@@ -145,7 +145,6 @@ const catalog: readonly string[] = [
   "Almak için sonuna kadar izle",
   "Test · Altın harcanmaz",
   "{0} altına 1 al",
-  "Geçilen {0}/{1}",
   "Bölüm {0}'e devam",
   "Bölüm {0}'i tekrar oyna",
   "Yeni meydan okuma",

@@ -145,7 +145,6 @@ const catalog: readonly string[] = [
   "Guarda fino alla fine per riscattare",
   "Test · Senza monete",
   "1 per {0} monete",
-  "Superati {0}/{1}",
   "Continua liv. {0}",
   "Rigioca liv. {0}",
   "Nuova sfida",

@@ -145,7 +145,6 @@ const catalog: readonly string[] = [
   "Xem hết để nhận",
   "Thử · Không trừ xu",
   "Mua 1 với {0} xu",
-  "Đã qua {0}/{1}",
   "Tiếp màn {0}",
   "Chơi lại màn {0}",
   "Thử thách mới",

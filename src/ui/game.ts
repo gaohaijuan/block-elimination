@@ -134,6 +134,12 @@ const TONES = [
 ];
 /** Font stack for the current language (src/i18n); reset when the language changes. */
 let FONT = fontStack();
+/** Runs of Latin (with Vietnamese and punctuation) and of every other script; each gets its own bold check. */
+const SCRIPT_RUNS = /[\u0000-\u036f\u1e00-\u1eff\u2000-\u206f]+|[^\u0000-\u036f\u1e00-\u1eff\u2000-\u206f]+/g;
+const LATIN_RUN = /^[\u0000-\u036f\u1e00-\u1eff\u2000-\u206f]/;
+const BOLD_SAMPLE: Partial<Record<Locale, string>> = { 'zh-Hant': '國', ko: '한', th: 'ก', ru: 'Ж' };
+/** Stroke that stands in for a missing bold face, as a share of the font size (half of it lands outside the glyph). */
+const FAUX_BOLD = .055;
 // Difficulty tuner (docs/TUNER.md): names for curve roles and verdicts, and the live check's games per bot.
 const ROLE_NAMES: Record<string, string> = { learn: '学习', easy: '简单', normal: '普通', hard: '困难', boss: 'Boss' };
 const VERDICT_NAMES: Record<TunerVerdict, string> = { ok: '达标', easy: '偏易', hard: '偏难' };
@@ -1458,7 +1464,7 @@ export class GameApp {
       const g = this.ctx; g.shadowColor = shadow.color; g.shadowBlur = shadow.blur; g.shadowOffsetY = shadow.offsetY ?? 0;
       if (typeof fill === 'string') { this.text(text, w / 2, h / 2, size, fill, 'center', weight, maxWidth); return; }
       g.font = `${weight} ${size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillStyle = fill(g, h / 2 - size / 2, h / 2 + size / 2); g.fillText(text, w / 2, h / 2, maxWidth);
+      g.fillStyle = fill(g, h / 2 - size / 2, h / 2 + size / 2); this.fillWords(g, text, w / 2, h / 2, maxWidth, weight, size);
     });
   }
   private rounded(x: number, y: number, w: number, h: number, r: number) {
@@ -1522,7 +1528,54 @@ export class GameApp {
   private text(text: string, x: number, y: number, size = 14, color = C.ink, align: CanvasTextAlign = 'left', weight = 400, maxWidth?: number) {
     const c = this.ctx, room = this.fitFont(text, weight, size, x, align, maxWidth);
     c.textAlign = align; c.fillStyle = color;
-    if (room) c.fillText(text, x, this.inkY(text, y), room); else c.fillText(text, x, this.inkY(text, y));
+    this.fillWords(c, text, x, this.inkY(text, y), room, weight, size);
+  }
+  /**
+   * Redmi (2026-11-26): its Chinese font has no bold face, so weight 800 drew regular Chinese beside bold digits and every
+   * page looked thin. Checked once per font stack by drawing a sample at 400 and 800: a script whose bold adds no ink
+   * is thickened with a stroke of the words' own colour (not an outline).
+   */
+  private boldCheck: { font: string; latin: boolean; other: boolean } | null = null;
+  private boldMissing() {
+    if (this.boldCheck?.font === FONT) return this.boldCheck;
+    const check = { font: FONT, latin: false, other: false };
+    try {
+      const g = this.options.createLayer?.(120, 60)?.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | null | undefined;
+      if (g && typeof g.getImageData === 'function') {
+        const ink = (weight: number, sample: string) => {
+          g.clearRect(0, 0, 120, 60); g.font = `${weight} 40px ${FONT}`; g.textBaseline = 'middle'; g.fillStyle = '#000'; g.fillText(sample, 4, 30);
+          const data = g.getImageData(0, 0, 120, 60).data;
+          let sum = 0; for (let i = 3; i < data.length; i += 4) sum += data[i];
+          return sum;
+        };
+        const thin = (sample: string) => { const regular = ink(400, sample); return regular > 0 && ink(800, sample) < regular * 1.08; };
+        check.latin = thin('Hg'); check.other = thin(BOLD_SAMPLE[getLocale()] ?? '国');
+      }
+    } catch { /* No layer to measure on: draw as the font gives it. */ }
+    return (this.boldCheck = check);
+  }
+  /** fillText, then for bold words in a script without a real bold (boldMissing) a stroke over just those runs. */
+  private fillWords(c: CanvasRenderingContext2D, text: string, x: number, y: number, room: number | undefined, weight: number, size: number) {
+    if (room) c.fillText(text, x, y, room); else c.fillText(text, x, y);
+    if (weight < 600 || !text || typeof c.strokeText !== 'function' || typeof c.measureText !== 'function') return;
+    const missing = this.boldMissing();
+    if (!missing.latin && !missing.other) return;
+    const runs = [...text.matchAll(SCRIPT_RUNS)], thin = runs.filter(run => LATIN_RUN.test(run[0]) ? missing.latin : missing.other);
+    if (!thin.length) return;
+    c.save();
+    c.shadowColor = 'rgba(0,0,0,0)'; c.lineJoin = 'round'; c.strokeStyle = c.fillStyle; c.lineWidth = size * FAUX_BOLD;
+    if (thin.length === runs.length) { if (room) c.strokeText(text, x, y, room); else c.strokeText(text, x, y); }
+    else {
+      // Each run where the whole line puts it, squeezed alike when the line is held to `room`.
+      const full = c.measureText(text).width, k = room && full > room ? room / full : 1, align = c.textAlign;
+      const left = align === 'center' ? x - full * k / 2 : align === 'right' || align === 'end' ? x - full * k : x;
+      c.textAlign = 'left';
+      for (const run of thin) {
+        const at = left + c.measureText(text.slice(0, run.index)).width * k;
+        if (k < 1) c.strokeText(run[0], at, y, c.measureText(run[0]).width * k); else c.strokeText(run[0], at, y);
+      }
+    }
+    c.restore();
   }
   /**
    * Sets the baseline so the glyphs' ink is vertically centred on y. Canvas 'middle' centres the font's em box instead,
@@ -2310,12 +2363,12 @@ export class GameApp {
     return (this.mapNodesCache = nodes);
   }
   private mapHeight() { const nodes = this.mapNodes(); return nodes[nodes.length - 1].wy + MAP_TOP; }
-  /** Where levels are fully in view: under the progress sign, above the continue button. */
+  /** Where levels are fully in view: under the back button, above the continue button. */
   private mapView(): Rect {
-    const b = this.levelMenuRect(), top = b.y + 50, bottom = b.y + b.h - 70;
+    const b = this.levelMenuRect(), top = b.y, bottom = b.y + b.h - 70;
     return { x: -this.offsetX / this.scale, y: top, w: this.width / this.scale, h: bottom - top };
   }
-  /** The map fills the whole screen; the back button, the sign and the continue button sit on it (as in Sweet Triple). */
+  /** The map fills the whole screen; the back button and the continue button sit on it (as in Sweet Triple). */
   private mapScreen(): Rect { return { x: -this.offsetX / this.scale, y: 0, w: this.width / this.scale, h: this.logicalH }; }
   /** Scroll that puts level `index` a little below the middle of the view, so a few levels ahead show. */
   private mapScrollFor(index: number) { return this.mapNodes()[Math.max(0, Math.min(LEVELS.length - 1, index))].wy - this.mapView().h * .42; }
@@ -2395,9 +2448,11 @@ export class GameApp {
         : !unlocked ? 'node_locked' : current ? 'node_current' : 'node_done';
       const grow = current && node.kind === 'normal' ? 1.18 : 1;
       if (!this.pageArt.fit(c, sprite, cx, cy, r.w * grow, r.h * grow).w) this.panel(r, unlocked ? '#f6dcc0' : '#b8b0a8', r.w / 2, '#d9b59b');
-      const size = node.kind === 'boss' ? 24 : node.kind === 'hard' ? 22 : 20, numberY = r.y + r.h * (done ? .36 : .44);
-      this.text(String(level.number), cx - (unlocked ? 0 : 6), numberY, size, unlocked ? C.ink : '#5f5650', 'center', 800);
-      if (!unlocked) this.pageArt.fit(c, 'lock_small', cx + r.w * .36, cy + 6, 16, 19);
+      // The number on the middle of the stone disc (47% down the art, the bigger current one 49%), the lock on the
+      // disc's lower-right rim (user 2026-11-26: numbers were pushed left of centre for the lock).
+      const size = node.kind === 'boss' ? 24 : node.kind === 'hard' ? 22 : 20, numberY = r.y + r.h * (done ? .36 : sprite === 'node_current' ? .49 : .47);
+      this.text(String(level.number), cx, numberY, size, unlocked ? C.ink : '#5f5650', 'center', 800);
+      if (!unlocked) this.pageArt.fit(c, 'lock_small', cx + r.w * .31, r.y + r.h * .76, 16, 19);
       if (done) {
         const earned = this.economy.levels[level.id]?.stars ?? 0, star = node.kind === 'boss' ? 14 : 12;
         for (let s = 0; s < 3; s++) this.pageArt.fit(c, s < earned ? 'icon_star_on' : 'icon_star_off', cx + (s - 1) * star * 1.1, r.y + r.h * .62, star, star);
@@ -2411,18 +2466,9 @@ export class GameApp {
       if (current && unlocked) this.pageArt.fit(c, 'flag_current', cx + r.w * .44, r.y + 2, 24, 28);
     });
     c.restore();
-    // Fixed chrome over the map: back button, the wooden chapter sign with progress, continue.
-    const b = this.levelMenuRect(), back = this.levelMenuButtons()[1];
+    // Fixed chrome over the map: back button and continue (the progress sign went, user 2026-11-26).
+    const back = this.levelMenuButtons()[1];
     this.pageArt.fit(c, 'btn_back', back.x + back.w / 2, back.y + back.h / 2, 44, 44);
-    const stars = Object.values(this.economy.levels).reduce((sum, level) => sum + (level.stars ?? 0), 0);
-    const sign = { x: 45, y: this.safeTop + 42, w: 300, h: 46 };
-    this.pageArt.fit(c, 'plaque_leaf_l', sign.x - 4, sign.y + sign.h / 2, 30, 32);
-    this.pageArt.fit(c, 'plaque_leaf_r', sign.x + sign.w + 4, sign.y + sign.h / 2, 30, 32);
-    if (!this.pageArt.nine(c, 'sign_chapter', sign.x, sign.y, sign.w, sign.h)) this.panel(sign, '#c98a52', 20);
-    const label = tx('已通关 {0}/{1}', completed, LEVELS.length), starText = `${stars}/${LEVELS.length * 3}`;
-    this.text(label, sign.x + 30, sign.y + sign.h / 2, 16, C.cream, 'left', 800, sign.w - 130);
-    this.pageArt.fit(c, 'icon_star_on', sign.x + sign.w - 92, sign.y + sign.h / 2, 22, 22);
-    this.text(starText, sign.x + sign.w - 78, sign.y + sign.h / 2, 16, C.cream, 'left', 800, 70);
     const resume = this.state.mode === 'level' && this.state.status === 'playing';
     this.pageButton(null, 'btn_terracotta', this.levelMenuButtons()[0],
       resume ? tx('继续 第{0}关', this.levelDefinition?.number ?? '') : completed === LEVELS.length ? tx('重玩 第{0}关', LEVELS.length) : tx('继续 第{0}关', next + 1), 24, 'icon_play');
@@ -3101,13 +3147,13 @@ export class GameApp {
       this.baked(`words|${text}|${font}|${align}|${baseline}|${color}|${room ?? 0}`, left, y - top, w, h, this.px(blur + drop) + 1, () => {
         const g = this.ctx; g.font = font; g.textAlign = align; g.textBaseline = baseline;
         g.shadowColor = '#5a332266'; g.shadowBlur = blur; g.shadowOffsetY = drop; g.fillStyle = color;
-        if (room) g.fillText(text, at, top, room); else g.fillText(text, at, top);
+        this.fillWords(g, text, at, top, room, 800, size);
       }, w, h, true);
       c.restore(); return;
     }
     if (color !== C.ink) { c.shadowColor = '#5a332266'; c.shadowBlur = blur; c.shadowOffsetY = drop; }
     c.fillStyle = color;
-    if (room) c.fillText(text, x, y, room); else c.fillText(text, x, y);
+    this.fillWords(c, text, x, y, room, 800, size);
     c.restore();
   }
   private pressScale(id: string, r: Rect) {

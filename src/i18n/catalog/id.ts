@@ -145,7 +145,6 @@ const catalog: readonly string[] = [
   "Tonton sampai habis untuk klaim",
   "Uji · Tanpa koin",
   "Beli 1 seharga {0} koin",
-  "Selesai {0}/{1}",
   "Lanjut level {0}",
   "Main lagi level {0}",
   "Tantangan baru",

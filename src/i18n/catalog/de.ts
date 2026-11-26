@@ -145,7 +145,6 @@ const catalog: readonly string[] = [
   "Bis zum Ende ansehen zum Abholen",
   "Test · Ohne Münzen",
   "1 für {0} Münzen",
-  "Geschafft {0}/{1}",
   "Weiter Level {0}",
   "Level {0} erneut",
   "Neue Herausforderung",

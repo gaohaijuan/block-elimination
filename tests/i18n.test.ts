@@ -25,7 +25,7 @@ test('t() translates, fills values and falls back to English, then the source', 
     assert.equal(t('第 {0} 关', 12), '第 12 关');
     setLocale('en');
     assert.equal(t('第 {0} 关', 12), 'Level 12');
-    assert.equal(t('已通关 {0}/{1}', 3, 200), 'Cleared 3/200');
+    assert.equal(t('今日已完成 {0}/{1}', 3, 5), 'Done today 3/5');
     assert.equal(t('没有这句'), '没有这句');
     setLocale('de');
     assert.equal(t('设置'), 'Einstellungen');

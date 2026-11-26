@@ -291,8 +291,42 @@ try {
     if (lang === 'en') assert.doesNotMatch(spoken.text + spoken.main, /[\u4e00-\u9fff]/, `${lang}: no Chinese left`);
     await reader.close();
   }
+  // Bold words on a device without a bold face (Redmi 2026-11-26: its Chinese font drew weight 800 regular, digits bold).
+  // The stand-in font draws every weight regular; the game finds that once and strokes bold words in their own colour.
+  const strokes = async (thin, force) => {
+    const tab = await context.newPage();
+    tab.on('pageerror', error => errors.push(error.message));
+    await tab.addInitScript(thin => {
+      localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true');
+      if (thin) {
+        const font = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'font');
+        Object.defineProperty(CanvasRenderingContext2D.prototype, 'font', { get: font.get, set(v) { font.set.call(this, String(v).replace(/^\s*(\d{3}|bold)\s+/, '400 ')); } });
+      }
+    }, thin);
+    await tab.goto(`http://127.0.0.1:${server.address().port}/?debug=1&test=off`);
+    await tab.waitForFunction(() => window.__game && !window.__game.booting);
+    const result = await tab.evaluate(force => {
+      const g = window.__game, check = g.boldMissing(), stroked = [], strokeText = CanvasRenderingContext2D.prototype.strokeText;
+      if (force) g.boldCheck = { ...check, ...force };
+      CanvasRenderingContext2D.prototype.strokeText = function (text, ...rest) { stroked.push({ text, color: this.strokeStyle, width: this.lineWidth, shadow: this.shadowColor }); return strokeText.call(this, text, ...rest); };
+      try { g.overlay = null; g.openLevels(); g.draw(); } finally { CanvasRenderingContext2D.prototype.strokeText = strokeText; }
+      return { check: { latin: check.latin, other: check.other }, stroked };
+    }, force);
+    await tab.close();
+    return result;
+  };
+  const real = await strokes(false);
+  assert.deepEqual(real.stroked, [], `a font with its own bold is drawn as is (${JSON.stringify(real.check)})`);
+  const thin = await strokes(true);
+  assert.deepEqual(thin.check, { latin: true, other: true }, 'no bold face found');
+  assert.ok(thin.stroked.some(s => s.text.includes('继续')) && thin.stroked.some(s => /^\d+$/.test(s.text)), 'the button and the level numbers thickened');
+  assert.ok(thin.stroked.every(s => s.shadow === 'rgba(0, 0, 0, 0)' && s.width > 0 && s.width < 2), 'a thin stroke without a shadow');
+  // Chinese without bold, digits with (the Redmi): only the Chinese runs get the stroke.
+  const mixed = await strokes(true, { latin: false, other: true });
+  assert.ok(mixed.stroked.some(s => s.text === '继续'), JSON.stringify(mixed.stroked.map(s => s.text)));
+  assert.ok(mixed.stroked.every(s => !/[0-9A-Za-z]/.test(s.text)), `digits keep their own bold: ${mixed.stroked.map(s => s.text).join(' ')}`);
   assert.deepEqual(errors, [], 'the new UI generates no browser errors');
-  console.log('Layout smoke passed: five props, compact/native safe areas, settings, inventory badges, coin purchases, ad outcomes, owned prop effects in both modes, and screen reader text in the player\'s language with the real level count.');
+  console.log('Layout smoke passed: five props, compact/native safe areas, settings, inventory badges, coin purchases, ad outcomes, owned prop effects in both modes, screen reader text in the player\'s language with the real level count, and bold words thickened where the font has no bold.');
 } finally {
   await browser?.close();
   await new Promise(resolve => server.close(resolve));

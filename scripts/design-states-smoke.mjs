@@ -141,6 +141,21 @@ try {
     return found;
   });
   assert.deepEqual(gaps, [], 'map tiles cover the whole screen at every scroll');
+  // Numbers on the middle of their stone disc, locked or not (user 2026-11-26: locked ones sat left of centre for the
+  // lock), and no progress sign over the map.
+  const marks = await page.evaluate(() => {
+    const g = window.__game, text = g.text, drawn = [], unlockAll = g.testUnlockAll;
+    g.scrollMapTo(0);
+    const read = () => { const words = []; g.text = function (w, x, y, ...rest) { words.push({ w: String(w), x, y }); return text.call(this, w, x, y, ...rest); }; try { g.draw(); } finally { delete g.text; } return words; };
+    drawn.push(...read());
+    g.testUnlockAll = false; drawn.push(...read().map(d => ({ ...d, locked: true }))); g.testUnlockAll = unlockAll; g.draw();
+    return { drawn, rects: g.levelButtons().slice(0, 6) };
+  });
+  for (const locked of [false, true]) marks.rects.forEach((r, i) => {
+    const number = marks.drawn.find(d => !!d.locked === locked && d.w === String(i + 1) && d.y > r.y && d.y < r.y + r.h);
+    assert.ok(number && Math.abs(number.x - (r.x + r.w / 2)) < .5, `level ${i + 1}${locked ? ' (locked)' : ''}: number centred (${JSON.stringify(number)})`);
+  });
+  assert.ok(!marks.drawn.some(d => /已通关|\/600/.test(d.w)), 'no progress sign');
   for (const index of [0, 62, 99]) {
     await page.evaluate(i => window.__game.scrollMapTo(i), index);
     await capture(`map-level-${index + 1}`);
