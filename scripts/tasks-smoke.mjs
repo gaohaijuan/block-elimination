@@ -1,8 +1,12 @@
 /**
  * Daily tasks through the real entries (user 2026-11-26: more tasks, done ones on top, no prize for finishing all,
- * names centred). Two fixed dates so the day's five tasks are known: 2026-12-03 (place, score, double, booster,
- * stars3) and 2026-12-08 (check-in first). Real drags count placements and points; a finished task moves to the top,
- * claiming pays 50 once and it stays above the unfinished ones; the check-in task counts the Daily Bonus claim.
+ * names centred; then "check the tasks can really be finished"). Fixed dates make the day's five tasks known, and
+ * together they cover all eleven kinds, each finished by real play and claimed on the Tasks page:
+ *   2027-05-07  place 40 · score 3000 · Endless run 1500 · combo 3 · double clear 2  — real drags in Endless
+ *   2027-01-10  play 3 · clear 30 lines · use 1 item · win 2 · three stars 1         — levels 1–3 by their routes,
+ *                                                                                      the Hint button, then Endless
+ *   2026-12-08  Daily Bonus first                                                     — its Go button and Claim
+ * Also: no prize for finishing all, a finished task moves to the top, claims pay 50 once, the home red dot.
  *   node scripts/tasks-smoke.mjs
  */
 import { chromium } from 'playwright';
@@ -13,6 +17,9 @@ import { once } from 'node:events';
 import { buildAll } from './build.mjs';
 import { serve } from './server.mjs';
 import { findHint } from '../src/core/game.ts';
+import { LEVELS } from '../src/core/levels.ts';
+import { TASK_POOL, tasksFor } from '../src/services/tasks.ts';
+import { t } from '../src/i18n/index.ts';
 
 await buildAll();
 await mkdir('.local/qa', { recursive: true });
@@ -20,7 +27,7 @@ const server = serve(0); await once(server, 'listening');
 const url = `http://127.0.0.1:${server.address().port}/?debug=1&test=off&device=plain`;
 const localChrome = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || (existsSync(localChrome) ? localChrome : undefined);
-const errors = [];
+const errors = [], report = [];
 let browser;
 
 async function open(date) {
@@ -31,98 +38,169 @@ async function open(date) {
   await page.goto(url);
   await page.waitForFunction(() => window.__game && !window.__game.booting && window.__game.hits.some(h => h.id === 'tasks'));
   await page.waitForTimeout(300);
-  const hits = () => page.evaluate(() => window.__game.hits.map(h => ({ id: h.id, y: h.rect.y })));
+  const g = fn => page.evaluate(fn);
+  const hits = () => g(() => window.__game.hits.map(h => ({ id: h.id, y: h.rect.y })));
+  const at = (x, y) => page.evaluate(([x, y]) => {
+    const game = window.__game, canvas = document.querySelector('canvas').getBoundingClientRect();
+    return { x: canvas.left + game.offsetX + x * game.scale, y: canvas.top + game.offsetY + y * game.scale };
+  }, [x, y]);
   const tap = async id => {
-    const point = await page.evaluate(id => {
-      const g = window.__game, hit = [...g.hits].reverse().find(h => h.id === id), canvas = document.querySelector('canvas').getBoundingClientRect();
-      return hit && { x: canvas.left + g.offsetX + (hit.rect.x + hit.rect.w / 2) * g.scale, y: canvas.top + g.offsetY + (hit.rect.y + hit.rect.h / 2) * g.scale };
-    }, id);
-    assert.ok(point, `no button "${id}" (have: ${(await hits()).map(h => h.id).join(', ')})`);
-    await page.mouse.click(point.x, point.y);
-    await page.waitForTimeout(100);
+    const r = await page.evaluate(id => [...window.__game.hits].reverse().find(h => h.id === id)?.rect, id);
+    assert.ok(r, `no button "${id}" (have: ${(await hits()).map(h => h.id).join(', ')})`);
+    const p = await at(r.x + r.w / 2, r.y + r.h / 2);
+    await page.mouse.click(p.x, p.y); await page.waitForTimeout(100);
   };
-  const texts = () => page.evaluate(() => {
-    const g = window.__game, values = [], original = g.ctx.fillText;
-    g.ctx.fillText = function (value, ...args) { values.push(String(value)); return original.call(this, value, ...args); };
-    try { g.draw(); } finally { g.ctx.fillText = original; }
+  /** Taps a rectangle the game lays out (result buttons, dock, lesson), like the other smokes. */
+  const press = async (method, index = 0) => {
+    const r = await page.evaluate(([m, i]) => { const v = window.__game[m](); return Array.isArray(v) ? v[i] : v; }, [method, index]);
+    assert.ok(r, `${method}[${index}]`);
+    const p = await at(r.x + r.w / 2, r.y + r.h / 2);
+    await page.mouse.click(p.x, p.y); await page.waitForTimeout(150);
+  };
+  const drag = async move => {
+    const r = await page.evaluate(m => {
+      const game = window.__game, piece = game.state.pieces[m.index], slot = game.slots[m.index];
+      const w = Math.max(...piece.cells.map(c => c.x + 1)), h = Math.max(...piece.cells.map(c => c.y + 1));
+      return { sx: slot.x + slot.w / 2, sy: slot.y + slot.h / 2, ex: game.board.x + (m.x + w / 2) * game.cell, ey: game.board.y + (m.y + h / 2) * game.cell };
+    }, move);
+    const s = await at(r.sx, r.sy), e = await at(r.ex, r.ey);
+    await page.mouse.move(s.x, s.y); await page.mouse.down(); await page.mouse.move(e.x, e.y, { steps: 2 }); await page.mouse.up();
+    await page.waitForTimeout(40);
+  };
+  const texts = () => g(() => {
+    const game = window.__game, values = [], original = game.ctx.fillText;
+    game.ctx.fillText = function (value, ...args) { values.push(String(value)); return original.call(this, value, ...args); };
+    try { game.draw(); } finally { game.ctx.fillText = original; }
     return values;
   });
-  const day = () => page.evaluate(() => window.__game.meta.tasks);
+  const state = () => g(() => window.__game.state);
+  const day = () => g(() => window.__game.meta.tasks);
+  const done = async () => { const d = await day(); return tasksFor(date).map((def, i) => d.progress[i] >= def.target); };
   /** Task buttons top to bottom (a claimed task has a stamp, no button). */
   const order = async () => (await hits()).filter(h => h.id.startsWith('task:')).sort((a, b) => a.y - b.y).map(h => Number(h.id.slice(5)));
-  if (await page.evaluate(() => window.__game.overlay) === 'checkin') await tap('close');
-  return { page, tap, texts, day, order, hits };
+  const home = async () => { await g(() => { const game = window.__game; game.goHome(); game.overlay = null; game.draw(); }); };
+  if (await g(() => window.__game.overlay) === 'checkin') await tap('close');
+  return { page, g, tap, press, drag, texts, state, day, done, order, home, date };
+}
+
+/** Real drags in Endless (best move each time; a lost run is restarted from its result) until `until()` holds. */
+async function playEndless(s, until, limit = 900) {
+  let moves = 0, runs = 1, bestRun = 0;
+  while (!(await until()) && moves < limit) {
+    const st = await s.state();
+    if (st.status === 'lost') {
+      bestRun = Math.max(bestRun, st.score);
+      await s.page.waitForTimeout(400); await s.press('modalButtons', 1); runs++;
+      assert.equal((await s.state()).status, 'playing', 'restarted from the result');
+      continue;
+    }
+    await s.drag(findHint(st)); moves++;
+  }
+  bestRun = Math.max(bestRun, (await s.state()).score);
+  return { moves, runs, bestRun };
+}
+
+/** Claims every task from the Tasks page by tapping its button; returns the coins paid. */
+async function claimAll(s) {
+  await s.home(); await s.tap('tasks');
+  assert.equal(await s.g(() => window.__game.overlay), 'tasks');
+  const before = await s.g(() => window.__game.economy.coins);
+  for (const i of await s.order()) await s.tap(`task:${i}`);
+  const paid = await s.g(() => window.__game.economy.coins) - before;
+  return paid;
 }
 
 try {
   browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
 
-  // 2026-12-03: place 40, score 3000, double clear 2, item 1, three stars 1.
-  const a = await open('2026-12-03');
+  // ---- 2027-05-07: place, score, Endless 1500, combo, double clear — all from one stretch of real Endless play.
+  const a = await open('2027-05-07');
+  assert.deepEqual((await a.day()).kinds, ['place', 'score', 'endless', 'combo', 'double']);
   await a.tap('tasks');
-  assert.equal(await a.page.evaluate(() => window.__game.overlay), 'tasks');
-  assert.deepEqual((await a.day()).kinds, ['place', 'score', 'double', 'booster', 'stars3']);
-  assert.deepEqual(await a.order(), [0, 1, 2, 3, 4], 'five tasks, each with its button');
   let shown = await a.texts();
-  assert.ok(shown.includes('今日已完成 0/5') && shown.includes('放置 40 个方块') && shown.includes('两行消除 2 次'), shown.join(' | '));
-  assert.ok(!shown.some(t => /宝箱|完成全部/.test(t)), 'no prize for finishing all tasks');
-  await a.page.screenshot({ path: '.local/qa/tasks-fresh.png' });
-
-  // Real drags in Endless count each placement and the points it scored.
+  assert.ok(shown.includes('今日已完成 0/5') && !shown.some(x => /宝箱|完成全部/.test(x)), 'no prize for finishing all tasks');
+  assert.deepEqual(await a.order(), [0, 1, 2, 3, 4]);
   await a.tap('close'); await a.tap('endless');
-  for (let i = 0; i < 3; i++) {
-    const move = findHint(await a.page.evaluate(() => window.__game.state));
-    const points = await a.page.evaluate(h => {
-      const g = window.__game, p = g.state.pieces[h.index];
-      const width = Math.max(...p.cells.map(c => c.x + 1)), height = Math.max(...p.cells.map(c => c.y + 1));
-      const slot = g.slots[h.index], rect = document.querySelector('canvas').getBoundingClientRect();
-      const at = (x, y) => ({ x: rect.left + g.offsetX + x * g.scale, y: rect.top + g.offsetY + y * g.scale });
-      return { start: at(slot.x + slot.w / 2, slot.y + slot.h / 2), end: at(g.board.x + (h.x + width / 2) * g.cell, g.board.y + (h.y + height / 2) * g.cell) };
-    }, move);
-    await a.page.mouse.move(points.start.x, points.start.y); await a.page.mouse.down();
-    await a.page.mouse.move(points.end.x, points.end.y, { steps: 8 }); await a.page.mouse.up();
-    await a.page.waitForTimeout(500);
-  }
-  const played = await a.day(), score = await a.page.evaluate(() => window.__game.state.score);
-  assert.equal(played.progress[0], 3, 'three placements');
-  assert.ok(score > 0 && played.progress[1] === score, `points counted (${played.progress[1]} of ${score})`);
-
-  // Finish "double clear" (third on the list): it moves to the top; claiming pays 50 once and keeps it above the rest.
-  await a.page.evaluate(() => { const g = window.__game; g.noteTask('double', 2); g.goHome(); g.overlay = null; g.draw(); });
-  assert.ok(await a.page.evaluate(() => window.__game.hits.some(h => h.id === 'tasks')), 'home');
+  const first = await playEndless(a, async () => (await a.done())[0]);
+  assert.equal((await a.day()).progress[0], 40, 'place: 40 real placements');
+  // A finished task goes to the top of the list.
+  await a.home(); await a.tap('tasks');
+  assert.equal((await a.order())[0], 0, 'place, finished, is listed first');
+  await a.tap('close'); await a.tap('endless');
+  const endless = await playEndless(a, async () => (await a.done()).every(Boolean));
+  assert.deepEqual(await a.done(), [true, true, true, true, true], `all five done by real play: ${JSON.stringify(await a.day())}`);
+  report.push(`05-07 Endless: ${first.moves + endless.moves} real moves, ${endless.runs} run(s), best run ${endless.bestRun} (place 40, score 3000, run 1500, combo 3, double 2)`);
+  // "Score 1500 in one run" counted in the middle of the run, not only when it ended.
+  assert.equal((await a.state()).status, 'playing');
+  await a.page.screenshot({ path: '.local/qa/tasks-endless-run.png' });
+  await a.home(); await a.page.waitForTimeout(150);
+  assert.ok(await a.g(() => window.__game.hits.some(h => h.id === 'tasks')));
   await a.tap('tasks');
-  assert.deepEqual(await a.order(), [2, 0, 1, 3, 4], 'the finished task is on top');
-  const coins = await a.page.evaluate(() => window.__game.economy.coins);
-  await a.tap('task:2');
-  assert.equal(await a.page.evaluate(() => window.__game.economy.coins), coins + 50);
-  assert.deepEqual(await a.order(), [0, 1, 3, 4], 'claimed: stamped, no button');
-  await a.page.evaluate(() => window.__game.noteTask('place', 40));
-  await a.page.evaluate(() => window.__game.draw());
-  const rows = await a.page.evaluate(() => window.__game.hits.filter(h => h.id.startsWith('task:')).map(h => [h.id, h.rect.y]));
-  const y = Object.fromEntries(rows);
-  assert.ok(y['task:0'] < y['task:1'], 'a task waiting to be claimed sits above the unfinished ones');
   shown = await a.texts();
-  assert.ok(shown.includes('今日已完成 1/5'));
-  await a.page.screenshot({ path: '.local/qa/tasks-done-on-top.png' });
-  await a.tap('task:0');
-  assert.equal(await a.page.evaluate(() => window.__game.economy.coins), coins + 100);
+  assert.ok(shown.includes('今日已完成 0/5'), shown.join(' | '));
+  assert.deepEqual(await a.order(), [0, 1, 2, 3, 4], 'five tasks waiting to be claimed');
+  await a.page.screenshot({ path: '.local/qa/tasks-all-claimable.png' });
+  assert.equal(await claimAll(a), 250, 'five claims, 50 each');
+  shown = await a.texts();
+  assert.ok(shown.includes('今日已完成 5/5'));
+  assert.deepEqual(await a.order(), [], 'every task stamped');
+  await a.tap('task:0').catch(() => undefined);
+  assert.equal(await claimAll(a), 0, 'nothing pays twice');
+  await a.home();
+  await a.page.screenshot({ path: '.local/qa/tasks-all-claimed.png' });
   await a.page.close();
 
-  // 2026-12-08: the check-in task counts the Daily Bonus claim and its Go button opens the check-in.
-  const b = await open('2026-12-08');
-  await b.tap('tasks');
-  assert.equal((await b.day()).kinds[0], 'checkin');
-  await b.tap('task:0');
-  assert.equal(await b.page.evaluate(() => window.__game.overlay), 'checkin', 'Go opens the Daily Bonus');
-  await b.tap('claim');
-  await b.tap('close');
-  await b.tap('tasks');
-  assert.equal((await b.day()).progress[0], 1, 'the check-in counted');
-  assert.deepEqual((await b.order())[0], 0, 'and its task is on top, ready to claim');
+  // ---- 2027-01-10: games 3, lines 30, item 1, wins 2, three stars 1 — levels 1–3 by their routes with the Hint button.
+  const b = await open('2027-01-10');
+  assert.deepEqual((await b.day()).kinds, ['games', 'lines', 'booster', 'wins', 'stars3']);
+  await b.tap('play');
+  for (let n = 0; n < 3; n++) {
+    const def = LEVELS[n];
+    if (n === 0) { await b.g(() => window.__game.scrollMapTo(0)); await b.press('levelButtons', 0); }
+    else await b.press('modalButtons', 0);
+    if (await b.g(() => window.__game.overlay) === 'lesson') await b.press('lessonButton');
+    assert.equal((await b.state()).level.id, def.id);
+    if (n === 0) {
+      // The Hint button in the dock spends one hint: "use 1 item".
+      const hints = await b.g(() => window.__game.economy.inventory.hint);
+      await b.press('dockButtons', 0);
+      assert.equal(await b.g(() => window.__game.economy.inventory.hint), hints - 1, 'a hint was used');
+    }
+    for (const move of def.solution) { await b.drag(move); if ((await b.state()).status === 'won') break; }
+    assert.equal((await b.state()).status, 'won', `${def.id} won`);
+    await b.page.waitForTimeout(300); await b.g(() => window.__game.draw());
+  }
+  let progress = (await b.day()).progress;
+  assert.deepEqual([progress[0], progress[2], progress[3], progress[4]], [3, 1, 2, 1], `three games, one item, wins and three stars: ${progress}`);
+  const linesFromLevels = progress[1];
+  // The rest of the 30 lines in Endless.
+  await b.home(); await b.tap('endless');
+  const lines = await playEndless(b, async () => (await b.done())[1]);
+  assert.deepEqual(await b.done(), [true, true, true, true, true]);
+  report.push(`01-10 levels 1–3 by real drags (3 games, 2 wins, 3 stars, 1 hint), ${linesFromLevels} lines there + ${lines.moves} Endless moves to 30`);
+  assert.equal(await claimAll(b), 250);
   await b.page.close();
 
+  // ---- 2026-12-08: the Daily Bonus task — Go opens the check-in; claiming it completes the task.
+  const c = await open('2026-12-08');
+  await c.tap('tasks');
+  assert.equal((await c.day()).kinds[0], 'checkin');
+  await c.tap('task:0');
+  assert.equal(await c.g(() => window.__game.overlay), 'checkin', 'Go opens the Daily Bonus');
+  await c.tap('claim'); await c.tap('close'); await c.tap('tasks');
+  assert.equal((await c.day()).progress[0], 1, 'the check-in counted');
+  assert.equal((await c.order())[0], 0, 'and its task is on top, ready to claim');
+  const coins = await c.g(() => window.__game.economy.coins);
+  await c.tap('task:0');
+  assert.equal(await c.g(() => window.__game.economy.coins), coins + 50);
+  report.push('12-08 Daily Bonus claimed from its Go button, task claimed');
+  await c.page.close();
+
+  const covered = new Set(['2027-05-07', '2027-01-10', '2026-12-08'].flatMap(d => tasksFor(d).map(x => x.kind)));
+  assert.deepEqual([...covered].sort(), Object.keys(TASK_POOL).sort(), 'all eleven task kinds covered');
   assert.deepEqual(errors, []);
-  console.log('Tasks smoke passed: five tasks a day, no all-tasks prize, real drags count placements and points, finished tasks on top (claimable, then claimed), claims pay 50 once, check-in task counts the Daily Bonus.');
+  for (const line of report) console.log(`  ${line}`);
+  console.log(`Tasks smoke passed: all ${covered.size} task kinds finished by real play and claimed (${Object.values(TASK_POOL).map(d => t(d.label, d.target)).join(' / ')}); no all-tasks prize; finished tasks on top; claims pay 50 once.`);
 } finally {
   await browser?.close();
   server.close();

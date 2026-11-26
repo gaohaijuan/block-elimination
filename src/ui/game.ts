@@ -1059,6 +1059,8 @@ export class GameApp {
     this.flashAt = Date.now();
     const lines = result.rows.length + result.columns.length;
     if (!wasTutorial) { this.noteTask('place'); if (result.gained > 0) this.noteTask('score', result.gained); }
+    // "Score N in one Endless run" counts once the run reaches N, not only when it ends (leaving early still counts).
+    if (!wasTutorial && this.state.mode === 'endless') this.noteTask('endless', this.state.score);
     if (lines && !wasTutorial) { this.noteTask('lines', lines); if (lines >= 2) this.noteTask('double'); if (this.state.combo > 1) this.noteTask('combo'); }
     const now = Date.now();
     const cx = result.placed.reduce((sum, p) => sum + p.x, 0) / result.placed.length;
