@@ -287,19 +287,17 @@ zh-Hans	en	zh-Hant	ja	ko	es	pt-BR	fr	de	it	ru	tr	id	th	vi
 打出 {0} 次连消	Make {0} combos	打出 {0} 次連消	コンボを{0}回決める	콤보 {0}회 만들기	Haz {0} combos	Faça {0} combos	Enchaîne {0} combos	Mache {0} Combos	Fai {0} combo	Сделайте {0} комбо	{0} kombo yap	Buat {0} kombo	ทำคอมโบ {0} ครั้ง	Tạo {0} combo
 无尽挑战一局得 {0} 分	Score {0} in one Endless run	無盡挑戰一局得 {0} 分	エンドレス1回で{0}点	무한 도전 한 판 {0}점	Haz {0} puntos en una partida Sin fin	Faça {0} pontos numa partida Infinito	Fais {0} points en une partie Sans fin	Erziele {0} Punkte in einer Endlos-Runde	Fai {0} punti in una partita Infinito	Наберите {0} очков за одну игру «Бесконечный»	Sonsuz modda tek oyunda {0} puan yap	Raih {0} poin dalam satu permainan Tanpa Akhir	ทำ {0} คะแนนในเกมไม่สิ้นสุดรอบเดียว	Đạt {0} điểm trong một ván Vô tận
 玩 {0} 局	Play {0} games	玩 {0} 局	{0}回プレイ	{0}판 플레이	Juega {0} partidas	Jogue {0} partidas	Joue {0} parties	Spiele {0} Runden	Gioca {0} partite	Сыграйте {0} игры	{0} oyun oyna	Main {0} kali	เล่น {0} รอบ	Chơi {0} ván
+放置 {0} 个方块	Place {0} blocks	放置 {0} 個方塊	ブロックを{0}個置く	블록 {0}개 놓기	Coloca {0} bloques	Coloque {0} blocos	Place {0} blocs	Setze {0} Blöcke	Piazza {0} blocchi	Поставьте {0} блоков	{0} blok yerleştir	Taruh {0} balok	วางบล็อก {0} ชิ้น	Đặt {0} khối
+两行消除 {0} 次	Double Clear {0} times	兩行消除 {0} 次	ダブル消し{0}回	두 줄 클리어 {0}회	Doble línea {0} veces	Linha dupla {0} vezes	Double ligne {0} fois	{0}-mal Doppelreihe	Doppia linea {0} volte	Двойная линия {0} раза	{0} kez çift temizleme	Dua baris {0} kali	ลบสองแถว {0} ครั้ง	Xóa hai hàng {0} lần
+累计得 {0} 分	Score {0} points in total	累計得 {0} 分	合計{0}点を獲得	누적 {0}점 획득	Suma {0} puntos en total	Some {0} pontos no total	Marque {0} points au total	Sammle insgesamt {0} Punkte	Totalizza {0} punti	Наберите всего {0} очков	Toplam {0} puan topla	Kumpulkan total {0} poin	สะสม {0} คะแนน	Ghi tổng cộng {0} điểm
+完成每日签到	Claim the Daily Bonus	完成每日簽到	ログインボーナスを受け取る	출석 보상 받기	Recoge el premio diario	Pegue o bônus diário	Récupère le bonus du jour	Hol dir den Tagesbonus	Ritira il bonus giornaliero	Заберите ежедневный бонус	Günlük ödülü al	Ambil bonus harian	รับรางวัลเช็คอินรายวัน	Nhận quà điểm danh
+今日已完成 {0}/{1}	Done today {0}/{1}	今日已完成 {0}/{1}	今日の達成 {0}/{1}	오늘 완료 {0}/{1}	Hechas hoy {0}/{1}	Feitas hoje {0}/{1}	Faites aujourd'hui {0}/{1}	Heute erledigt {0}/{1}	Fatti oggi {0}/{1}	Выполнено сегодня {0}/{1}	Bugün tamamlanan {0}/{1}	Selesai hari ini {0}/{1}	วันนี้ทำแล้ว {0}/{1}	Hôm nay đã xong {0}/{1}
 暂停	Paused	暫停	一時停止	일시 정지	Pausa	Pausado	Pause	Pause	Pausa	Пауза	Duraklatıldı	Jeda	หยุดชั่วคราว	Tạm dừng
 继续	Resume	繼續	再開	계속	Seguir	Continuar	Reprendre	Weiter	Riprendi	Дальше	Devam	Lanjut	เล่นต่อ	Tiếp tục
 重来	Restart	重來	やり直す	다시 시작	Reiniciar	Reiniciar	Recommencer	Neustart	Ricomincia	Заново	Yeniden	Ulangi	เริ่มใหม่	Chơi lại
 主页	Home	主頁	ホーム	홈	Inicio	Início	Accueil	Start	Home	Домой	Ana sayfa	Beranda	หน้าแรก	Trang chủ
-宝箱已打开:{0}	Chest opened: {0}	寶箱已打開：{0}	宝箱を開けた：{0}	상자 열기: {0}	Cofre abierto: {0}	Baú aberto: {0}	Coffre ouvert : {0}	Truhe geöffnet: {0}	Forziere aperto: {0}	Сундук открыт: {0}	Sandık açıldı: {0}	Peti dibuka: {0}	เปิดหีบแล้ว: {0}	Đã mở rương: {0}
 每日任务	Daily Tasks	每日任務	デイリータスク	일일 과제	Tareas diarias	Tarefas diárias	Tâches du jour	Tagesaufgaben	Compiti del giorno	Задания дня	Günlük görevler	Tugas harian	ภารกิจประจำวัน	Nhiệm vụ ngày
 {0} 后刷新	Resets in {0}	{0} 後重置	{0} 後にリセット	{0} 후 초기화	Se renueva en {0}	Renova em {0}	Nouvelles dans {0}	Neu in {0}	Nuovi tra {0}	Обновление через {0}	{0} sonra yenilenir	Diperbarui dalam {0}	รีเซ็ตใน {0}	Làm mới sau {0}
-打开宝箱	Open	打開寶箱	開ける	열기	Abrir	Abrir	Ouvrir	Öffnen	Apri	Открыть	Aç	Buka	เปิด	Mở
-免费双倍	Free ×2	免費雙倍	無料で×2	무료 ×2	Gratis ×2	Grátis ×2	Gratuit ×2	Gratis ×2	Gratis ×2	Бесплатно ×2	Ücretsiz ×2	Gratis ×2	ฟรี ×2	Miễn phí ×2
-双倍	×2	雙倍	×2	×2	×2	×2	×2	×2	×2	×2	×2	×2	×2	×2
-今天的宝箱已打开	Today's chest is open	今天的寶箱已打開	今日の宝箱は開けました	오늘 상자를 열었어요	Cofre de hoy abierto	Baú de hoje aberto	Coffre du jour ouvert	Heutige Truhe geöffnet	Forziere di oggi aperto	Сундук дня открыт	Bugünün sandığı açıldı	Peti hari ini sudah dibuka	เปิดหีบวันนี้แล้ว	Đã mở rương hôm nay
-完成全部 3 个任务	Finish all 3 tasks	完成全部 3 個任務	3つのタスクを全部達成	과제 3개 모두 완료	Completa las 3 tareas	Conclua as 3 tarefas	Termine les 3 tâches	Schaffe alle 3 Aufgaben	Completa i 3 compiti	Выполните все 3 задания	3 görevin hepsini bitir	Selesaikan 3 tugas	ทำภารกิจให้ครบ 3 อย่าง	Hoàn thành cả 3 nhiệm vụ
-{0} 金币 + 炸弹×{1}	{0} Coins + Bomb ×{1}	{0} 金幣 + 炸彈×{1}	{0}コイン＋爆弾×{1}	코인 {0} + 폭탄 ×{1}	{0} monedas + bomba ×{1}	{0} moedas + bomba ×{1}	{0} pièces + bombe ×{1}	{0} Münzen + Bombe ×{1}	{0} monete + bomba ×{1}	{0} монет + бомба ×{1}	{0} altın + bomba ×{1}	{0} koin + bom ×{1}	{0} เหรียญ + ระเบิด ×{1}	{0} xu + bom ×{1}
 领取	Claim	領取	受け取る	받기	Recoger	Pegar	Récupérer	Abholen	Riscuoti	Забрать	Al	Ambil	รับ	Nhận
 去完成	Go	去完成	挑戦	하러 가기	Ir	Ir	Aller	Los	Vai	Вперёд	Git	Ayo	ไปเลย	Đi
 任务	Tasks	任務	タスク	과제	Tareas	Tarefas	Tâches	Aufgaben	Compiti	Задания	Görevler	Tugas	ภารกิจ	Nhiệm vụ

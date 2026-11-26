@@ -1,4 +1,4 @@
-export const REWARD_PLACEMENTS = ['revive', 'refresh', 'rotate', 'bomb', 'bulldozer', 'hint', 'doubleCoins', 'stamina', 'checkinDouble', 'freeCoins', 'extraSlot', 'tasksDouble'] as const;
+export const REWARD_PLACEMENTS = ['revive', 'refresh', 'rotate', 'bomb', 'bulldozer', 'hint', 'doubleCoins', 'stamina', 'checkinDouble', 'freeCoins', 'extraSlot'] as const;
 export type RewardPlacement = typeof REWARD_PLACEMENTS[number];
 export type RewardResult = 'completed' | 'cancelled' | 'unavailable' | 'busy' | 'error';
 export interface RewardedGateway {

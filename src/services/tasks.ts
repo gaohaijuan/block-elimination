@@ -1,9 +1,8 @@
 /**
- * Daily tasks (docs/SYSTEMS.md §7): three small goals a day, picked from the date so every player gets the same set,
- * each paying coins; finishing all three opens a chest that a rewarded video can double.
- * Pure: the caller applies the returned rewards (meta.ts applyReward) and saves.
+ * Daily tasks (docs/SYSTEMS.md §7): five small goals a day, picked from the date so every player gets the same set,
+ * each paying coins. Pure: the caller applies the returned rewards (meta.ts applyReward) and saves.
  */
-export type TaskKind = 'lines' | 'wins' | 'booster' | 'stars3' | 'combo' | 'endless' | 'games';
+export type TaskKind = 'lines' | 'wins' | 'booster' | 'stars3' | 'combo' | 'endless' | 'games' | 'place' | 'double' | 'score' | 'checkin';
 import { N } from '../i18n/index.ts';
 
 export type TaskDef = { kind: TaskKind; target: number; label: string };
@@ -16,31 +15,40 @@ export const TASK_POOL: Readonly<Record<TaskKind, TaskDef>> = {
   combo: { kind: 'combo', target: 3, label: N('打出 {0} 次连消') },
   endless: { kind: 'endless', target: 1500, label: N('无尽挑战一局得 {0} 分') },
   games: { kind: 'games', target: 3, label: N('玩 {0} 局') },
+  place: { kind: 'place', target: 40, label: N('放置 {0} 个方块') },
+  double: { kind: 'double', target: 2, label: N('两行消除 {0} 次') },
+  score: { kind: 'score', target: 3000, label: N('累计得 {0} 分') },
+  checkin: { kind: 'checkin', target: 1, label: N('完成每日签到') },
 };
 export const TASK_COINS = 50;
-export const TASK_CHEST = Object.freeze({ coins: 100, bomb: 1 });
+export const TASKS_PER_DAY = 5;
 
-export type TaskDay = { date: string; progress: number[]; claimed: boolean[]; chest: boolean };
+/** `kinds` names the day's tasks, so a record saved under another pool (an older version) reads as a fresh day. */
+export type TaskDay = { date: string; kinds: TaskKind[]; progress: number[]; claimed: boolean[] };
 
-/** One easy task (lines or games) plus two of the rest, fixed by the date. */
+/** One easy task, one counted over the day (lines or points), and three of the rest, fixed by the date. */
 export function tasksFor(date: string): TaskDef[] {
   let h = 2166136261;
   for (const ch of date) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
-  const easy: TaskKind[] = ['lines', 'games'], rest: TaskKind[] = ['wins', 'booster', 'stars3', 'combo', 'endless'];
-  const first = easy[h % easy.length];
-  const a = rest[(h >>> 3) % rest.length], b = rest.filter(k => k !== a)[(h >>> 7) % (rest.length - 1)];
-  return [first, a, b].map(kind => TASK_POOL[kind]);
+  const easy: TaskKind[] = ['games', 'place', 'checkin'], steady: TaskKind[] = ['lines', 'score'];
+  const rest: TaskKind[] = ['wins', 'booster', 'stars3', 'combo', 'endless', 'double'];
+  const picked: TaskKind[] = [easy[h % easy.length], steady[(h >>> 2) % steady.length]];
+  for (let shift = 4; picked.length < TASKS_PER_DAY; shift += 4) {
+    const left = rest.filter(k => !picked.includes(k));
+    picked.push(left[(h >>> shift) % left.length]);
+  }
+  return picked.map(kind => TASK_POOL[kind]);
 }
 
-const fresh = (date: string): TaskDay => ({ date, progress: [0, 0, 0], claimed: [false, false, false], chest: false });
+const fresh = (date: string): TaskDay => ({ date, kinds: tasksFor(date).map(d => d.kind), progress: Array(TASKS_PER_DAY).fill(0), claimed: Array(TASKS_PER_DAY).fill(false) });
 
 export function sanitizeTasks(value: unknown, today: string): TaskDay {
   const r = value && typeof value === 'object' ? value as Partial<TaskDay> : {};
-  if (r.date !== today) return fresh(today);
   const defs = tasksFor(today);
+  if (r.date !== today || !Array.isArray(r.kinds) || r.kinds.length !== defs.length || defs.some((d, i) => r.kinds![i] !== d.kind)) return fresh(today);
   const progress = defs.map((d, i) => { const v = Array.isArray(r.progress) ? r.progress[i] : 0; return Number.isSafeInteger(v) && (v as number) > 0 ? Math.min(d.target, v as number) : 0; });
   const claimed = defs.map((d, i) => Array.isArray(r.claimed) && r.claimed[i] === true && progress[i] >= d.target);
-  return { date: today, progress, claimed, chest: r.chest === true && claimed.every(Boolean) };
+  return { date: today, kinds: defs.map(d => d.kind), progress, claimed };
 }
 
 /**
@@ -65,7 +73,10 @@ export function claimTask(day: TaskDay, index: number): { day: TaskDay; coins: n
   return { day: { ...day, claimed: day.claimed.map((c, i) => c || i === index) }, coins: TASK_COINS };
 }
 
-export const chestReady = (day: TaskDay) => !day.chest && day.claimed.every(Boolean);
-export function claimChest(day: TaskDay): TaskDay | null { return chestReady(day) ? { ...day, chest: true } : null; }
+/** Display order: done and waiting to be claimed, then claimed, then the rest; the day's own order within each. */
+export function taskOrder(day: TaskDay): number[] {
+  const defs = tasksFor(day.date), rank = (i: number) => day.claimed[i] ? 1 : day.progress[i] >= defs[i].target ? 0 : 2;
+  return defs.map((_, i) => i).sort((a, b) => rank(a) - rank(b) || a - b);
+}
 /** Anything to collect: drives the red dot on the home entry. */
-export const tasksBadge = (day: TaskDay) => chestReady(day) || tasksFor(day.date).some((d, i) => !day.claimed[i] && day.progress[i] >= d.target);
+export const tasksBadge = (day: TaskDay) => tasksFor(day.date).some((d, i) => !day.claimed[i] && day.progress[i] >= d.target);

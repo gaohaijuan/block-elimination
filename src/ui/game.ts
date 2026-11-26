@@ -9,7 +9,7 @@ import type { RewardedGateway, RewardPlacement, RewardResult } from '../services
 import { getNextLevelIndex, isLevelUnlocked, markLessonSeen, markLevelComplete, sanitizeCampaign, type CampaignProgress } from '../services/campaign';
 import { completeLevel, rateLevelStars, consumeInventory, doubleReward, grantInventory, purchaseInventory, sanitizeEconomy, TOOL_PRICES, type CompletionReward, type EconomyState, type InventoryKind } from '../services/economy';
 import type { AnalyticsGateway, AnalyticsParams } from '../services/analytics';
-import { chestReady, claimChest, claimTask, recordTask, sanitizeTasks, tasksBadge, tasksFor, TASK_CHEST, TASK_COINS, type TaskKind } from '../services/tasks';
+import { claimTask, recordTask, sanitizeTasks, taskOrder, tasksBadge, tasksFor, TASK_COINS, type TaskKind } from '../services/tasks';
 import { adShown, countBreak, interstitialDue, startPacing, type AdPacing, type InterstitialGateway } from '../services/interstitial';
 import { coinBonus, COIN_PACKS, grantPurchase, productDef, superPackLeft, type BillingGateway, type ProductId, type Purchase, type StorePrice } from '../services/purchases';
 import type { AdDiagnostics, ConsentDebug } from '../services/admob';
@@ -42,7 +42,7 @@ type ClearFx = { at: number; cells: ColorCell[]; rows: number[]; columns: number
 type ReturnFx = { at: number; index: number; piece: Piece; x: number; y: number };
 type DestructivePower = 'bomb' | 'bulldozer';
 /** Reward placements that belong to in-game tools (the rest are home-screen rewards). */
-type PowerPlacement = Exclude<RewardPlacement, 'stamina' | 'checkinDouble' | 'freeCoins' | 'extraSlot' | 'tasksDouble'>;
+type PowerPlacement = Exclude<RewardPlacement, 'stamina' | 'checkinDouble' | 'freeCoins' | 'extraSlot'>;
 type Options = {
   canvas: any; width: number; height: number; pixelRatio: number; safeTop?: number; safeBottom?: number; headerCenterY?: number;
   requestFrame: (callback: (time: number) => void) => number; cancelFrame: (id: number) => void;
@@ -528,9 +528,9 @@ export class GameApp {
   private track(name: string, params?: AnalyticsParams) { try { this.options.analytics?.log(name, params); } catch { /* Never blocks play. */ } }
   /** Today's tasks (a stored set from an earlier day reads as a fresh one). */
   private tasksToday() { const today = dayKey(Date.now()); return this.meta.tasks.date === today ? this.meta.tasks : sanitizeTasks(null, today); }
-  /** Daily-task progress; a new day starts a fresh set. Tutorial moves never count. */
+  /** Daily-task progress; a new day starts a fresh set. Tutorial moves never count (the check-in is not a move). */
   private noteTask(kind: TaskKind, amount = 1) {
-    if (this.state.tutorial) return;
+    if (this.state.tutorial && kind !== 'checkin') return;
     const day = this.tasksToday(), next = recordTask(day, kind, amount);
     if (next !== this.meta.tasks) this.saveMeta({ ...this.meta, tasks: next });
   }
@@ -1058,7 +1058,8 @@ export class GameApp {
     this.flash = result.cleared.length ? result.cleared : result.placed;
     this.flashAt = Date.now();
     const lines = result.rows.length + result.columns.length;
-    if (lines && !wasTutorial) { this.noteTask('lines', lines); if (this.state.combo > 1) this.noteTask('combo'); }
+    if (!wasTutorial) { this.noteTask('place'); if (result.gained > 0) this.noteTask('score', result.gained); }
+    if (lines && !wasTutorial) { this.noteTask('lines', lines); if (lines >= 2) this.noteTask('double'); if (this.state.combo > 1) this.noteTask('combo'); }
     const now = Date.now();
     const cx = result.placed.reduce((sum, p) => sum + p.x, 0) / result.placed.length;
     const cy = result.placed.reduce((sum, p) => sum + p.y, 0) / result.placed.length;
@@ -2769,6 +2770,8 @@ export class GameApp {
   private openPage(overlay: 'checkin' | 'stamina' | 'shop' | 'tasks' | 'homeSettings' | 'language' | 'tuner' | 'adDiag') {
     this.stopRotation(); this.pointerCancel(); this.overlay = overlay; this.toast.at = 0;
     if (overlay === 'shop') { this.refreshStore(); this.track('shop_open'); this.shopScroll = 0; }
+    // Checked in today before the check-in task was counted (an update during the day): it counts now.
+    if (overlay === 'tasks' && checkinStatus(this.meta, Date.now()).claimedToday) this.noteTask('checkin');
     this.invalidate();
   }
   /** Loads prices once (retrying after a failure) and grants anything paid but not yet delivered. */
@@ -2881,7 +2884,6 @@ export class GameApp {
     if (id === 'checkin' || id === 'stamina' || id === 'shop' || id === 'tasks' || id === 'homeSettings') { this.openPage(id); return; }
     if (id.startsWith('task:')) { this.taskAction(Number(id.slice(5))); return; }
     if (id === 'tab:boosters' || id === 'tab:coins') { this.shopTab = id === 'tab:coins' ? 'coins' : 'boosters'; this.shopScroll = 0; this.invalidate(); return; }
-    if (id === 'taskChest' || id === 'taskChestDouble') { await this.openTaskChest(id === 'taskChestDouble'); return; }
     if (id.startsWith('iap:')) { if (productDef(id.slice(4))) void this.buyProduct(id.slice(4) as ProductId); return; }
     if (id === 'restore') { this.refreshStore(); this.notify(tx('正在恢复购买…')); return; }
     if (id === 'tuner') { this.tunerLevel = Math.max(0, LEVELS.findIndex(level => level.id === this.state.level?.id)); this.tunerView = 'level'; this.openPage('tuner'); return; }
@@ -2898,7 +2900,7 @@ export class GameApp {
       }
       const claimed = claimCheckin(this.meta, this.economy, Date.now(), id === 'claimDouble');
       if (!claimed) return;
-      this.saveMeta(claimed.meta); this.saveEconomy(claimed.economy);
+      this.saveMeta(claimed.meta); this.saveEconomy(claimed.economy); this.noteTask('checkin');
       this.sound.win(); this.feedback('win');
       this.notify(tx('签到成功:{0}', this.rewardText(CHECKIN_REWARDS[claimed.index], id === 'claimDouble' ? 2 : 1)));
       return;
@@ -2950,27 +2952,15 @@ export class GameApp {
       this.saveMeta({ ...paid.meta, tasks: claimed.day }); this.saveEconomy(paid.economy);
       this.sound.win(); this.feedback('win'); this.notify(tx('金币 +{0}', claimed.coins)); return;
     }
-    // Not done yet: endless scores go to Endless, everything else to the level map.
+    // Not done yet: the check-in task opens the check-in, endless scores go to Endless, everything else to the level map.
+    if (def.kind === 'checkin') { this.openPage('checkin'); return; }
     this.overlay = null;
     if (def.kind === 'endless') void this.pageAction('endless'); else this.openLevels();
   }
-  /** All three tasks claimed: the chest pays coins and a bomb; a rewarded video doubles it. */
-  private async openTaskChest(double: boolean) {
-    if (this.rewardBusy || !chestReady(this.tasksToday())) return;
-    if (double) {
-      this.rewardBusy = true; this.invalidate();
-      const result = await this.requestReward('tasksDouble');
-      this.rewardBusy = false;
-      if (result !== 'completed') { this.notify(result === 'unavailable' ? tx('视频暂不可用') : tx('视频未看完,没有发放奖励')); return; }
-    }
-    const day = claimChest(this.tasksToday());
-    if (!day) return;
-    const paid = applyReward(this.meta, this.economy, TASK_CHEST, Date.now(), double ? 2 : 1);
-    this.saveMeta({ ...paid.meta, tasks: day }); this.saveEconomy(paid.economy);
-    this.sound.win(); this.feedback('win'); this.celebrate();
-    this.notify(tx('宝箱已打开:{0}', this.rewardText(TASK_CHEST, double ? 2 : 1)));
-  }
-  /** Daily tasks (Q04): chest scene with progress dots, then one card per task with progress bar and Claim / Go. */
+  /**
+   * Daily tasks (Q04): the arch scene with today's count, then one card per task — done ones first — with icon,
+   * name and progress bar in the middle, the coins on offer and Claim / Go.
+   */
   private drawTasks(now: number) {
     const c = this.ctx, top = this.safeTop, day = this.tasksToday(), defs = tasksFor(day.date), done = day.claimed.filter(Boolean).length;
     this.pageBg();
@@ -2984,37 +2974,31 @@ export class GameApp {
     if (!this.pageArt.nine(c, 'pill_timer', pill.x, pill.y, pill.w, pill.h)) this.panel(pill, '#f6d6cd', 15);
     this.pageArt.fit(c, 'icon_clock', pill.x + 20, pill.y + pill.h / 2, 18, 18);
     this.text(tx('{0} 后刷新', timer), pill.x + pill.w / 2 + 10, pill.y + pill.h / 2, 14, C.ink, 'center', 800, pill.w - 46);
-    // The chest on its stone stage; the plate under it counts claimed tasks.
-    const sceneTop = top + 82, cards = defs.length, cardH = 86, gap = 8, bottom = this.logicalH - this.safeBottom;
-    const cardsTop = bottom - cards * (cardH + gap);
-    const stageH = Math.max(170, cardsTop - sceneTop - 96);
-    this.pageArt.fit(c, 'tasks_scene', 195, sceneTop + stageH / 2, 380, stageH);
-    const ready = chestReady(day), opened = day.chest;
-    this.pageArt.fit(c, opened ? 'icon_chest' : 'icon_chest_locked', 195, sceneTop + stageH * .52, opened ? 120 : 150, opened ? 94 : 128);
-    const plate = { x: 22, y: sceneTop + stageH - 4, w: 346, h: 90 };
-    this.pageArt.fit(c, 'plaque_leaf_l', plate.x + 22, plate.y + plate.h / 2 + 4, 36, 40);
-    this.pageArt.fit(c, 'plaque_leaf_r', plate.x + plate.w - 22, plate.y + plate.h / 2 + 4, 36, 40);
-    if (!this.pageArt.nine(c, 'panel_dialog', plate.x + 30, plate.y, plate.w - 60, plate.h)) this.panel(plate, '#fbe7d4', 30, '#d9b59b');
-    for (let i = 0; i < 3; i++) this.pageArt.fit(c, i < done ? 'dot_on' : 'dot_off', 195 + (i - 1) * 26, plate.y + 2, 18, 18);
-    if (ready) {
-      const half = (plate.w - 92) / 2, open = { x: plate.x + 40, y: plate.y + 22, w: half, h: 48 }, video = { x: open.x + half + 12, y: open.y, w: half, h: 48 };
-      this.pageButton('taskChest', 'btn_terracotta', open, tx('打开宝箱'), 17);
-      if (this.adsOn) this.pageButton('taskChestDouble', this.rewardBusy ? 'btn_disabled' : 'btn_orange', video, this.noAds ? tx('免费双倍') : tx('双倍'), 17, this.rewardBusy || this.noAds ? undefined : 'icon_video');
-    } else {
-      this.text(opened ? tx('今天的宝箱已打开') : tx('完成全部 3 个任务'), 195, plate.y + 36, 20, C.ink, 'center', 800, plate.w - 120);
-      this.text(tx('{0} 金币 + 炸弹×{1}', TASK_CHEST.coins, TASK_CHEST.bomb), 195, plate.y + 62, 15, C.ink, 'center', 700, plate.w - 120);
+    const sceneTop = top + 82, cardH = 86, gap = 8, bottom = this.logicalH - this.safeBottom;
+    const cardsTop = Math.max(sceneTop + 8, bottom - defs.length * (cardH + gap));
+    // The arch scene and today's count fill what the cards leave; on short screens only the count stays.
+    const plate = { x: 95, y: cardsTop - 52, w: 200, h: 40 };
+    const stageH = plate.y - sceneTop + 14;
+    if (stageH >= 90) this.pageArt.fit(c, 'tasks_scene', 195, sceneTop + stageH / 2, 380, stageH);
+    if (plate.y >= sceneTop) {
+      if (!this.pageArt.nine(c, 'chip', plate.x, plate.y, plate.w, plate.h)) this.panel(plate, '#fbe7d4', 20, '#d9b59b');
+      this.text(tx('今日已完成 {0}/{1}', done, defs.length), 195, plate.y + plate.h / 2, 17, C.ink, 'center', 800, plate.w - 24);
     }
-    const icons: Record<TaskKind, PageSprite> = { lines: 'icon_task_lines', games: 'icon_task_lines', wins: 'icon_task_win', stars3: 'icon_task_win', booster: 'icon_task_booster', combo: 'goal_combo', endless: 'icon_task_win' };
-    defs.forEach((def, i) => {
-      const r = { x: 8, y: cardsTop + i * (cardH + gap), w: 374, h: cardH }, cy = r.y + r.h / 2;
+    const icons: Record<TaskKind, PageSprite> = { games: 'icon_task_lines', place: 'icon_task_lines', lines: 'goal_lines', double: 'goal_lines', score: 'icon_crown', checkin: 'icon_checkin',
+      wins: 'icon_task_win', stars3: 'goal_star', booster: 'icon_task_booster', combo: 'goal_combo', endless: 'icon_task_win' };
+    taskOrder(day).forEach((i, row) => {
+      const def = defs[i], r = { x: 8, y: cardsTop + row * (cardH + gap), w: 374, h: cardH }, cy = r.y + r.h / 2;
       const progress = day.progress[i], complete = progress >= def.target, claimed = day.claimed[i];
       if (!this.pageArt.nine(c, 'card_task', r.x, r.y, r.w, r.h)) this.panel(r, '#fbe7d4', 24, '#d9b59b');
       this.pageArt.fit(c, icons[def.kind], r.x + 56, cy, 80, 60);
       this.line(r.x + 112, r.y + 14, r.x + 112, r.y + r.h - 14, C.rule, 2);
-      const name = this.wrapLines(tx(def.label, def.target), 148, 17, 800);
-      if (name.length > 1) name.slice(0, 2).forEach((line, k) => this.text(line, r.x + 126, r.y + 16 + k * 17, 15, C.ink, 'left', 800, 150));
-      else this.text(name[0] ?? '', r.x + 126, r.y + 28, 17, C.ink, 'left', 800, 150);
-      const bar = { x: r.x + 126, y: r.y + 50, w: 142, h: 24 };
+      // Name and bar centred between the divider and the coins column.
+      // One line at 17, else two at 15, else three at 13 (long Russian and German names).
+      const mid = r.x + 196, label = tx(def.label, def.target);
+      const [size, name] = ([17, 15, 13] as const).map(px => [px, this.wrapLines(label, 148, px, 800)] as const).find(([px, lines]) => lines.length <= (px === 17 ? 1 : px === 15 ? 2 : 3))
+        ?? [13, this.wrapLines(label, 148, 13, 800).slice(0, 3)];
+      name.forEach((line, k) => this.text(line, mid, r.y + 28 + (k - (name.length - 1) / 2) * (size + 1), size, C.ink, 'center', 800, 150));
+      const bar = { x: mid - 71, y: r.y + 50, w: 142, h: 24 };
       if (!this.pageArt.nine(c, 'bar_task_track', bar.x, bar.y, bar.w, bar.h)) this.panel(bar, '#efd7c2', 12);
       const k = Math.min(1, progress / def.target);
       if (k > 0 && !this.pageArt.nine(c, 'bar_task_fill', bar.x, bar.y, Math.max(bar.h, bar.w * k), bar.h)) this.panel({ ...bar, w: Math.max(bar.h, bar.w * k) }, '#5b9a3a', 12);
