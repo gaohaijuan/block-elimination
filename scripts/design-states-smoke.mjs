@@ -125,6 +125,22 @@ try {
   await click('rankingTabs', 1); await page.waitForFunction(() => !window.__game.rankingLoading);
   assert.ok((await text()).includes('好友榜')); await capture('ranking-friends'); await click('rankingButtons', 0);
   await page.evaluate(() => window.__game.openLevels());
+  // The grass reaches every pixel of the screen at any scroll (user 2026-11-26: a strip of page showed below the tiles).
+  const gaps = await page.evaluate(() => {
+    const g = window.__game, art = g.pageArt, draw = art.draw, found = [];
+    const top = g.clampMapScroll(1e9);
+    for (let scroll = 0; scroll <= top; scroll += 23) {
+      g.mapScroll = scroll; const tiles = [];
+      art.draw = function (c, name, x, y, w, h) { if (name === 'map_tile') tiles.push([y, y + h]); return draw.apply(this, arguments); };
+      try { g.draw(); } finally { art.draw = draw; }
+      tiles.sort((a, b) => a[0] - b[0]);
+      let reach = 0;
+      for (const [from, to] of tiles) { if (from > reach + .5) break; reach = Math.max(reach, to); }
+      if (reach < g.logicalH - .5) found.push({ scroll, reach });
+    }
+    return found;
+  });
+  assert.deepEqual(gaps, [], 'map tiles cover the whole screen at every scroll');
   for (const index of [0, 62, 99]) {
     await page.evaluate(i => window.__game.scrollMapTo(i), index);
     await capture(`map-level-${index + 1}`);

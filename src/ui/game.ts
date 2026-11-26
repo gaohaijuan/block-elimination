@@ -741,12 +741,10 @@ export class GameApp {
       if (within(p, this.rankButton())) { this.pendingButton = 50; return; }
       const cards = this.levelButtons(), menu = this.levelMenuButtons().findIndex(r => within(p, r));
       if (menu >= 0) { this.pendingButton = cards.length + menu; return; }
-      // Inside the map a press may become a drag (scroll); it only opens a level if the finger barely moves.
-      if (within(p, this.mapView())) {
-        this.mapFling = null;
-        this.mapDrag = { y: p.y, scroll: this.mapScroll, moved: false, at: Date.now(), v: 0 };
-        this.pendingButton = cards.findIndex(r => within(p, r));
-      }
+      // Anywhere on the map a press may become a drag (scroll); it only opens a level, in view, if the finger barely moves.
+      this.mapFling = null;
+      this.mapDrag = { y: p.y, scroll: this.mapScroll, moved: false, at: Date.now(), v: 0 };
+      this.pendingButton = within(p, this.mapView()) ? cards.findIndex(r => within(p, r)) : -1;
       return;
     }
     if (this.overlay || this.state.status !== 'playing') {
@@ -2312,16 +2310,24 @@ export class GameApp {
     return (this.mapNodesCache = nodes);
   }
   private mapHeight() { const nodes = this.mapNodes(); return nodes[nodes.length - 1].wy + MAP_TOP; }
-  /** The scrolling area: under the progress bar, above the continue button. */
+  /** Where levels are fully in view: under the progress sign, above the continue button. */
   private mapView(): Rect {
     const b = this.levelMenuRect(), top = b.y + 50, bottom = b.y + b.h - 70;
     return { x: -this.offsetX / this.scale, y: top, w: this.width / this.scale, h: bottom - top };
   }
-  private clampMapScroll(value: number) { return Math.max(0, Math.min(Math.max(0, this.mapHeight() - this.mapView().h), value)); }
-  /** Centres level `index` (a little below the middle, so the path ahead shows). */
+  /** The map fills the whole screen; the back button, the sign and the continue button sit on it (as in Sweet Triple). */
+  private mapScreen(): Rect { return { x: -this.offsetX / this.scale, y: 0, w: this.width / this.scale, h: this.logicalH }; }
+  /** Scroll that puts level `index` a little below the middle of the view, so a few levels ahead show. */
+  private mapScrollFor(index: number) { return this.mapNodes()[Math.max(0, Math.min(LEVELS.length - 1, index))].wy - this.mapView().h * .42; }
+  /** The furthest level the player can play: the map scrolls no higher than where it shows it (Sweet Triple, 2026-11-15). */
+  private mapFrontier() { return this.testUnlockAll ? LEVELS.length - 1 : getNextLevelIndex(this.campaignProgress); }
+  private clampMapScroll(value: number) {
+    const top = Math.min(Math.max(0, this.mapHeight() - this.mapView().h), this.mapScrollFor(this.mapFrontier()));
+    return Math.max(0, Math.min(Math.max(0, top), value));
+  }
+  /** Shows level `index` a little below the middle (past levels below; the map never goes past the frontier). */
   scrollMapTo(index: number) {
-    const node = this.mapNodes()[Math.max(0, Math.min(LEVELS.length - 1, index))];
-    this.mapScroll = this.clampMapScroll(node.wy - this.mapView().h * .42);
+    this.mapScroll = this.clampMapScroll(this.mapScrollFor(index));
     this.invalidate();
   }
   private mapY(wy: number) { const v = this.mapView(); return v.y + v.h - (wy - this.mapScroll); }
@@ -2347,17 +2353,18 @@ export class GameApp {
       this.mapFling.v *= Math.pow(.994, dt);
       if (Math.abs(this.mapFling.v) < .03 || this.mapScroll === before) this.mapFling = null;
     }
-    this.pageBg();
-    const view = this.mapView(), nodes = this.mapNodes(), rects = this.levelButtons();
+    const view = this.mapScreen(), nodes = this.mapNodes(), rects = this.levelButtons();
     const next = getNextLevelIndex(this.campaignProgress), completed = this.campaignProgress.completed.length;
     const visible = (y: number, h: number) => y < view.y + view.h + 40 && y + h > view.y - 40;
     c.save(); c.beginPath(); c.rect(view.x, view.y, view.w, view.h); c.clip();
-    // Grass tile (seamless vertically), scrolled with the path; wider screens scale it to their width.
-    const tileH = MAP_TILE_H * view.w / 390;
+    // Grass under everything, then the grass tile (seamless vertically) scrolled with the path; wider screens scale it to
+    // their width. Tiles stack up from the map's foot: start with the one that reaches below the screen's bottom edge, or
+    // a strip of the page shows between it and the bottom (user 2026-11-26).
+    c.fillStyle = '#cfc884'; c.fillRect(view.x, view.y, view.w, view.h);
+    const tileH = MAP_TILE_H * view.w / 390, foot = this.mapY(0), bottom = view.y + view.h;
     if (this.pageArt.has('map_tile')) {
-      const first = this.mapY(0) - Math.ceil((this.mapY(0) - view.y - view.h) / tileH) * tileH;
-      for (let y = first; y > view.y - tileH; y -= tileH) this.pageArt.draw(c, 'map_tile', view.x, y - tileH, view.w, tileH);
-    } else { c.fillStyle = '#cfc884'; c.fillRect(view.x, view.y, view.w, view.h); }
+      for (let y = foot - Math.floor((foot - bottom) / tileH) * tileH; y > view.y; y -= tileH) this.pageArt.draw(c, 'map_tile', view.x, y - tileH, view.w, tileH);
+    }
     // The garden at the start of the path.
     const baseY = this.mapY(MAP_BASE - 60);
     if (visible(baseY - 110, 220)) this.pageArt.fit(c, 'map_base', 195, baseY + 20, 390, 220);

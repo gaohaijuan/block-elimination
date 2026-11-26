@@ -140,8 +140,18 @@ try {
     assert.deepEqual((await d.read()).state, preservedEndless.state);
     await page.keyboard.press('2');
     assert.equal((await d.read()).overlay, 'levels', 'number keys cannot bypass locks');
-    await d.scrollTo(29); await d.click('levelButtons', 29);
-    assert.equal((await d.read()).overlay, 'levels');
+    // Like Sweet Triple's map: past levels lie below, the map scrolls no higher than the furthest playable level, so
+    // locked levels far ahead cannot be reached at all (a few just ahead show, locked).
+    const top = await page.evaluate(() => window.__game.mapScroll);
+    await d.scrollTo(29);
+    assert.equal(await page.evaluate(() => window.__game.mapScroll), top, 'no scrolling past the furthest playable level');
+    const at = await page.evaluate(() => { const g = window.__game, c = document.querySelector('canvas').getBoundingClientRect(); return { x: c.left + 195 * g.scale, y: c.top + g.mapView().y * g.scale + 60 }; });
+    await page.mouse.move(at.x, at.y); await page.mouse.down(); await page.mouse.move(at.x, at.y + 300, { steps: 8 }); await page.mouse.up();
+    await page.waitForTimeout(700);
+    assert.equal(await page.evaluate(() => window.__game.mapScroll), top, 'a swipe down cannot pass it either');
+    assert.ok(await page.evaluate(() => window.__game.levelButtons()[29].y + window.__game.levelButtons()[29].h < 0), 'level 30 stays off the screen');
+    await d.click('levelButtons', 2);
+    assert.equal((await d.read()).overlay, 'levels', 'a visible locked level cannot be opened');
     assert.deepEqual((await d.read()).state, preservedEndless.state);
     await page.screenshot({ path: `.local/qa/campaign-map-${viewport.width}-level30.png` });
     await d.click('levelMenuButtons', 1);
