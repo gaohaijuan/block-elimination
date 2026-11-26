@@ -34,7 +34,7 @@ function sharedClientPlugin(ms: Partial<Record<string, number>> = {}, flaky: str
   };
   return { plugin, log, hang(name: string) { hung.add(name); }, unhang(name: string) { hung.delete(name); } };
 }
-const fast = { queryMs: 200, purchaseMs: 400, retryMs: 5 };
+const fast = { queryMs: 200, purchaseMs: 400, retryMs: 5, lostMs: 30 };
 /** Each call settled before the next one opened. */
 const oneAtATime = (log: string[]) => log.every((entry, i) => i % 2 ? !entry.endsWith(' open') : entry.endsWith(' open') && log[i + 1]?.startsWith(entry.replace(' open', '')));
 
@@ -87,4 +87,42 @@ test('a call the plugin never answers times out and frees the queue', async () =
   assert.equal(await prices, 'failed', 'the stuck query reports a failure (the shop shows 暂不可用 and asks again next visit)');
   f.unhang('getProducts');
   assert.equal(Object.keys(await play.prices()).length, 8);
+});
+
+const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+test('a purchase still unanswered once the game is back is given up, and the shop and restore go on (callback lost)', async () => {
+  const f = sharedClientPlugin(), play = createPlayBilling(f.plugin, { ...fast, purchaseMs: 5_000 });
+  f.plugin.purchaseProduct = () => { f.log.push('purchaseProduct open'); return new Promise(() => undefined); };
+  const started = Date.now(), buying = play.buy('coins_600');
+  await wait(10);
+  play.foreground?.(false); play.foreground?.(true);
+  // Back in the game the shop asks owned purchases at once; that waits for the purchase, which is given up after lostMs.
+  const owned = play.owned();
+  assert.equal((await buying).status, 'cancelled');
+  assert.ok(Date.now() - started < 1_000, 'given up a moment after the return, not after purchaseMs');
+  assert.equal((await owned).length, 1, 'the order is found by owned()');
+});
+
+test('covered again before the grace ends (Play\'s screen came back), the purchase keeps waiting for its answer', async () => {
+  const f = sharedClientPlugin(), play = createPlayBilling(f.plugin, fast);
+  let answer: (tx: unknown) => void = () => undefined;
+  f.plugin.purchaseProduct = (({ productIdentifier }: { productIdentifier: string }) => new Promise(resolve => {
+    answer = () => resolve({ productIdentifier, purchaseToken: 'late', purchaseState: '1', isAcknowledged: false });
+  })) as typeof f.plugin.purchaseProduct;
+  const buying = play.buy('coins_600');
+  await wait(5);
+  play.foreground?.(true); await wait(10); play.foreground?.(false);
+  await wait(fast.lostMs * 3);
+  answer(null);
+  assert.equal((await buying).status, 'purchased');
+});
+
+test('an answer that comes promptly after the return is kept; a later return does not touch the next purchase', async () => {
+  const f = sharedClientPlugin({ purchaseProduct: 10 }), play = createPlayBilling(f.plugin, fast);
+  const buying = play.buy('coins_600');
+  play.foreground?.(true);
+  assert.equal((await buying).status, 'purchased');
+  await wait(fast.lostMs * 2);
+  assert.equal((await play.buy('coins_3400')).status, 'purchased', 'the earlier grace timer was cleared');
 });

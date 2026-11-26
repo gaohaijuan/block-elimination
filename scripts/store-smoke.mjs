@@ -2,8 +2,8 @@
  * Real-money shop through the real entries (Play 405 field report, 2026-11-26: 0.4.5 drew no button for the eight
  * products). Home → Shop → "金币礼包" tab, with a scripted billing gateway in place of Google Play: prices loading
  * ('…', no buy button), a failed load ('暂不可用', retried on the next visit), Play's localized prices, a purchase of a
- * coin pack, the super pack and No Ads by tapping their buttons, a pending payment, and Restore from the shop and
- * from settings.
+ * coin pack, the super pack and No Ads by tapping their buttons, a pending payment, Restore from the shop and from
+ * settings, and orders Play answers wrongly or not at all (paid then "cancelled", answer lost) found again by itself.
  *   node scripts/store-smoke.mjs
  */
 import { chromium } from 'playwright';
@@ -168,6 +168,110 @@ try {
   assert.equal(await page.evaluate(() => window.__game.overlay), 'homeSettings', 'the game stays on the settings page');
   await shot('settings');
 
+  // 9. Paid but answered "cancelled" (Play 505 on a Redmi: 600 coins paid; back from Play's purchase-verification
+  // settings the plugin said USER_CANCELED and nothing came until Restore). The real gateway over a plugin whose new
+  // orders Play lists only after a while: the game asks again by itself and pays each order once; a lost answer frees
+  // the shop a moment after the game is back; a real cancel and a pending payment pay nothing.
+  await page.evaluate(() => {
+    const log = [], orders = [];
+    let mode = 'ok', next = 0;
+    const call = (name, work) => { log.push(name); return new Promise((resolve, reject) => setTimeout(() => { try { resolve(work()); } catch (e) { reject(e); } }, 15)); };
+    const order = (productIdentifier, purchaseState, listedAfter) => { const o = { productIdentifier, purchaseToken: `order-${next++}`, purchaseState, isAcknowledged: false, at: Date.now() + listedAfter }; orders.push(o); return o; };
+    const ids = ['super_pack', 'no_ads', 'coins_600', 'coins_3400', 'coins_7500', 'coins_15500', 'coins_41500', 'coins_89000'];
+    const plugin = {
+      getProducts: () => call('getProducts', () => ({ products: ids.map((identifier, i) => ({ identifier, price: i + 1, priceString: `HK$${i + 1}.00` })) })),
+      getPurchases: () => call('getPurchases', () => ({ purchases: orders.filter(o => o.at <= Date.now()).map(({ at, ...o }) => ({ ...o })) })),
+      purchaseProduct: ({ productIdentifier }) => { log.push(`purchase ${mode}`); return new Promise((resolve, reject) => {
+        if (mode === 'lost') { order(productIdentifier, '1', 300); return; }
+        setTimeout(() => {
+          if (mode === 'ok') { const o = order(productIdentifier, '1', 0); resolve({ productIdentifier, purchaseToken: o.purchaseToken, purchaseState: '1', isAcknowledged: false }); }
+          else if (mode === 'paidCancelled') { order(productIdentifier, '1', 1500); reject(new Error('Purchase is not purchased')); }
+          else if (mode === 'pending') { order(productIdentifier, '2', 0); reject(new Error('Purchase is pending')); }
+          else reject(new Error('Purchase is not purchased'));
+        }, 30);
+      }); },
+      consumePurchase: ({ purchaseToken }) => call('consumePurchase', () => {
+        const i = orders.findIndex(o => o.purchaseToken === purchaseToken);
+        if (i < 0) throw new Error('Item not owned');
+        log.push(`consumed ${purchaseToken}`); orders.splice(i, 1);
+      }),
+      acknowledgePurchase: () => call('acknowledgePurchase', () => undefined),
+    };
+    window.__play = { log, orders, setMode(m) { mode = m; } };
+    const g = window.__game;
+    g.options.billing = window.__createPlayBilling(plugin, { queryMs: 3000, purchaseMs: 60_000, retryMs: 50, lostMs: 400 });
+    g.options.purchaseChecksMs = [0, 300, 800, 2000, 3500];
+    g.storeStatus = 'idle';
+  });
+  const top = async () => { await page.evaluate(() => { window.__game.shopScroll = 0; window.__game.invalidate(); }); await page.waitForTimeout(60); };
+  const consumed = () => page.evaluate(() => window.__play.log.filter(x => x.startsWith('consumed ')));
+  // Tap a product; Play's screen covers the game (Activity paused), then closes (resumed).
+  const buyAs = async (mode, id) => {
+    await page.evaluate(m => window.__play.setMode(m), mode);
+    await top(); await scrollTo(`iap:${id}`); await tap(`iap:${id}`);
+    await page.evaluate(() => { window.__game.foreground(false); setTimeout(() => window.__game.foreground(true), 10); });
+  };
+  const paid = (base, amount, timeout = 6000) => page.waitForFunction(([b, a]) => window.__game.economy.coins === b + a, [base, amount], { timeout });
+  await tap('close');
+  await tap('shop');
+  await page.waitForFunction(() => window.__game.storeStatus === 'ready');
+  await tap('tab:coins');
+  assert.equal(Object.keys(await page.evaluate(() => window.__game.storePrices)).length, 8, 'eight prices through the real gateway');
+
+  // a) Paid, answered USER_CANCELED, listed 1.5 s later: paid once by the follow-up checks, then finished.
+  const start = await coins();
+  await buyAs('paidCancelled', 'coins_600');
+  await paid(start, 600);
+  await page.waitForTimeout(2000);
+  // More returns, Restore twice and a trip to the background find nothing more to pay.
+  for (let i = 0; i < 3; i++) await page.evaluate(() => window.__game.foreground(true));
+  await scrollTo('restore'); await tap('restore'); await tap('restore');
+  await page.evaluate(() => { const hidden = value => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => value }); document.dispatchEvent(new Event('visibilitychange')); }; hidden(true); hidden(false); });
+  await page.waitForTimeout(600);
+  assert.equal(await coins(), start + 600, 'the order is paid once');
+  assert.deepEqual(await consumed(), ['consumed order-0'], 'and consumed once');
+
+  // b) The answer never comes: the shop is free again a moment after the game is back, and the order is paid once.
+  const lostStart = Date.now(), b = await coins();
+  await buyAs('lost', 'coins_3400');
+  await paid(b, 3400, 3000);
+  assert.ok(Date.now() - lostStart < 3000, 'not held for purchaseMs');
+  await page.waitForFunction(() => !window.__game.buying);
+  await page.waitForTimeout(3600);
+  assert.equal(await coins(), b + 3400);
+
+  // c) A real cancel: nothing listed, nothing paid through all the follow-up checks.
+  const c = await coins();
+  await buyAs('cancel', 'coins_600');
+  await page.waitForTimeout(4000);
+  assert.equal(await coins(), c, 'a real cancel pays nothing');
+
+  // d) Pending: not paid while pending (toast says it comes by itself); paid once when Play approves it later.
+  const d = await coins();
+  await buyAs('pending', 'coins_7500');
+  await page.waitForTimeout(200);
+  assert.match(await page.evaluate(() => window.__game.toast.text), /付款处理中|Payment pending/);
+  await page.waitForTimeout(3800);
+  assert.equal(await coins(), d, 'a pending payment pays nothing');
+  assert.deepEqual(await consumed(), ['consumed order-0', 'consumed order-1'], 'a pending order is not finished');
+  await page.evaluate(() => { for (const o of window.__play.orders) o.purchaseState = '1'; window.__game.foreground(true); });
+  await paid(d, 7500, 3000);
+  for (let i = 0; i < 2; i++) await page.evaluate(() => window.__game.foreground(true));
+  await page.waitForTimeout(400);
+  assert.equal(await coins(), d + 7500);
+
+  // e) A normal purchase is paid once; later returns change nothing.
+  const e = await coins();
+  await buyAs('ok', 'coins_600');
+  await paid(e, 600, 3000);
+  await page.evaluate(() => window.__game.foreground(true));
+  await page.waitForTimeout(400);
+  assert.equal(await coins(), e + 600);
+  assert.deepEqual(await consumed(), ['consumed order-0', 'consumed order-1', 'consumed order-2', 'consumed order-3'], 'every paid order consumed once');
+  assert.deepEqual(await page.evaluate(() => window.__play.orders), [], 'nothing left unfinished');
+  assert.equal(await coins(), start + 600 + 3400 + 7500 + 600);
+  assert.equal(Object.keys(await page.evaluate(() => window.__game.storePrices)).length, 8, 'eight prices kept');
+
   // 8. Play bridge (Play 503 on a Redmi: every product "暂不可用"): the real gateway over a plugin that, like
   // @capgo/native-purchases, keeps one shared connection that each call reopens and closes. Coming back to the app
   // asks prices and owned purchases at once; both must answer, and the shop shows all eight products.
@@ -212,7 +316,7 @@ try {
   await fresh.close();
 
   assert.deepEqual(errors, []);
-  console.log('Store smoke passed: shop → Coins tab, loading / failed / localized prices, 8 product buttons, coin pack, super pack, No Ads, pending, restore (shop and settings), Play bridge one call at a time on resume.');
+  console.log('Store smoke passed: shop → Coins tab, loading / failed / localized prices, 8 product buttons, coin pack, super pack, No Ads, pending, restore (shop and settings), paid-but-cancelled / lost answer / real cancel / pending / normal purchase each paid once, Play bridge one call at a time on resume.');
 } finally {
   await browser?.close();
   server.close();

@@ -11,7 +11,7 @@ import { completeLevel, rateLevelStars, consumeInventory, doubleReward, grantInv
 import type { AnalyticsGateway, AnalyticsParams } from '../services/analytics';
 import { chestReady, claimChest, claimTask, recordTask, sanitizeTasks, tasksBadge, tasksFor, TASK_CHEST, TASK_COINS, type TaskKind } from '../services/tasks';
 import { adShown, countBreak, interstitialDue, startPacing, type AdPacing, type InterstitialGateway } from '../services/interstitial';
-import { coinBonus, COIN_PACKS, grantPurchase, productDef, superPackLeft, type BillingGateway, type ProductId, type StorePrice } from '../services/purchases';
+import { coinBonus, COIN_PACKS, grantPurchase, productDef, superPackLeft, type BillingGateway, type ProductId, type Purchase, type StorePrice } from '../services/purchases';
 import type { AdDiagnostics, ConsentDebug } from '../services/admob';
 import { sanitizeRun, type SavedRun } from '../services/run';
 import { createUnavailableLeaderboard, type LeaderboardGateway, type LeaderboardResult, type LeaderboardScope } from '../services/leaderboard';
@@ -64,6 +64,8 @@ type Options = {
   rewarded?: RewardedGateway;
   /** Real-money store (src/services/purchases.ts); absent = coins-only shop (WeChat, plain web). */
   billing?: BillingGateway;
+  /** When owned purchases are asked again after a purchase that was not delivered (ms after it); PURCHASE_CHECKS_MS. */
+  purchaseChecksMs?: readonly number[];
   /** Store app: interstitials between results (src/services/interstitial.ts). */
   interstitial?: InterstitialGateway;
   /** Store app: play events (src/services/analytics.ts). */
@@ -112,6 +114,8 @@ const SETTINGS_SHEET_H = 286;
 const RESULT_RIBBON = 40;
 /** The loading screen gives up waiting after this long and opens the game with whatever has arrived. */
 const BOOT_TIMEOUT_MS = 12000;
+/** Follow-up checks of owned purchases after a purchase that was not delivered (ms after it): about 2½ minutes. */
+const PURCHASE_CHECKS_MS = [0, 2_000, 5_000, 10_000, 20_000, 40_000, 80_000];
 /** B soft-clay text colours: dark cocoa ink on cream and apricot, cream on terracotta, orange and moss buttons. */
 const C = { ink: '#5a3322', muted: '#8d634d', cream: '#fff3e2', good: '#4f8a35', warn: '#c2452c', rule: '#d9b59b' };
 /**
@@ -211,6 +215,8 @@ export class GameApp {
   private storeStatus: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private buying = false;
   private reconciling = false;
+  private reconcileAgain = false;
+  private purchaseChecks: ReturnType<typeof setTimeout>[] = [];
   private adPacing: AdPacing = startPacing(Date.now());
   /** This run already counted toward the "play N games" task. */
   private taskRunNoted = false;
@@ -438,8 +444,17 @@ export class GameApp {
     return true;
   }
   pause() { this.sound.suspend(); this.updateLevelClock(); if (!this.disposed) this.saveRun(); this.paused = true; this.stopLevelClock(); this.pointerCancel(); if (this.frame !== null) this.options.cancelFrame(this.frame); this.frame = null; }
+  /**
+   * Store app (Android Activity resumed / paused). Play's purchase screen is see-through, so the page never turns
+   * hidden and resume() does not run when it closes; owned purchases are checked here instead.
+   */
+  foreground(active: boolean) {
+    if (this.disposed) return;
+    try { this.options.billing?.foreground?.(active); } catch { /* Optional. */ }
+    if (active) void this.reconcilePurchases();
+  }
   resume() { if (this.disposed) return; this.sound.resume(); this.paused = false; this.levelClockAt = null; this.postponeGuide(); this.refreshStore(); this.announceResume(); this.invalidate(); }
-  destroy() { this.stopAutoplay(); this.stopLiveCheck(); if (this.diagTimer) clearTimeout(this.diagTimer); if (this.prebakeTimer !== null) clearTimeout(this.prebakeTimer); if (this.homeTimer !== null) clearTimeout(this.homeTimer); this.homeTimer = null; if (this.bootTimer !== null) clearTimeout(this.bootTimer); this.bootTimer = null; this.pause(); this.disposed = true; this.pendingDestruction = null; this.assets.dispose(); this.sessionVersion++; this.rankingVersion++; this.options.rewarded?.dispose(); this.leaderboard.dispose?.(); this.particles = []; this.clearFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; this.sprites.clear(); this.stillScene.clear(); this.stillBg.clear(); this.stillBoard.clear(); }
+  destroy() { this.purchaseChecks.forEach(clearTimeout); this.purchaseChecks = []; this.stopAutoplay(); this.stopLiveCheck(); if (this.diagTimer) clearTimeout(this.diagTimer); if (this.prebakeTimer !== null) clearTimeout(this.prebakeTimer); if (this.homeTimer !== null) clearTimeout(this.homeTimer); this.homeTimer = null; if (this.bootTimer !== null) clearTimeout(this.bootTimer); this.bootTimer = null; this.pause(); this.disposed = true; this.pendingDestruction = null; this.assets.dispose(); this.sessionVersion++; this.rankingVersion++; this.options.rewarded?.dispose(); this.leaderboard.dispose?.(); this.particles = []; this.clearFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; this.sprites.clear(); this.stillScene.clear(); this.stillBg.clear(); this.stillBoard.clear(); }
   private stopLevelClock() {
     if (this.levelClockTimer !== null) clearTimeout(this.levelClockTimer);
     this.levelClockTimer = null; this.levelClockAt = null;
@@ -2750,24 +2765,44 @@ export class GameApp {
   }
   private async reconcilePurchases() {
     const billing = this.options.billing;
-    if (!billing || this.reconciling || this.disposed) return;
+    if (!billing || this.disposed) return;
+    // Asked while a check runs (back in the app, a follow-up after a purchase): one more check follows, so each request
+    // sees Play as it is after the request was made.
+    if (this.reconciling) { this.reconcileAgain = true; return; }
     this.reconciling = true;
     try {
-      for (const purchase of await billing.owned()) {
-        if (purchase.state !== 'purchased') continue;
-        this.deliver(purchase.productId, grantPurchase(this.economy, purchase));
-        // Finish only after the grant is saved; a failure leaves it for the next reconcile (the token guards a re-grant).
-        await billing.finish(purchase).catch(() => undefined);
-      }
-    } catch { /* Store unreachable: try again on the next shop visit or resume. */ } finally { this.reconciling = false; }
+      do {
+        this.reconcileAgain = false;
+        let owned: Purchase[];
+        try { owned = await billing.owned(); } catch { continue; /* Store unreachable: the next visit, return or follow-up asks again. */ }
+        for (const purchase of owned) {
+          if (purchase.state !== 'purchased' || this.disposed) continue;
+          this.deliver(purchase.productId, grantPurchase(this.economy, purchase));
+          // Finish only after the grant is saved; a failure leaves it for the next check (the token guards a re-grant).
+          await billing.finish(purchase).catch(() => undefined);
+        }
+      } while (this.reconcileAgain && !this.disposed);
+    } finally { this.reconciling = false; }
+  }
+  /**
+   * After a purchase that was not delivered, owned purchases are asked again for a while. Play 505 on a Redmi: paid,
+   * then answered USER_CANCELED on the way back from Play's purchase-verification settings; Play listed the order
+   * seconds later. A real cancel lists nothing and a pending payment is not granted, so these checks pay nothing then.
+   */
+  private checkPurchasesSoon() {
+    this.purchaseChecks.forEach(clearTimeout);
+    this.purchaseChecks = (this.options.purchaseChecksMs ?? PURCHASE_CHECKS_MS).map(ms => setTimeout(() => void this.reconcilePurchases(), ms));
   }
   private deliver(productId: string, granted: EconomyState | null) {
     const def = productDef(productId);
     if (!granted || !def || this.disposed) return;
     this.saveEconomy(granted);
-    this.track('purchase_granted', { product: def.id });
-    this.sound.win(); this.feedback('win');
-    this.notify(def.id === 'no_ads' ? tx('已去除广告,看视频的奖励直接领取') : tx('购买成功:{0}', this.rewardText({ ...(def.coins ? { coins: def.coins } : {}), ...def.items }, 1)));
+    // Saved: nothing after this may keep the order from being finished.
+    try {
+      this.track('purchase_granted', { product: def.id });
+      this.sound.win(); this.feedback('win');
+      this.notify(def.id === 'no_ads' ? tx('已去除广告,看视频的奖励直接领取') : tx('购买成功:{0}', this.rewardText({ ...(def.coins ? { coins: def.coins } : {}), ...def.items }, 1)));
+    } catch { /* Sound or speech unavailable. */ }
   }
   private async buyProduct(id: ProductId) {
     const billing = this.options.billing;
@@ -2779,8 +2814,11 @@ export class GameApp {
       if (result.status === 'purchased') {
         this.deliver(id, grantPurchase(this.economy, result.purchase));
         await billing.finish(result.purchase).catch(() => undefined);
-      } else if (result.status === 'pending') this.notify(tx('付款处理中,完成后自动到账'));
-      else if (result.status === 'unavailable') this.notify(tx('暂不可购买,请稍后再试'));
+      } else {
+        if (result.status === 'pending') this.notify(tx('付款处理中,完成后自动到账'));
+        else if (result.status === 'unavailable') this.notify(tx('暂不可购买,请稍后再试'));
+        this.checkPurchasesSoon();
+      }
     } finally { this.buying = false; this.invalidate(); }
   }
   private hit(id: string, rect: Rect) { this.hits.push({ id, rect }); }

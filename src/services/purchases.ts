@@ -37,6 +37,8 @@ export const productDef = (id: unknown) => PRODUCTS.find(p => p.id === id) ?? nu
 /** A store price: the localized display string and the amount in the store's currency. */
 export type StorePrice = { price: string; amount: number };
 export type Purchase = { productId: string; token: string; state: 'purchased' | 'pending'; acknowledged: boolean };
+/** 'cancelled' also covers an answer that was lost or wrong (Play can report USER_CANCELED for a paid order): the game
+ * asks owned() again after any purchase it did not deliver. */
 export type BuyResult = { status: 'purchased'; purchase: Purchase } | { status: 'pending' | 'cancelled' | 'unavailable' };
 export interface BillingGateway {
   /** Localized prices by product id; products the store doesn't return are missing (not buyable). */
@@ -46,6 +48,11 @@ export interface BillingGateway {
   owned(): Promise<Purchase[]>;
   /** Consume (consumables) or acknowledge (others). Call only after the grant is saved. */
   finish(purchase: Purchase): Promise<void>;
+  /**
+   * Store app: the game's own screen is in front again (true) or covered (false). A purchase still unanswered a moment
+   * after the game is back lost its answer (Play's screen has closed); it is given up and the order is found by owned().
+   */
+  foreground?(active: boolean): void;
 }
 
 /** Applies a completed purchase; null when it was already granted, is pending or unknown. */

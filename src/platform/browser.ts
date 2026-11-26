@@ -175,6 +175,9 @@ observer.observe(holder);
 // Android back key (store app, @capacitor/app): close the top page; leave the app only from the home screen.
 const nativeApp = STORE_BUILD ? (globalThis as any).Capacitor?.Plugins?.App : null;
 try { nativeApp?.addListener('backButton', () => { if (!app.back()) void nativeApp.exitApp(); }); } catch { /* Optional plugin. */ }
+// Play's purchase screen covers the activity without hiding the page: its pause and resume tell the store when the
+// game is in front again (owned purchases are checked then).
+try { nativeApp?.addListener('pause', () => app.foreground(false)); nativeApp?.addListener('resume', () => app.foreground(true)); } catch { /* Optional plugin. */ }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { activePointer = null; app.pause(); } else app.resume(); });
 window.addEventListener('pagehide', e => { activePointer = null; if (e.persisted) app.pause(); else { observer.disconnect(); app.destroy(); } });
 window.addEventListener('pageshow', e => { if (e.persisted) app.resume(); });

@@ -32,11 +32,12 @@ function toPurchase(tx: Tx): Purchase | null {
  * answered -1 "Service connection is disconnected" because getPurchases started 1 ms later), so each call waits for
  * the one before to settle. A query that still fails (Play can drop the connection by itself) is asked once more.
  */
-export const PLAY_TIMEOUTS = { queryMs: 30_000, purchaseMs: 300_000, retryMs: 400 };
+export const PLAY_TIMEOUTS = { queryMs: 30_000, purchaseMs: 300_000, retryMs: 400, lostMs: 4_000 };
 
 export function createPlayBilling(plugin: PurchasesPlugin, timing = PLAY_TIMEOUTS): BillingGateway {
   let busy = false;
   let queue: Promise<unknown> = Promise.resolve();
+  let lose: (() => void) | null = null, lostTimer: ReturnType<typeof setTimeout> | undefined;
   const inTurn = <T>(task: () => Promise<T>, ms: number): Promise<T> => {
     const run = queue.then(() => new Promise<T>((resolve, reject) => {
       // A call the plugin never answers must not hold the queue forever; the next call closes its client anyway.
@@ -64,13 +65,17 @@ export function createPlayBilling(plugin: PurchasesPlugin, timing = PLAY_TIMEOUT
       busy = true;
       try {
         // Never retried: a second purchase dialog is the player's choice.
-        const tx = await inTurn(() => plugin.purchaseProduct({ productIdentifier: id, productType: 'inapp', quantity: 1, isConsumable: false, autoAcknowledgePurchases: false }), timing.purchaseMs);
+        const tx = await inTurn(() => new Promise<Tx>((resolve, reject) => {
+          lose = () => reject(new Error('no answer after the game came back'));
+          plugin.purchaseProduct({ productIdentifier: id, productType: 'inapp', quantity: 1, isConsumable: false, autoAcknowledgePurchases: false }).then(resolve, reject);
+        }).finally(() => { lose = null; clearTimeout(lostTimer); }), timing.purchaseMs);
         const purchase = toPurchase(tx);
         if (!purchase) return { status: 'cancelled' };
         return purchase.state === 'purchased' ? { status: 'purchased', purchase } : { status: 'pending' };
       } catch (error) {
         // The plugin rejects a pending payment with this message; user cancels and errors carry no reward either way.
-        // Anything paid but unanswered (timeout, dropped connection) comes back through owned() on the next reconcile.
+        // Anything paid but unanswered or answered "cancelled" (Play 505: USER_CANCELED for a paid order) comes back
+        // through owned(), which the game asks again after every purchase it did not deliver.
         return /pending/i.test(String((error as Error)?.message ?? error)) ? { status: 'pending' } : { status: 'cancelled' };
       } finally { busy = false; }
     },
@@ -84,6 +89,14 @@ export function createPlayBilling(plugin: PurchasesPlugin, timing = PLAY_TIMEOUT
       // Safe to repeat: the grant is keyed by the order token, and a finished order no longer shows in owned().
       if (def.consumable) await query(() => plugin.consumePurchase({ purchaseToken: purchase.token }));
       else if (!purchase.acknowledged) await query(() => plugin.acknowledgePurchase({ purchaseToken: purchase.token }));
+    },
+    foreground(active) {
+      clearTimeout(lostTimer);
+      // Play's purchase screen covers the game; once the game is in front again its answer follows at once. One that
+      // never comes would hold every other call for purchaseMs, so it is given up and owned() finds the order.
+      if (!active || !lose) return;
+      const giveUp = lose;
+      lostTimer = setTimeout(() => { if (lose === giveUp) giveUp(); }, timing.lostMs);
     },
   };
 }

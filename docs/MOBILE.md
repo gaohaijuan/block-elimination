@@ -25,6 +25,18 @@
   - 单次查询最多等 30 秒,购买最多等 5 分钟,超时就放行后面的调用。
 
   回归测试:`tests/billing-concurrency.test.ts` 和 `npm run test:store` 第 8 段。两者都用一个仿插件模拟这个共用连接;换回旧代码时,两处都会复现“同时发出、双双断连”。
+
+  **0.5.6 起,没到账的购买由游戏自己再查**。505 红米:600 金币许可测试单已付款,从 Play 的“购买验证”设置返回后,插件报 USER_CANCELED,余额停在 90;直到手动“恢复购买”才到账。原因有两层:
+  - Play 结账页是盖在游戏上的半透明界面,网页始终可见,不会触发 visibilitychange,所以 `resume()` 不运行、不查已购;
+  - 插件收到取消后就关掉连接,之后 Play 再记下的订单只能靠查已购找回。
+
+  现在的做法:
+  - 只要购买没到账(取消、待付款、出错),之后约 2½ 分钟内再查已购 7 次(0/2/5/10/20/40/80 秒,`PURCHASE_CHECKS_MS`);
+  - 安卓 Activity 回到前台(`@capacitor/app` 的 resume)也查一次;查的过程中又有新的查询请求,查完再补查一次;
+  - 回到游戏 4 秒后购买仍没回音(回调丢失),就放弃等这次购买,让后面的查询照常进行,订单由查已购找回,不再把商城卡住 5 分钟;
+  - 发放仍按订单令牌去重,取消(查不到订单)和待付款(状态 2)都不发;发放存档后才 consume/acknowledge,失败的下次查询再补。
+
+  回归测试:`tests/billing-concurrency.test.ts` 和 `npm run test:store` 第 9 段。第 9 段覆盖五种情况:已付款但报取消(订单 1.5 秒后才列出)、回调丢失、真取消、待付款后批准、正常购买,外加重复回前台、两次恢复、切后台。去掉这次的改动,第 9 段会在等 +600 时超时。
 - **数据统计**:`src/services/analytics.ts` 已埋点(level_start / level_end / endless_end / tutorial_complete / ad_rewarded / ad_interstitial / shop_open / purchase_granted)。要真正上报:建 Firebase 项目(公司账号)→ 下载 `google-services.json` 放进 `android/app/` → `npm i @capacitor-firebase/analytics@7.5.0 firebase` → `npx cap sync android`。没装之前什么都不发。
 - **返回键**:`@capacitor/app` 的 backButton → `GameApp.back()`:先关弹窗/页面,游戏中打开暂停菜单,主页上才退出 App。
 - **目标版本**:compileSdk / targetSdk 36(Google Play 2026-08-31 起的要求),需要 SDK platform 36。target 35 起强制全面屏:`capacitor.config.json` 的 `adjustMarginsForEdgeToEdge: "force"` 让网页避开状态栏和导航栏,栏位显示页面杏色(`colors.xml` gameBackground #EBC5AF,0.5.0 起)。
