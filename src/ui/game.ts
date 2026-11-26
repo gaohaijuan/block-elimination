@@ -392,8 +392,8 @@ export class GameApp {
     const slotHeight = compact ? 72 : 94;
     const trayGap = compact ? 20 : 36, toolGap = compact ? 20 : 30, toolHeight = compact ? 82 : 94;
     const budget = headerHeight + toolGap + toolHeight + trayGap + slotHeight;
-    // 350 leaves room for the clay tray's rim inside the 390 page.
-    const size = Math.min(350, Math.max(170, available - budget));
+    // 340 leaves room for the clay tray's rim (trayBox) inside the 390 page.
+    const size = Math.min(340, Math.max(170, available - budget));
     const extra = Math.max(0, available - size - budget);
     this.board = { x: (390 - size) / 2, y: this.safeTop + headerHeight, w: size, h: size };
     const trayY = this.board.y + size + trayGap + extra * .34;
@@ -1837,8 +1837,11 @@ export class GameApp {
     if (landed < FEEL.nudgeMs) y += Math.sin(landed / FEEL.nudgeMs * Math.PI) * 2.2;
     return { x, y };
   }
-  /** The cream clay tray (B_game): its rim sits about a third of a cell outside the wells; the lip is deeper at the bottom. */
-  private trayBox() { const b = this.board, rim = this.cell * .34; return { x: b.x - rim, y: b.y - rim, w: b.w + rim * 2, h: b.h + rim * 2 + 4 }; }
+  /**
+   * The cream clay tray (B_game); the lip is deeper at the bottom. board_frame.png draws its corners at half size: the
+   * inner lip 17.5 page units in, rounded with radius 17, so wells 21 in clear the lip and the four corners.
+   */
+  private trayBox() { const b = this.board, rim = 21; return { x: b.x - rim, y: b.y - rim, w: b.w + rim * 2, h: b.h + rim * 2 + 4 }; }
   private paintTray() {
     const b = this.board, c = this.ctx, r = this.trayBox(), well = this.pageArt.has('cell_empty');
     if (!this.pageArt.nine(c, 'board_frame', r.x, r.y, r.w, r.h)) {
