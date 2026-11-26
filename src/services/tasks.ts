@@ -21,6 +21,8 @@ export const TASK_POOL: Readonly<Record<TaskKind, TaskDef>> = {
   checkin: { kind: 'checkin', target: 1, label: N('完成每日签到') },
 };
 export const TASK_COINS = 50;
+/** A finished task can instead be claimed after a rewarded video for this many times the coins. */
+export const TASK_VIDEO_TIMES = 3;
 export const TASKS_PER_DAY = 5;
 
 /** `kinds` names the day's tasks, so a record saved under another pool (an older version) reads as a fresh day. */

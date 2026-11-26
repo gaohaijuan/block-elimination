@@ -303,6 +303,8 @@ const catalog: readonly string[] = [
   "Git",
   "Görevler",
   "×2 al",
+  "×3 al",
+  "Ücretsiz ×3",
   "Satın alımları geri yükle",
   "Öğeler",
   "Sende {0}",

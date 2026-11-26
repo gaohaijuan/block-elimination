@@ -6,7 +6,8 @@
  *   2027-01-10  play 3 · clear 30 lines · use 1 item · win 2 · three stars 1         — levels 1–3 by their routes,
  *                                                                                      the Hint button, then Endless
  *   2026-12-08  Daily Bonus first                                                     — its Go button and Claim
- * Also: no prize for finishing all, a finished task moves to the top, claims pay 50 once, the home red dot.
+ * Also: no prize for finishing all, a finished task moves to the top, claims pay 50 once (150 after a watched video,
+ * nothing for a closed or missing one, free with No Ads, no video button with ads off).
  *   node scripts/tasks-smoke.mjs
  */
 import { chromium } from 'playwright';
@@ -140,7 +141,29 @@ try {
   assert.ok(shown.includes('今日已完成 0/5'), shown.join(' | '));
   assert.deepEqual(await a.order(), [0, 1, 2, 3, 4], 'five tasks waiting to be claimed');
   await a.page.screenshot({ path: '.local/qa/tasks-all-claimable.png' });
-  assert.equal(await claimAll(a), 250, 'five claims, 50 each');
+  // Claim ×3: a finished task offers a rewarded video for 150 instead of 50; a video not watched or not available pays
+  // nothing and leaves the task to claim.
+  await a.g(() => { window.__ads = []; window.__adAnswer = 'completed'; window.__game.options.rewarded = { request: async p => { window.__ads.push(p); return window.__adAnswer; }, dispose() {} }; });
+  const coins = () => a.g(() => window.__game.economy.coins);
+  let before = await coins();
+  await a.tap('taskTriple:0'); await a.page.waitForTimeout(100);
+  assert.equal(await coins(), before + 150, 'video watched: three times the coins');
+  assert.equal((await a.day()).claimed[0], true);
+  assert.ok(!(await a.order()).includes(0) && !(await a.g(() => window.__game.hits.some(h => h.id === 'taskTriple:0'))), 'claimed: no buttons left');
+  await a.g(() => { window.__adAnswer = 'cancelled'; });
+  before = await coins();
+  await a.tap('taskTriple:1'); await a.page.waitForTimeout(100);
+  assert.equal(await coins(), before, 'video closed early: nothing paid');
+  assert.match(await a.g(() => window.__game.toast.text), /视频未看完/);
+  assert.equal((await a.day()).claimed[1], false, 'the task can still be claimed');
+  await a.g(() => { window.__adAnswer = 'unavailable'; });
+  await a.tap('taskTriple:2'); await a.page.waitForTimeout(100);
+  assert.equal(await coins(), before, 'no video: nothing paid');
+  assert.match(await a.g(() => window.__game.toast.text), /视频暂不可用/);
+  assert.deepEqual(await a.g(() => window.__ads), ['taskTriple', 'taskTriple', 'taskTriple']);
+  await a.tap('task:1');
+  assert.equal(await coins(), before + 50, 'plain Claim pays 50');
+  assert.equal(await claimAll(a), 150, 'the other three, 50 each');
   shown = await a.texts();
   assert.ok(shown.includes('今日已完成 5/5'));
   assert.deepEqual(await a.order(), [], 'every task stamped');
@@ -177,6 +200,11 @@ try {
   await b.home(); await b.tap('endless');
   const lines = await playEndless(b, async () => (await b.done())[1]);
   assert.deepEqual(await b.done(), [true, true, true, true, true]);
+  // Ads switched off: only Claim, no video button.
+  await b.g(() => { window.__game.options.adsAvailable = () => false; });
+  await b.home(); await b.tap('tasks');
+  assert.ok(!(await b.g(() => window.__game.hits.some(h => h.id.startsWith('taskTriple:')))), 'no ×3 without ads');
+  assert.deepEqual(await b.order(), [0, 1, 2, 3, 4]);
   report.push(`01-10 levels 1–3 by real drags (3 games, 2 wins, 3 stars, 1 hint), ${linesFromLevels} lines there + ${lines.moves} Endless moves to 30`);
   assert.equal(await claimAll(b), 250);
   await b.page.close();
@@ -190,17 +218,20 @@ try {
   await c.tap('claim'); await c.tap('close'); await c.tap('tasks');
   assert.equal((await c.day()).progress[0], 1, 'the check-in counted');
   assert.equal((await c.order())[0], 0, 'and its task is on top, ready to claim');
-  const coins = await c.g(() => window.__game.economy.coins);
-  await c.tap('task:0');
-  assert.equal(await c.g(() => window.__game.economy.coins), coins + 50);
-  report.push('12-08 Daily Bonus claimed from its Go button, task claimed');
+  // Bought No Ads: ×3 is free, paid at once without a video.
+  await c.g(() => { const g = window.__game; window.__ads = []; g.options.rewarded = { request: async p => { window.__ads.push(p); return 'cancelled'; }, dispose() {} }; g.economy = { ...g.economy, purchases: { ...g.economy.purchases, noAds: true } }; g.draw(); });
+  const before3 = await c.g(() => window.__game.economy.coins);
+  await c.tap('taskTriple:0'); await c.page.waitForTimeout(100);
+  assert.equal(await c.g(() => window.__game.economy.coins), before3 + 150, 'No Ads: ×3 without a video');
+  assert.deepEqual(await c.g(() => window.__ads), [], 'no ad requested');
+  report.push('12-08 Daily Bonus claimed from its Go button; task claimed ×3 free with No Ads');
   await c.page.close();
 
   const covered = new Set(['2027-05-07', '2027-01-10', '2026-12-08'].flatMap(d => tasksFor(d).map(x => x.kind)));
   assert.deepEqual([...covered].sort(), Object.keys(TASK_POOL).sort(), 'all eleven task kinds covered');
   assert.deepEqual(errors, []);
   for (const line of report) console.log(`  ${line}`);
-  console.log(`Tasks smoke passed: all ${covered.size} task kinds finished by real play and claimed (${Object.values(TASK_POOL).map(d => t(d.label, d.target)).join(' / ')}); no all-tasks prize; finished tasks on top; claims pay 50 once.`);
+  console.log(`Tasks smoke passed: all ${covered.size} task kinds finished by real play and claimed (${Object.values(TASK_POOL).map(d => t(d.label, d.target)).join(' / ')}); no all-tasks prize; finished tasks on top; claims pay 50 once, ×3 after a watched video (free with No Ads).`);
 } finally {
   await browser?.close();
   server.close();

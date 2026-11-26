@@ -9,7 +9,7 @@ import type { RewardedGateway, RewardPlacement, RewardResult } from '../services
 import { getNextLevelIndex, isLevelUnlocked, markLessonSeen, markLevelComplete, sanitizeCampaign, type CampaignProgress } from '../services/campaign';
 import { completeLevel, rateLevelStars, consumeInventory, doubleReward, grantInventory, purchaseInventory, sanitizeEconomy, TOOL_PRICES, type CompletionReward, type EconomyState, type InventoryKind } from '../services/economy';
 import type { AnalyticsGateway, AnalyticsParams } from '../services/analytics';
-import { claimTask, recordTask, sanitizeTasks, taskOrder, tasksBadge, tasksFor, TASK_COINS, type TaskKind } from '../services/tasks';
+import { claimTask, recordTask, sanitizeTasks, taskOrder, tasksBadge, tasksFor, TASK_COINS, TASK_VIDEO_TIMES, type TaskKind } from '../services/tasks';
 import { adShown, countBreak, interstitialDue, startPacing, type AdPacing, type InterstitialGateway } from '../services/interstitial';
 import { coinBonus, COIN_PACKS, grantPurchase, productDef, superPackLeft, type BillingGateway, type ProductId, type Purchase, type StorePrice } from '../services/purchases';
 import type { AdDiagnostics, ConsentDebug } from '../services/admob';
@@ -42,7 +42,7 @@ type ClearFx = { at: number; cells: ColorCell[]; rows: number[]; columns: number
 type ReturnFx = { at: number; index: number; piece: Piece; x: number; y: number };
 type DestructivePower = 'bomb' | 'bulldozer';
 /** Reward placements that belong to in-game tools (the rest are home-screen rewards). */
-type PowerPlacement = Exclude<RewardPlacement, 'stamina' | 'checkinDouble' | 'freeCoins' | 'extraSlot'>;
+type PowerPlacement = Exclude<RewardPlacement, 'stamina' | 'checkinDouble' | 'freeCoins' | 'extraSlot' | 'taskTriple'>;
 type Options = {
   canvas: any; width: number; height: number; pixelRatio: number; safeTop?: number; safeBottom?: number; headerCenterY?: number;
   requestFrame: (callback: (time: number) => void) => number; cancelFrame: (id: number) => void;
@@ -2884,7 +2884,8 @@ export class GameApp {
     if (id === 'levels') { this.openLevels(); return; }
     if (id === 'rank') { this.openRanking(); return; }
     if (id === 'checkin' || id === 'stamina' || id === 'shop' || id === 'tasks' || id === 'homeSettings') { this.openPage(id); return; }
-    if (id.startsWith('task:')) { this.taskAction(Number(id.slice(5))); return; }
+    if (id.startsWith('task:')) { await this.taskAction(Number(id.slice(5))); return; }
+    if (id.startsWith('taskTriple:')) { await this.taskAction(Number(id.slice(11)), true); return; }
     if (id === 'tab:boosters' || id === 'tab:coins') { this.shopTab = id === 'tab:coins' ? 'coins' : 'boosters'; this.shopScroll = 0; this.invalidate(); return; }
     if (id.startsWith('iap:')) { if (productDef(id.slice(4))) void this.buyProduct(id.slice(4) as ProductId); return; }
     if (id === 'restore') { this.refreshStore(); this.notify(tx('正在恢复购买…')); return; }
@@ -2944,15 +2945,23 @@ export class GameApp {
       if (done) { this.saveMeta(done.meta); this.saveEconomy(done.economy); this.sound.win(); this.notify(tx('金币 +{0}', FREE_COINS)); }
     }
   }
-  /** A task row's button: claim its coins when done, otherwise go where it can be played. */
-  private taskAction(index: number) {
+  /** A task row's buttons: claim its coins when done (×3 after a rewarded video), otherwise go where it can be played. */
+  private async taskAction(index: number, triple = false) {
     const day = this.tasksToday(), def = tasksFor(day.date)[index];
-    if (!def || day.claimed[index]) return;
-    const claimed = claimTask(day, index);
-    if (claimed) {
-      const paid = applyReward(this.meta, this.economy, { coins: claimed.coins }, Date.now());
+    if (!def || day.claimed[index] || this.rewardBusy) return;
+    if (claimTask(day, index)) {
+      if (triple) {
+        this.rewardBusy = true; this.invalidate();
+        const result = await this.requestReward('taskTriple');
+        this.rewardBusy = false; this.invalidate();
+        if (result !== 'completed') { this.notify(result === 'unavailable' ? tx('视频暂不可用') : tx('视频未看完,没有发放奖励')); return; }
+      }
+      // Asked again after the video: the task pays once, and only on the day it belongs to.
+      const claimed = claimTask(this.tasksToday(), index);
+      if (!claimed) return;
+      const times = triple ? TASK_VIDEO_TIMES : 1, paid = applyReward(this.meta, this.economy, { coins: claimed.coins }, Date.now(), times);
       this.saveMeta({ ...paid.meta, tasks: claimed.day }); this.saveEconomy(paid.economy);
-      this.sound.win(); this.feedback('win'); this.notify(tx('金币 +{0}', claimed.coins)); return;
+      this.sound.win(); this.feedback('win'); this.notify(tx('金币 +{0}', claimed.coins * times)); return;
     }
     // Not done yet: the check-in task opens the check-in, endless scores go to Endless, everything else to the level map.
     if (def.kind === 'checkin') { this.openPage('checkin'); return; }
@@ -2995,16 +3004,20 @@ export class GameApp {
       this.pageArt.fit(c, icons[def.kind], r.x + 56, cy, 80, 60);
       this.line(r.x + 112, r.y + 14, r.x + 112, r.y + r.h - 14, C.rule, 2);
       // Name and bar centred between the divider and the coins column.
-      // One line at 17, else two at 15, else three at 13 (long Russian and German names).
+      // Done and not yet claimed (ads on): Claim and Claim ×3 (video) take the progress bar's row, so the name keeps to
+      // two lines a little higher. One line at 17, else two at 15, else three at 13 (long Russian and German names).
+      const offer = complete && !claimed && this.adsOn, most = offer ? 2 : 3, top = offer ? r.y + 23 : r.y + 28;
       const mid = r.x + 196, label = tx(def.label, def.target);
-      const [size, name] = ([17, 15, 13] as const).map(px => [px, this.wrapLines(label, 148, px, 800)] as const).find(([px, lines]) => lines.length <= (px === 17 ? 1 : px === 15 ? 2 : 3))
-        ?? [13, this.wrapLines(label, 148, 13, 800).slice(0, 3)];
-      name.forEach((line, k) => this.text(line, mid, r.y + 28 + (k - (name.length - 1) / 2) * (size + 1), size, C.ink, 'center', 800, 150));
-      const bar = { x: mid - 71, y: r.y + 50, w: 142, h: 24 };
-      if (!this.pageArt.nine(c, 'bar_task_track', bar.x, bar.y, bar.w, bar.h)) this.panel(bar, '#efd7c2', 12);
-      const k = Math.min(1, progress / def.target);
-      if (k > 0 && !this.pageArt.nine(c, 'bar_task_fill', bar.x, bar.y, Math.max(bar.h, bar.w * k), bar.h)) this.panel({ ...bar, w: Math.max(bar.h, bar.w * k) }, '#5b9a3a', 12);
-      this.text(`${Math.min(progress, def.target)}/${def.target}`, bar.x + bar.w / 2, bar.y + bar.h / 2, 13, k > .5 ? C.cream : C.ink, 'center', 800);
+      const [size, name] = ([17, 15, 13] as const).map(px => [px, this.wrapLines(label, 148, px, 800)] as const).find(([px, lines]) => lines.length <= Math.min(most, px === 17 ? 1 : px === 15 ? 2 : 3))
+        ?? [13, this.wrapLines(label, 148, 13, 800).slice(0, most)];
+      name.forEach((line, k) => this.text(line, mid, top + (k - (name.length - 1) / 2) * (size + 1), size, C.ink, 'center', 800, 150));
+      if (!offer) {
+        const bar = { x: mid - 71, y: r.y + 50, w: 142, h: 24 };
+        if (!this.pageArt.nine(c, 'bar_task_track', bar.x, bar.y, bar.w, bar.h)) this.panel(bar, '#efd7c2', 12);
+        const k = Math.min(1, progress / def.target);
+        if (k > 0 && !this.pageArt.nine(c, 'bar_task_fill', bar.x, bar.y, Math.max(bar.h, bar.w * k), bar.h)) this.panel({ ...bar, w: Math.max(bar.h, bar.w * k) }, '#5b9a3a', 12);
+        this.text(`${Math.min(progress, def.target)}/${def.target}`, bar.x + bar.w / 2, bar.y + bar.h / 2, 13, k > .5 ? C.cream : C.ink, 'center', 800);
+      }
       // Coins on offer in a small cream chip, the button under it.
       const chip = { x: r.x + r.w - 96, y: r.y + 10, w: 86, h: 28 };
       if (!this.pageArt.nine(c, 'chip', chip.x, chip.y, chip.w, chip.h)) this.panel(chip, '#fbe7d4', 14);
@@ -3012,6 +3025,12 @@ export class GameApp {
       this.text(`+${TASK_COINS}`, chip.x + 52, chip.y + chip.h / 2, 15, C.ink, 'center', 800);
       const button = { x: r.x + r.w - 98, y: r.y + 42, w: 90, h: 38 };
       if (claimed) { this.pageArt.fit(c, 'stamp_check', button.x + button.w / 2, button.y + button.h / 2, 34, 34); return; }
+      if (offer) {
+        this.pageButton(`task:${i}`, 'btn_terracotta', { x: r.x + 120, y: r.y + 44, w: 96, h: 36 }, tx('领取'), 15);
+        this.pageButton(`taskTriple:${i}`, this.rewardBusy ? 'btn_disabled' : 'btn_orange', { x: r.x + 222, y: r.y + 44, w: 144, h: 36 },
+          this.noAds ? tx('免费3倍') : tx('3倍领取'), 15, this.noAds || this.rewardBusy ? undefined : 'icon_video');
+        return;
+      }
       this.pageButton(`task:${i}`, complete ? 'btn_terracotta' : 'btn_mint', button, complete ? tx('领取') : tx('去完成'), 16);
     });
     if (this.overlay === 'tasks' && this.homeTimer === null) this.homeTimer = setTimeout(() => { this.homeTimer = null; this.invalidate(); }, 1000);

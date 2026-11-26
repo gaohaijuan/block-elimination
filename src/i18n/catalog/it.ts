@@ -303,6 +303,8 @@ const catalog: readonly string[] = [
   "Vai",
   "Compiti",
   "Riscuoti ×2",
+  "Riscuoti ×3",
+  "Gratis ×3",
   "Ripristina acquisti",
   "Oggetti",
   "Possiedi {0}",

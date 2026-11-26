@@ -303,6 +303,8 @@ const catalog: readonly string[] = [
   "Đi",
   "Nhiệm vụ",
   "Nhận ×2",
+  "Nhận ×3",
+  "Miễn phí ×3",
   "Khôi phục giao dịch",
   "Vật phẩm",
   "Đang có {0}",
