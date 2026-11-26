@@ -280,6 +280,7 @@ const catalog: readonly string[] = [
   "Miễn phí · Thưởng ×2",
   "Miễn phí · +1 mạng",
   "Tùy chọn quyền riêng tư",
+  "Chính sách quyền riêng tư",
   "Xóa {0} hàng",
   "Qua {0} màn",
   "Dùng {0} vật phẩm",

@@ -1,7 +1,7 @@
 import { build, context } from 'esbuild';
 import { mkdir, copyFile, stat, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { pagePack, PRAISE_PACK, SUBPACKAGES } from '../src/ui/packs.ts';
-import { ADMOB_TEST_UNITS, GOOGLE_TEST_PUBLISHER, releaseAdUnits, releaseProblems } from '../src/config/store-release.ts';
+import { ADMOB_TEST_UNITS, GOOGLE_TEST_PUBLISHER, privacyPolicyUrl, releaseAdUnits, releaseProblems } from '../src/config/store-release.ts';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -68,8 +68,13 @@ async function storeAdUnits() {
   return releaseAdUnits(config);
 }
 
+/** Test and release apps both link the policy page once store-release.json has it (a release build refuses a malformed one). */
+async function storePolicyUrl() {
+  try { return privacyPolicyUrl(JSON.parse(await readFile(path.join(root, 'store-release.json'), 'utf8'))); } catch { return ''; }
+}
+
 export async function buildAll(watch = false) {
-  const storeDefine = { __ADMOB_UNITS__: JSON.stringify(await storeAdUnits()) };
+  const storeDefine = { __ADMOB_UNITS__: JSON.stringify(await storeAdUnits()), __PRIVACY_POLICY_URL__: JSON.stringify(await storePolicyUrl()) };
   for (const dir of ['dist/web', 'dist/mobile']) {
     await mkdir(path.join(root, dir), { recursive: true });
     await copyFile(path.join(root, 'web/index.html'), path.join(root, dir, 'index.html'));

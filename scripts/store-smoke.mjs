@@ -158,6 +158,14 @@ try {
   await tap('restore');
   await page.waitForTimeout(80);
   assert.ok((await billing()).filter(x => x === 'owned').length > owned, 'settings Restore asks Play again');
+  // The privacy policy row appears once store-release.json has the address, and opens it outside the game.
+  assert.ok(!(await hits()).includes('policy'), 'no policy row without an address');
+  await tap('close');
+  await page.evaluate(() => { window.__opened = []; Object.assign(window.__game.options, { privacyPolicyUrl: 'https://www.example.com/privacy', openUrl: url => window.__opened.push(url) }); });
+  await tap('homeSettings');
+  await tap('policy');
+  assert.deepEqual(await page.evaluate(() => window.__opened), ['https://www.example.com/privacy'], 'the policy row opens its page');
+  assert.equal(await page.evaluate(() => window.__game.overlay), 'homeSettings', 'the game stays on the settings page');
   await shot('settings');
 
   // 8. Play bridge (Play 503 on a Redmi: every product "暂不可用"): the real gateway over a plugin that, like

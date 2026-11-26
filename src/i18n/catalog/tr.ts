@@ -280,6 +280,7 @@ const catalog: readonly string[] = [
   "Ücretsiz · 2× ödül",
   "Ücretsiz · +1 can",
   "Gizlilik seçenekleri",
+  "Gizlilik Politikası",
   "{0} çizgi temizle",
   "{0} bölüm geç",
   "{0} öğe kullan",

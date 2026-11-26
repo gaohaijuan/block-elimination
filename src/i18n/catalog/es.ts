@@ -280,6 +280,7 @@ const catalog: readonly string[] = [
   "Gratis · Premio ×2",
   "Gratis · +1 vida",
   "Opciones de privacidad",
+  "Política de privacidad",
   "Despeja {0} líneas",
   "Supera {0} niveles",
   "Usa {0} objeto",

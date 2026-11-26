@@ -280,6 +280,7 @@ const catalog: readonly string[] = [
   "Gratis · 2× Belohnung",
   "Gratis · +1 Leben",
   "Datenschutzoptionen",
+  "Datenschutzerklärung",
   "Räume {0} Reihen ab",
   "Schaffe {0} Level",
   "Nutze {0} Item",

@@ -40,9 +40,11 @@
 公司给的正式信息只填一个文件 `store-release.json`(仓库根目录,不是密钥,可以提交):
 ```
 { "packageName": "com.xxx.blockspree", "admobAppId": "ca-app-pub-<16位>~<10位>",
-  "rewardedUnitId": "ca-app-pub-<16位>/<10位>", "interstitialUnitId": "ca-app-pub-<16位>/<10位>" }
+  "rewardedUnitId": "ca-app-pub-<16位>/<10位>", "interstitialUnitId": "ca-app-pub-<16位>/<10位>",
+  "privacyPolicyUrl": "https://…" }
 ```
 AdMob 用公司现有账号,方块消除单独建 Android 应用和两个广告位(激励视频、插屏)。
+`privacyPolicyUrl` 可先不填:填了(须 https 公开网址,格式不对 `build:release` 报错)调试包和正式包的设置页就多一行「隐私政策」,点开交给手机浏览器(Capacitor 把应用外的网址转给系统),游戏本身不跳走;网页版和微信版不显示。
 
 | | 调试包 `npm run mobile:apk` | 正式包 `npm run mobile:release` |
 |---|---|---|

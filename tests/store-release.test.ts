@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { ADMOB_TEST_UNITS, GOOGLE_TEST_PUBLISHER, releaseAdUnits, releaseProblems } from '../src/config/store-release.ts';
+import { ADMOB_TEST_UNITS, GOOGLE_TEST_PUBLISHER, privacyPolicyUrl, releaseAdUnits, releaseProblems } from '../src/config/store-release.ts';
 
 const ready = { packageName: 'com.example.blockspree', admobAppId: 'ca-app-pub-1234567890123456~1234567890', rewardedUnitId: 'ca-app-pub-1234567890123456/1111111111', interstitialUnitId: 'ca-app-pub-1234567890123456/2222222222' };
 
@@ -18,10 +18,22 @@ test('a release needs a real package name and one AdMob account\'s live IDs', ()
   assert.equal(releaseProblems({ ...ready, interstitialUnitId: ready.rewardedUnitId }).length, 1, 'one unit for both formats');
 });
 
-test('the repo file holds exactly the four release fields', async () => {
+test('the privacy policy address is optional, but a release refuses one that is not a public https page', () => {
+  const url = 'https://www.example.com/blockspree/privacy.html';
+  assert.equal(privacyPolicyUrl(ready), '', 'not set yet: no settings row');
+  assert.equal(privacyPolicyUrl({ ...ready, privacyPolicyUrl: url }), url);
+  assert.deepEqual(releaseProblems({ ...ready, privacyPolicyUrl: url }), []);
+  for (const bad of ['', 'http://www.example.com/privacy', 'www.example.com/privacy', 'https://localhost/privacy', ' https://www.example.com/privacy', 'javascript:alert(1)', 42]) {
+    assert.equal(privacyPolicyUrl({ ...ready, privacyPolicyUrl: bad }), '', String(bad));
+    assert.equal(releaseProblems({ ...ready, privacyPolicyUrl: bad }).length, 1, String(bad));
+  }
+});
+
+test('the repo file holds the four release fields and at most the policy address', async () => {
   const file = JSON.parse(await readFile(new URL('../store-release.json', import.meta.url), 'utf8'));
-  assert.deepEqual(Object.keys(file).sort(), ['admobAppId', 'interstitialUnitId', 'packageName', 'rewardedUnitId']);
+  assert.deepEqual(Object.keys(file).filter(key => key !== 'privacyPolicyUrl').sort(), ['admobAppId', 'interstitialUnitId', 'packageName', 'rewardedUnitId']);
   assert.ok(Object.values(file).every(v => typeof v === 'string'));
+  assert.deepEqual(releaseProblems(file), []);
 });
 
 test('the normal build gives the store app Google\'s test units and the web build none', async () => {

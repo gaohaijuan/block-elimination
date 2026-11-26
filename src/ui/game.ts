@@ -70,6 +70,9 @@ type Options = {
   analytics?: AnalyticsGateway;
   /** Store app: Google UMP privacy options (a settings entry appears when the region requires it). */
   privacy?: { required(): boolean; show(): Promise<void> };
+  /** Store app: the public privacy policy page (a settings row once it is set), opened outside the game by openUrl. */
+  privacyPolicyUrl?: string;
+  openUrl?: (url: string) => void;
   /** Store test builds only: the consent and ad diagnostics page (src/services/admob.ts). */
   adDiagnostics?: AdDiagnostics;
   /** Cloud ad switch (src/services/remote-ads.ts); false hides every ad entry. Absent = shown (previews). */
@@ -2805,6 +2808,7 @@ export class GameApp {
     if (id === 'close') { this.overlay = this.overlay === 'language' ? 'homeSettings' : null; this.invalidate(); return; }
     if (id === 'language') { this.openPage('language'); return; }
     if (id === 'privacy') { try { await this.options.privacy?.show(); } catch { /* Form unavailable offline. */ } this.adsChanged(); return; }
+    if (id === 'policy') { const url = this.options.privacyPolicyUrl; try { if (url) this.options.openUrl?.(url); } catch { /* No browser. */ } return; }
     if (id === 'adDiag') { this.openPage('adDiag'); return; }
     if (id.startsWith('diag:')) { await this.adDiagnosticsAction(id.slice(5)); return; }
     if (id.startsWith('lang:')) { this.changeLocale(id.slice(5)); return; }
@@ -3247,6 +3251,7 @@ export class GameApp {
       { id: 'vibe', icon: 'icon_vibrate', label: tx('震动'), on: this.feedbackEnabled },
       { id: 'language', icon: 'icon_language', label: tx('语言'), value: LOCALES.find(item => item.code === getLocale())?.name ?? '' },
       ...(privacy ? [{ id: 'privacy', icon: 'icon_privacy' as PageSprite, label: tx('隐私选项') }] : []),
+      ...(this.options.privacyPolicyUrl ? [{ id: 'policy', icon: 'icon_privacy' as PageSprite, label: tx('隐私政策') }] : []),
       ...(restore ? [{ id: 'restore', icon: 'icon_restore' as PageSprite, label: tx('恢复购买') }] : []),
       ...(this.testTools ? [{ id: 'tuner', icon: 'icon_settings' as PageSprite, label: '难度调试' }] : []),
       ...(this.options.adDiagnostics ? [{ id: 'adDiag', icon: 'icon_privacy' as PageSprite, label: '广告同意诊断' }] : []),
@@ -3259,7 +3264,8 @@ export class GameApp {
       c.save(); this.pressScale(row.id, box);
       if (!this.pageArt.nine(c, 'row_setting', box.x, box.y, box.w, box.h)) this.panel(box, '#fbe7d4', 20, '#d9b59b');
       this.pageArt.fit(c, row.icon, box.x + 32, cy, 40, 34);
-      this.text(row.label, box.x + 62, cy, 19, C.ink, 'left', 800, row.on === undefined ? box.w - 170 : box.w - 150);
+      // A row with only a chevron lets its label run up to the chevron (long names like Политика конфиденциальности).
+      this.text(row.label, box.x + 62, cy, 19, C.ink, 'left', 800, row.on !== undefined ? box.w - 150 : row.value ? box.w - 170 : box.w - 100);
       if (row.on !== undefined) { if (!this.pageArt.fit(c, row.on ? 'toggle_on' : 'toggle_off', box.x + box.w - 42, cy, 64, 34).w) this.icon(row.on ? 'ui_toggle_on' : 'ui_toggle_off', box.x + box.w - 42, cy, 50, 27); }
       else {
         if (row.value) this.text(row.value, box.x + box.w - 34, cy, 15, C.muted, 'right', 700, 100);
