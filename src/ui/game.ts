@@ -3003,10 +3003,11 @@ export class GameApp {
       if (!this.pageArt.nine(c, 'card_task', r.x, r.y, r.w, r.h)) this.panel(r, '#fbe7d4', 24, '#d9b59b');
       this.pageArt.fit(c, icons[def.kind], r.x + 56, cy, 80, 60);
       this.line(r.x + 112, r.y + 14, r.x + 112, r.y + r.h - 14, C.rule, 2);
-      // Name and bar centred between the divider and the coins column.
-      // Done and not yet claimed (ads on): Claim and Claim ×3 (video) take the progress bar's row, so the name keeps to
-      // two lines a little higher. One line at 17, else two at 15, else three at 13 (long Russian and German names).
-      const offer = complete && !claimed && this.adsOn, most = offer ? 2 : 3, top = offer ? r.y + 23 : r.y + 28;
+      // Name and bar centred between the divider and the coins column, the name on the +50 chip's middle line. Done and not yet claimed (ads on), Claim and Claim ×3 (video)
+      // take the progress bar's row, so the name keeps to two lines. One line at 17, else two at 15, else three at 13
+      // (long Russian and German names).
+      const chip = { x: r.x + r.w - 96, y: r.y + 10, w: 86, h: 28 };
+      const offer = complete && !claimed && this.adsOn, most = offer ? 2 : 3, top = chip.y + chip.h / 2;
       const mid = r.x + 196, label = tx(def.label, def.target);
       const [size, name] = ([17, 15, 13] as const).map(px => [px, this.wrapLines(label, 148, px, 800)] as const).find(([px, lines]) => lines.length <= Math.min(most, px === 17 ? 1 : px === 15 ? 2 : 3))
         ?? [13, this.wrapLines(label, 148, 13, 800).slice(0, most)];
@@ -3019,7 +3020,6 @@ export class GameApp {
         this.text(`${Math.min(progress, def.target)}/${def.target}`, bar.x + bar.w / 2, bar.y + bar.h / 2, 13, k > .5 ? C.cream : C.ink, 'center', 800);
       }
       // Coins on offer in a small cream chip, the button under it.
-      const chip = { x: r.x + r.w - 96, y: r.y + 10, w: 86, h: 28 };
       if (!this.pageArt.nine(c, 'chip', chip.x, chip.y, chip.w, chip.h)) this.panel(chip, '#fbe7d4', 14);
       this.pageArt.fit(c, 'icon_coin', chip.x + 16, chip.y + chip.h / 2, 22, 22);
       this.text(`+${TASK_COINS}`, chip.x + 52, chip.y + chip.h / 2, 15, C.ink, 'center', 800);

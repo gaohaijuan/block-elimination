@@ -121,6 +121,19 @@ try {
   let shown = await a.texts();
   assert.ok(shown.includes('今日已完成 0/5') && !shown.some(x => /宝箱|完成全部/.test(x)), 'no prize for finishing all tasks');
   assert.deepEqual(await a.order(), [0, 1, 2, 3, 4]);
+  // Each task name (all its lines together) sits on its +50 chip's middle line (user 2026-11-26).
+  const placed = await a.g(() => {
+    const game = window.__game, values = [], original = game.text;
+    game.text = function (value, x, y, ...rest) { values.push([String(value), y]); return original.call(this, value, x, y, ...rest); };
+    try { game.draw(); } finally { game.text = original; }
+    return values;
+  });
+  const chipYs = placed.filter(([v]) => v === '+50').map(([, y]) => y).sort((p, q) => p - q);
+  tasksFor('2027-05-07').forEach((def, k) => {
+    const label = t(def.label, def.target), lines = placed.filter(([v, y]) => v !== '+50' && label.includes(v) && Math.abs(y - chipYs[k]) < 25);
+    const middle = lines.reduce((sum, [, y]) => sum + y, 0) / lines.length;
+    assert.ok(lines.length && Math.abs(middle - chipYs[k]) < .5, `${def.kind}: name on the chip line (${lines.map(l => l.join('@'))} vs ${chipYs[k]})`);
+  });
   await a.tap('close'); await a.tap('endless');
   const first = await playEndless(a, async () => (await a.done())[0]);
   assert.equal((await a.day()).progress[0], 40, 'place: 40 real placements');
