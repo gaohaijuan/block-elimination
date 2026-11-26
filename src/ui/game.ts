@@ -940,11 +940,31 @@ export class GameApp {
     const lift = d.touch ? bounds.height * this.cell / 2 + this.cell * FEEL.touchLift : this.cell * FEEL.mouseLift;
     return { x: d.x - bounds.width * this.cell / 2, y: d.y - lift - bounds.height * this.cell / 2 };
   }
-  /** Tray-resting position and cell size of a piece (shared by tray, lift and return animations). */
+  /**
+   * Tray-resting position and cell size of a piece (shared by tray, lift and return animations). In a clay tray (P03)
+   * the piece stays inside the pressed well, clear of the rim and its rounded corners; floating (endless) it uses the slot.
+   */
   private trayPlacement(index: number, piece: Piece) {
-    const slot = this.slots[index], bounds = getPieceBounds(piece);
-    const size = Math.min(30, (slot.w - 14) / bounds.width, (slot.h - 6) / bounds.height);
-    return { x: slot.x + (slot.w - bounds.width * size) / 2, y: slot.y + (slot.h - bounds.height * size) / 2 - 1, size };
+    const slot = this.slots[index], bounds = getPieceBounds(piece), well = this.slots.length === 4 ? this.trayWell(slot) : null;
+    if (!well) {
+      const size = Math.min(30, (slot.w - 14) / bounds.width, (slot.h - 6) / bounds.height);
+      return { x: slot.x + (slot.w - bounds.width * size) / 2, y: slot.y + (slot.h - bounds.height * size) / 2 - 1, size };
+    }
+    const at = (size: number) => ({ x: well.x + (well.w - bounds.width * size) / 2, y: well.y + (well.h - bounds.height * size) / 2, size });
+    let size = Math.min(30, (well.w - 8) / bounds.width, (well.h - 8) / bounds.height);
+    // A block in a corner of the piece keeps clear of the well's rounded corner (tile art: 4% margin, corners rounded 17%).
+    const cornered = piece.cells.some(p => (p.x === 0 || p.x === bounds.width - 1) && (p.y === 0 || p.y === bounds.height - 1));
+    for (; cornered && size > 8; size -= .5) {
+      const p = at(size), round = size * .17, inset = size * .04 + round;
+      const cx = well.r - (p.x - well.x + inset), cy = well.r - (p.y - well.y + inset);
+      if (cx <= 0 || cy <= 0 || Math.hypot(cx, cy) + round <= well.r - 2) break;
+    }
+    return at(size);
+  }
+  /** The pressed well of a slot's clay tray (slot_tray.png, 251 px: rim 30 px at the sides, 33 top, 32 bottom; corner radius 41). */
+  private trayWell(slot: Rect) {
+    const k = this.pageArt.nineScale('slot_tray', slot.w, slot.h + 8);
+    return k ? { x: slot.x + 30 * k, y: slot.y - 4 + 33 * k, w: slot.w - 60 * k, h: slot.h + 8 - 65 * k, r: 41 * k } : null;
   }
   private updateGhost() {
     if (!this.drag) return;
@@ -1998,9 +2018,9 @@ export class GameApp {
       if (this.state.tutorial && !piece) return;
       const blocked = this.blocked(i);
       if (!piece) return;
-      const bounds = getPieceBounds(piece); const size = Math.min(30, (slot.w - (i === 3 ? 24 : 14)) / bounds.width, (slot.h - 6) / bounds.height);
+      const bounds = getPieceBounds(piece), rest = this.trayPlacement(i, piece), size = rest.size;
       const returning = this.returnFx?.index === i && now - this.returnFx.at < 230;
-      const pieceX = slot.x + (slot.w - bounds.width * size) / 2, pieceY = slot.y + (slot.h - bounds.height * size) / 2 - 1;
+      const pieceX = rest.x + offset, pieceY = rest.y;
       this.piece(piece, pieceX, pieceY, size, this.drag?.index === i && this.drag.moved || returning ? .2 : blocked ? .65 : 1, blocked);
       if (this.hint?.index === i && !this.drag) {
         c.save(); c.strokeStyle = TONES[piece.color ?? 0].dark; c.lineWidth = 2.5;
@@ -2030,11 +2050,8 @@ export class GameApp {
     if (!effect) return;
     const elapsed = now - effect.at;
     if (elapsed >= 230 || !this.slots[effect.index]) { this.returnFx = null; return; }
-    const slot = this.slots[effect.index], bounds = getPieceBounds(effect.piece);
-    const targetSize = Math.min(30, (slot.w - 14) / bounds.width, (slot.h - 6) / bounds.height);
+    const { x, y, size: targetSize } = this.trayPlacement(effect.index, effect.piece);
     const t = 1 - Math.pow(1 - elapsed / 230, 3);
-    const x = slot.x + (slot.w - bounds.width * targetSize) / 2;
-    const y = slot.y + (slot.h - bounds.height * targetSize) / 2 - 1;
     this.piece(effect.piece, effect.x + (x - effect.x) * t, effect.y + (y - effect.y) * t, this.cell + (targetSize - this.cell) * t, .94);
   }
   private drawClear(now: number, effect: ClearFx) {

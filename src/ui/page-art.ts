@@ -86,6 +86,13 @@ export class PageArt {
     return { w, h };
   }
 
+  /** Page units per art pixel of the corners nine() draws `name` with in a w × h box; null without the art. */
+  nineScale(name: PageSprite, w: number, h: number) {
+    const shown = this.pick(name);
+    if (!shown) return null;
+    const s = PAGE_SPRITES[shown] as Sprite, [l, , r] = s.insets ?? [0, 0, 0, 0];
+    return Math.min(1 / density(s), l + r > 0 ? w / (l + r) : Infinity, h / s.h);
+  }
   /**
    * Nine-slice: corners keep their logical size. A box shorter than the art scales the whole
    * end caps down with it (never squashing only the middle row), so pills stay round at any height.
@@ -97,7 +104,7 @@ export class PageArt {
     if (!s.insets) return this.draw(ctx, name, x, y, w, h);
     const image = this.images.get(shown) as unknown as CanvasImageSource;
     const [l, t, r, b] = s.insets;
-    const k = Math.min(1 / density(s), w / (l + r), h / s.h);
+    const k = this.nineScale(name, w, h)!;
     const sx = [0, l, s.w - r, s.w], sy = [0, t, s.h - b, s.h];
     // Seams between the nine pieces must land on whole device pixels, or the anti-aliased edges let the
     // background show through as thin dark lines. Inner pieces also overlap the next one by one device pixel.
