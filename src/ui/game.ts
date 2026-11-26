@@ -1796,11 +1796,10 @@ export class GameApp {
       }
     });
   }
-  /** Endless (P04): the score in a big plate beside the pause button, the best score with a crown. */
+  /** Endless (P04): the score in a big plate centred like a level's title, the best score with a crown under it. */
   private drawEndlessHeader(top: number) {
     const c = this.ctx, shown = Math.round(this.displayScore), rolling = shown !== this.state.score;
-    // In WeChat the capsule owns the top row's right end, so the best score moves under the score.
-    const score = { x: 62, y: top - 5, w: 146, h: 46 }, best = this.nativeHeader ? { x: 113, y: top + 50, w: 164, h: 40 } : { x: 214, y: top - 3, w: 164, h: 42 };
+    const score = { x: 122, y: top - 5, w: 146, h: 46 }, best = { x: 113, y: top + 50, w: 164, h: 40 };
     if (this.newBestShown && this.pageArt.has('plate_score_big')) this.glowPlate('plate_score_big', score, '#ffd56a', 10);
     else this.pageArt.nine(c, 'plate_score_big', score.x, score.y, score.w, score.h);
     this.text(String(shown), score.x + score.w / 2, score.y + score.h / 2, rolling ? 32 : 30, C.ink, 'center', 800, score.w - 28);
@@ -3142,18 +3141,18 @@ export class GameApp {
     c.restore();
   }
   /**
-   * Full-page header (Q03, Q04): the title on a cream plate beside the back button, coins on the right.
-   * In WeChat the capsule owns the right end, so the plate takes the room and the coins stay off.
+   * Full-page header (Q03, Q04): the title on a cream plate in the middle, the back button left of it, coins on the right.
+   * In WeChat the capsule owns the right end, so the coins stay off there.
    */
   private pageTitle(label: string, cy: number) {
-    const c = this.ctx, plate = { x: 62, y: cy - 22, w: this.nativeHeader ? 220 : 190, h: 44 };
+    const c = this.ctx, plate = { x: 113, y: cy - 22, w: 164, h: 44 };
     if (!this.pageArt.nine(c, 'chip', plate.x, plate.y, plate.w, plate.h)) this.panel(plate, '#fbe7d4', 22, '#d9b59b');
-    this.text(label, plate.x + plate.w / 2, cy, 24, C.ink, 'center', 800, plate.w - 30);
+    this.text(label, plate.x + plate.w / 2, cy, 24, C.ink, 'center', 800, plate.w - 28);
     if (this.nativeHeader) return;
-    const coins = { x: 260, y: cy - 21, w: 120, h: 42 };
+    const coins = { x: 282, y: cy - 21, w: 98, h: 42 };
     if (!this.pageArt.nine(c, 'chip', coins.x, coins.y, coins.w, coins.h)) this.panel(coins, '#fbe7d4', 21, '#d9b59b');
-    this.pageArt.fit(c, 'icon_coin', coins.x + 21, cy, 32, 32);
-    this.text(String(this.economy.coins), coins.x + 76, cy, 20, C.ink, 'center', 800, 80);
+    this.pageArt.fit(c, 'icon_coin', coins.x + 19, cy, 28, 28);
+    this.text(String(this.economy.coins), coins.x + 64, cy, 20, C.ink, 'center', 800, 52);
   }
   private backButton() {
     const r = { x: 12, y: this.safeTop - 4, w: 44, h: 44 };

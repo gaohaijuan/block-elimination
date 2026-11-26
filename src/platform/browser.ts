@@ -91,8 +91,8 @@ document.title = `${t('方块消除')} ${APP_VERSION}`;
 /** The desktop test build is opened from file://; treat it like a local preview (test conveniences on). */
 const LOCAL_HOST = location.protocol === 'file:' ? 'localhost' : location.hostname;
 /**
- * Phone imitation (default; `?device=plain` turns it off): 44px status bar, home-indicator inset and a
- * stand-in WeChat capsule, so the reserved top-right corner is visible while testing on desktop.
+ * Phone imitation (default; `?device=plain` turns it off): a 44px status bar and the home-indicator inset of an
+ * Android phone, the store app's layout (the game does not ship as a WeChat mini program, so no capsule corner).
  */
 const PHONE_MODE = !STORE_BUILD && new URLSearchParams(SEARCH).get('device') !== 'plain';
 /** The store app uses the device's real safe areas (CSS env insets, read once at start). */
@@ -104,14 +104,7 @@ function deviceInsets() {
   probe.remove();
   return { safeTop: Math.max(12, top), safeBottom: Math.max(12, bottom), headerCenterY: undefined };
 }
-const PHONE = PHONE_MODE ? { safeTop: 44, safeBottom: 20, headerCenterY: 64 } : STORE_BUILD ? deviceInsets() : { safeTop: 12, safeBottom: 12, headerCenterY: undefined };
-if (PHONE_MODE) {
-  const capsule = document.createElement('div');
-  capsule.setAttribute('aria-hidden', 'true');
-  capsule.style.cssText = 'position:absolute;top:48px;right:7px;width:87px;height:32px;border-radius:16px;background:rgba(255,255,255,.72);border:1px solid rgba(0,0,0,.15);display:flex;align-items:center;justify-content:space-around;font:700 14px sans-serif;color:#222;pointer-events:none;z-index:2';
-  capsule.innerHTML = '<span>•••</span><span style="width:1px;height:18px;background:rgba(0,0,0,.2)"></span><span>◎</span>';
-  document.querySelector('main')!.appendChild(capsule);
-}
+const PHONE = PHONE_MODE ? { safeTop: 44, safeBottom: 20, headerCenterY: undefined } : STORE_BUILD ? deviceInsets() : { safeTop: 12, safeBottom: 12, headerCenterY: undefined };
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const holder = canvas.parentElement!;
 const previewParams = new URLSearchParams(SEARCH);
