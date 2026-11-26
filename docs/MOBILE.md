@@ -11,6 +11,8 @@
   - 不画模拟的微信胶囊,用手机真实安全区(CSS `env(safe-area-inset-*)`)。
   - `tests/testing.test.ts` 检查开关逻辑和构建产物。
 - **激励视频**:`src/services/admob.ts`,通过原生桥调用 `@capacitor-community/admob`。只有“看完得奖励、再关闭”才算完成,中途关闭算取消,加载失败算不可用;测试在 `tests/admob.test.ts`。
+  - **0.6.4 修复(红米 601:看完 +1 格广告不解锁)**:游戏不引入 `@capacitor/core`,用的是安卓生成的 `window.Capacitor.Plugins.AdMob`(JSExport),它的 `addListener` **直接返回 `{remove}`,不是 Promise**。旧代码 `addListener(...).then(...)` 在第一个监听后就抛错,只注册上“发奖励”,“关闭/展示失败”都没注册,请求立刻返回 error(日志:Reward 之后 Dismissed 报 "No listeners found")。插屏同样从没展示过。现在两种形态都 `await`,三个监听注册齐了才加载和展示;关闭时还没收到奖励就再等 0.4 秒接迟到的奖励;每次请求结束都移除自己的监听。+1 格解锁后立即存进进行中关卡(冷启仍开着)。
+  - 回归:`tests/admob.test.ts`、`tests/interstitial.test.ts` 的仿插件改成安卓的同步 `{remove}` 形态(旧代码会失败),外加 Promise 形态;`npm run test:rewarded` 用真实网关 + 仿原生插件 + 真实点击跑 +1 格(看完解锁、冷启保留、只发一次;提前关闭/展示失败不发)、任务 3 倍、签到双倍、商城免费金币。
   - 调试包只用 Google 公开的**测试**广告:App ID `ca-app-pub-3940256099942544~3347511713`,激励视频位 `ca-app-pub-3940256099942544/5224354917`。正式 ID 填在 `store-release.json`,只进正式包(见下面「正式包」)。
 - **隐私同意(0.5.1 起)**:Google UMP 3.2.0(`play-services-ads` 24.7.0 解析到的版本),经应用自带的原生插件 `AdConsentPlugin.java`(`window.Capacitor.Plugins.AdConsent`)调用;AdMob 插件自带的同意接口在更新失败时拿不到 SDK 存的资格,所以不用。门控在 `createAdMobSession`(`src/services/admob.ts`),测试在 `tests/admob.test.ts`:
   - 每次启动先更新同意信息(不挡游戏,离线也能直接玩教学);更新成功后调 `loadAndShowConsentFormIfRequired`,只在 UMP 认为需要时弹表。

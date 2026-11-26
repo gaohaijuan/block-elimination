@@ -40,7 +40,8 @@ function fakeAdMob(options: { consent?: 'required' | 'none' | 'blocked' | 'error
       async prepareInterstitial() { calls.push('load'); if (options.load === false) throw new Error('no fill'); },
       async showInterstitial() { calls.push('show'); setTimeout(() => listeners.get(options.show === 'fail' ? 'interstitialAdFailedToShow' : 'interstitialAdDismissed')?.(), 5); },
       async prepareRewardVideoAd() {}, async showRewardVideoAd() {},
-      async addListener(event: string, listener: () => void) { listeners.set(event, listener); return { remove() { listeners.delete(event); } }; },
+      // As on Android (window.Capacitor.Plugins.AdMob): the handle comes back at once, not as a promise.
+      addListener(event: string, listener: () => void) { listeners.set(event, listener); return { remove() { listeners.delete(event); } }; },
     },
   };
 }

@@ -1135,7 +1135,8 @@ export class GameApp {
     if (result !== 'completed') { this.notify(result === 'unavailable' ? tx('视频暂不可用') : tx('视频未看完，没有开启额外格')); return; }
     const next = unlockExtraSlot(this.state);
     if (!next) return;
-    this.state = next; this.sound.button();
+    // Saved at once: a watched video's slot survives the app being closed before the next move.
+    this.state = next; this.saveRun(); this.sound.button();
     this.notify(tx('额外格已开启：每次一根随机直条，本关有效，可用可不用'));
   }
   private reset(nextState = this.state.level ? createLevel(this.state.level.id) : createGame('endless', false)) {

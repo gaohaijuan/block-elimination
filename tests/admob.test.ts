@@ -2,13 +2,32 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAdLog, createAdMobRewarded, createAdMobSession, type ConsentPlugin, type ConsentState } from '../src/services/admob.ts';
 
-/** A stand-in for the native plugin: `script` decides what happens when the ad is shown. */
-function fakePlugin(options: { load?: boolean; show?: 'reward' | 'close' | 'reject' } = {}) {
-  const listeners = new Map<string, (info?: unknown) => void>(), calls: string[] = [];
-  const emit = (event: string) => listeners.get(event)?.();
+/**
+ * A stand-in for the native plugin as the store app reaches it: `window.Capacitor.Plugins.AdMob` is the object Android
+ * generates (JSExport), whose addListener returns `{ remove }` at once — not a promise (Redmi 601: the code chained
+ * `.then` on it, so only the reward listener was ever added and the dismissal found "No listeners"). `shape: 'promise'`
+ * is the @capacitor/core proxy instead. Events reach only listeners still registered, like Plugin.notifyListeners.
+ * `show`: 'reward' earns then closes, 'close' closes early, 'reject' cannot open, 'fail' opens and reports
+ * onRewardedVideoAdFailedToShow, 'late' closes and only then reports the reward.
+ */
+function fakePlugin(options: { load?: boolean; show?: 'reward' | 'close' | 'reject' | 'fail' | 'late'; shape?: 'native' | 'promise' } = {}) {
+  const listeners = new Map<string, Set<(info?: unknown) => void>>(), calls: string[] = [], unheard: string[] = [];
+  const emit = (event: string) => {
+    const set = listeners.get(event);
+    if (!set?.size) { unheard.push(event); return; }
+    for (const listener of [...set]) listener();
+  };
+  const add = (event: string, listener: (info?: unknown) => void) => {
+    if (!listeners.has(event)) listeners.set(event, new Set());
+    listeners.get(event)!.add(listener);
+    const handle = { remove: async () => { listeners.get(event)?.delete(listener); } };
+    return options.shape === 'promise' ? Promise.resolve(handle) : handle;
+  };
   return {
     calls,
+    unheard,
     listeners,
+    count: () => [...listeners.values()].reduce((n, set) => n + set.size, 0),
     plugin: {
       async initialize() { calls.push('initialize'); },
       async prepareRewardVideoAd(o: { adId: string; isTesting?: boolean }) { calls.push(`prepare ${o.adId} ${o.isTesting}`); if (options.load === false) throw new Error('no fill'); },
@@ -17,11 +36,13 @@ function fakePlugin(options: { load?: boolean; show?: 'reward' | 'close' | 'reje
         calls.push('show');
         if (options.show === 'reject') return Promise.reject(new Error('cannot show'));
         return new Promise(resolve => setTimeout(() => {
+          if (options.show === 'fail') { emit('onRewardedVideoAdFailedToShow'); return; }
+          if (options.show === 'late') { emit('onRewardedVideoAdDismissed'); setTimeout(() => { emit('onRewardedVideoAdReward'); resolve({ type: 'coins', amount: 1 }); }, 30); return; }
           if (options.show !== 'close') { emit('onRewardedVideoAdReward'); resolve({ type: 'coins', amount: 1 }); }
           emit('onRewardedVideoAdDismissed');
         }, 5));
       },
-      async addListener(event: string, listener: (info?: unknown) => void) { listeners.set(event, listener); return { remove() { listeners.delete(event); } }; },
+      addListener: add as (event: string, listener: (info?: unknown) => void) => any,
     },
   };
 }
@@ -43,13 +64,37 @@ function fakeConsent(script: { update?: ConsentState | 'throw'; form?: ConsentSt
 const rewardedWith = (plugin: ReturnType<typeof fakePlugin>['plugin'], consent = fakeConsent().consent, log?: (step: string) => void) =>
   createAdMobRewarded(plugin, 'unit', true, createAdMobSession(plugin as any, consent, true, { log }), log);
 
-test('a watched video completes, closing early cancels, and listeners are removed afterwards', async () => {
+test('a watched video completes, closing early cancels, and listeners are removed afterwards (Android plugin object)', async () => {
   const watched = fakePlugin({ show: 'reward' });
-  assert.equal(await rewardedWith(watched.plugin).request('revive'), 'completed');
+  assert.equal(await rewardedWith(watched.plugin).request('extraSlot'), 'completed');
   assert.deepEqual(watched.calls, ['initialize', 'prepare unit true', 'show']);
-  assert.equal(watched.listeners.size, 0);
+  assert.deepEqual(watched.unheard, [], 'reward and dismissal both heard');
+  assert.equal(watched.count(), 0, 'listeners removed');
   const closed = fakePlugin({ show: 'close' });
-  assert.equal(await rewardedWith(closed.plugin).request('revive'), 'cancelled');
+  assert.equal(await rewardedWith(closed.plugin).request('extraSlot'), 'cancelled');
+  assert.deepEqual(closed.unheard, []);
+  assert.equal(closed.count(), 0);
+});
+
+test('the same through the @capacitor/core proxy, whose addListener returns a promise', async () => {
+  const watched = fakePlugin({ show: 'reward', shape: 'promise' });
+  assert.equal(await rewardedWith(watched.plugin).request('taskTriple'), 'completed');
+  assert.equal(watched.count(), 0);
+  assert.equal(await rewardedWith(fakePlugin({ show: 'close', shape: 'promise' }).plugin).request('taskTriple'), 'cancelled');
+});
+
+test('a reward reported just after the dismissal still counts; an ad that fails to show pays nothing', async () => {
+  assert.equal(await rewardedWith(fakePlugin({ show: 'late' }).plugin).request('checkinDouble'), 'completed');
+  const failed = fakePlugin({ show: 'fail' });
+  assert.equal(await rewardedWith(failed.plugin).request('freeCoins'), 'error');
+  assert.equal(failed.count(), 0);
+});
+
+test('every request adds its listeners once and removes them: ten videos in a row leave none behind', async () => {
+  const f = fakePlugin({ show: 'reward' }), gateway = rewardedWith(f.plugin);
+  for (let i = 0; i < 10; i++) assert.equal(await gateway.request('stamina'), 'completed');
+  assert.equal(f.count(), 0);
+  assert.deepEqual(f.unheard, []);
 });
 
 test('no fill is unavailable, a failed show is an error, a second request while one runs is busy', async () => {

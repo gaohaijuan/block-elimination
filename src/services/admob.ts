@@ -8,6 +8,8 @@ import type { RewardedGateway, RewardPlacement, RewardResult } from './rewarded'
 import type { InterstitialGateway } from './interstitial';
 
 const LOAD_TIMEOUT_MS = 30_000;
+/** A reward an ad network reports just after the dismissal still counts within this long. */
+const LATE_REWARD_MS = 400;
 
 type Handle = { remove(): Promise<void> | void };
 type AdMobPlugin = {
@@ -16,7 +18,16 @@ type AdMobPlugin = {
   showInterstitial(): Promise<void>;
   prepareRewardVideoAd(options: { adId: string; isTesting?: boolean }): Promise<unknown>;
   showRewardVideoAd(): Promise<unknown>;
-  addListener(event: string, listener: (info?: unknown) => void): Promise<Handle>;
+  /**
+   * `window.Capacitor.Plugins.AdMob` is the object Android generates for the plugin (JSExport): its addListener returns
+   * the handle at once. Through @capacitor/core's proxy it is a promise of the handle. Await it either way.
+   */
+  addListener(event: string, listener: (info?: unknown) => void): Promise<Handle> | Handle;
+};
+/** Adds a listener and keeps its handle for removal (Redmi 601: chaining `.then` on the Android handle threw, so only
+ * the first listener was added and the dismissal reached none). */
+const listen = async (plugin: AdMobPlugin, handles: Handle[], event: string, listener: (info?: unknown) => void) => {
+  handles.push(await plugin.addListener(event, listener));
 };
 
 export function nativeAdMob(): AdMobPlugin | null {
@@ -136,14 +147,19 @@ export function createAdMobRewarded(plugin: AdMobPlugin, unitId: string, testing
       // No consent, no request: the player is told the video is unavailable.
       if (!await session.start().then(() => true, () => false)) { log(`rewarded ${placement}: skipped, ads not allowed`); return 'unavailable'; }
       log(`rewarded ${placement}: load`);
-      let rewarded = false, settle: (result: RewardResult) => void = () => {};
-      const done = new Promise<RewardResult>(resolve => {
-        settle = resolve;
-        const on = (event: string, listener: (info?: unknown) => void) => plugin.addListener(event, listener).then(h => { handles.push(h); });
-        void on('onRewardedVideoAdReward', () => { rewarded = true; });
-        void on('onRewardedVideoAdDismissed', () => resolve(rewarded ? 'completed' : 'cancelled'));
-        void on('onRewardedVideoAdFailedToShow', () => resolve('error'));
-      });
+      let rewarded = false, dismissed = false, settle: (result: RewardResult) => void = () => {};
+      const done = new Promise<RewardResult>(resolve => { settle = resolve; });
+      const reward = () => { rewarded = true; if (dismissed) settle('completed'); };
+      // All three listen before the ad loads. The dismissal settles a shown ad; without the reward yet it waits a moment
+      // for one reported late.
+      await Promise.all([
+        listen(plugin, handles, 'onRewardedVideoAdReward', reward),
+        listen(plugin, handles, 'onRewardedVideoAdDismissed', () => {
+          dismissed = true;
+          if (rewarded) settle('completed'); else setTimeout(() => settle(rewarded ? 'completed' : 'cancelled'), LATE_REWARD_MS);
+        }),
+        listen(plugin, handles, 'onRewardedVideoAdFailedToShow', () => settle('error')),
+      ]);
       const loaded = await Promise.race([
         plugin.prepareRewardVideoAd({ adId: unitId, isTesting: testing }).then(() => true, () => false),
         new Promise<boolean>(resolve => setTimeout(() => resolve(false), LOAD_TIMEOUT_MS)),
@@ -151,7 +167,7 @@ export function createAdMobRewarded(plugin: AdMobPlugin, unitId: string, testing
       if (!loaded || disposed) { log(`rewarded ${placement}: no fill`); return 'unavailable'; }
       log(`rewarded ${placement}: show`);
       // The show promise resolves on the reward and rejects when the ad cannot open; dismissal settles a shown ad.
-      plugin.showRewardVideoAd().then(() => { rewarded = true; }, () => settle('error'));
+      plugin.showRewardVideoAd().then(reward, () => settle('error'));
       const result = await done;
       log(`rewarded ${placement}: ${result}`);
       return result;
@@ -186,8 +202,7 @@ export function createAdMobInterstitial(plugin: AdMobPlugin, unitId: string, tes
     const handles: Handle[] = [];
     try {
       const shown = await new Promise<boolean>(resolve => {
-        const on = (event: string, listener: () => void) => plugin.addListener(event, listener).then(h => { handles.push(h); });
-        Promise.all([on('interstitialAdDismissed', () => resolve(true)), on('interstitialAdFailedToShow', () => resolve(false))])
+        Promise.all([listen(plugin, handles, 'interstitialAdDismissed', () => resolve(true)), listen(plugin, handles, 'interstitialAdFailedToShow', () => resolve(false))])
           .then(() => plugin.showInterstitial()).catch(() => resolve(false));
       });
       log(shown ? 'interstitial: dismissed' : 'interstitial: failed to show');

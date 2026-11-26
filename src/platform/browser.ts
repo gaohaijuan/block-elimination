@@ -176,6 +176,6 @@ window.addEventListener('pagehide', e => { activePointer = null; if (e.persisted
 window.addEventListener('pageshow', e => { if (e.persisted) app.resume(); });
 // Preview diagnostics are opt-in and excluded from the WeChat entry points.
 if (previewParams.has('debug')) (window as any).__game = app;
-// Store smoke: the real Play gateway over a stand-in plugin. Preview builds only: the store build's constant drops it.
-if (typeof __STORE_BUILD__ === 'undefined' && previewParams.has('debug')) (window as any).__createPlayBilling = createPlayBilling;
+// Store and rewarded smokes: the real Play and AdMob gateways over stand-in plugins. Preview builds only: the store build's constant drops them.
+if (typeof __STORE_BUILD__ === 'undefined' && previewParams.has('debug')) Object.assign(window as any, { __createPlayBilling: createPlayBilling, __createAdMob: { createAdMobRewarded, createAdMobSession } });
 if (previewParams.get('play') === 'levels') app.keyDown('l');

@@ -1,6 +1,6 @@
 {
   "name": "block-elimination",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "private": true,
   "type": "module",
   "description": "8×8 纯 Canvas 2D 方块消除游戏，含无尽挑战与30关闯关模式",
@@ -21,6 +21,7 @@
     "test:economy": "node scripts/economy-smoke.mjs",
     "test:store": "node scripts/store-smoke.mjs",
     "test:tasks": "node scripts/tasks-smoke.mjs",
+    "test:rewarded": "node scripts/rewarded-smoke.mjs",
     "test:frames": "node scripts/frame-trace.mjs",
     "test:resume": "node scripts/resume-smoke.mjs",
     "test:layout": "node scripts/layout-smoke.mjs",
