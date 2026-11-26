@@ -322,5 +322,7 @@ const catalog: readonly string[] = [
   "Münzpakete",
   "{0} Münzen",
   "Münzen & Pakete",
+  "Ziehe die Teile unten auf das 8×8-Feld und fülle eine ganze Reihe oder Spalte, um sie zu leeren. Endlos läuft, bis kein Teil mehr passt; es gibt {0} Level, jedes schaltet das nächste frei.",
+  "Tastatur: Zifferntasten wählen ein Teil, Pfeiltasten bewegen es, Enter setzt es, T drehen, X Teile tauschen, L Levelkarte, Esc abbrechen.",
 ];
 export default catalog;

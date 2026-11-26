@@ -1,0 +1,81 @@
+/**
+ * Checks the Android packages handed to the coordinator from the files themselves (605 AAB: its page still read out
+ * "30关" and the test entry's all-levels unlock). Prints yes/no lines and counts only, never an ad ID.
+ *   node scripts/package-check.mjs <debug.apk> <release.aab>
+ * Ad IDs are checked where the game sets them, the page code and the manifest: the AdMob plugin's own classes carry
+ * Google's test units as constants, used only when a request asks for testing.
+ * AAB: unsigned (no META-INF signature), no Google test ad IDs, no preview hooks, the eight products, this version, and
+ * its own page booted in Chrome: screen reader text in Chinese and English with the real level count.
+ * APK: package and version (aapt2), only Google's test ad IDs, the same page text.
+ */
+import { chromium } from 'playwright';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { once } from 'node:events';
+import { serve } from './server.mjs';
+import { LEVELS } from '../src/core/levels.ts';
+import { PRODUCTS } from '../src/services/purchases.ts';
+
+const [apk, aab] = process.argv.slice(2);
+if (!apk || !aab) { console.error('usage: node scripts/package-check.mjs <debug.apk> <release.aab>'); process.exit(2); }
+const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+const code = String(version.split('.').reduce((sum, n, i) => sum + Number(n) * [10000, 100, 1][i], 0));
+const TEST_PUBLISHER = 'ca-app-pub-3940256099942544';
+const HOOKS = ['__createPlayBilling', '__createAdMob', '__playPlugin'];
+let failed = 0;
+const line = (label, ok, note = '') => { if (!ok) failed++; console.log(`  ${ok ? 'yes' : 'NO '}  ${label}${note ? ` (${note})` : ''}`); };
+const unpack = file => { const dir = mkdtempSync(path.join(tmpdir(), 'pkg-')); execFileSync('unzip', ['-q', '-o', file, '-d', dir]); return dir; };
+const files = dir => readdirSync(dir, { recursive: true }).map(name => path.join(dir, name)).filter(f => statSync(f).isFile());
+const publishers = text => new Set(text.match(/ca-app-pub-\d{16}/g) ?? []);
+const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}) });
+
+/** The packaged page: what its screen reader text says once the game has started, in two languages. */
+async function page(publicDir) {
+  const html = readFileSync(path.join(publicDir, 'index.html'), 'utf8');
+  line('index.html claims no level count, test entry or all-levels unlock', !/\d+\s*关|测试|全部选关/.test(html));
+  const server = serve(0, publicDir); await once(server, 'listening');
+  try {
+    for (const [locale, words] of [['zh-CN', `共 ${LEVELS.length} 关`], ['en-US', `${LEVELS.length} levels`]]) {
+      const context = await browser.newContext({ locale, viewport: { width: 390, height: 844 } });
+      const tab = await context.newPage();
+      const errors = [];
+      tab.on('pageerror', error => errors.push(error.message));
+      await tab.goto(`http://127.0.0.1:${server.address().port}/`);
+      await tab.waitForFunction(() => document.querySelector('#instructions')?.textContent.includes('8×8') && document.documentElement.lang !== 'zh-CN', null, { timeout: 10_000 }).catch(() => undefined);
+      await tab.waitForTimeout(500);
+      const text = await tab.evaluate(() => [...document.querySelectorAll('.sr-only')].map(el => el.textContent).join(' '));
+      line(`booted page (${locale}) reads "${words}"`, text.includes(words) && !/测试|全部选关|\b30\s*关/.test(text), errors.length ? `page errors: ${errors.join(' | ')}` : '');
+      await context.close();
+    }
+  } finally { server.close(); }
+}
+
+try {
+  console.log(`AAB ${path.basename(aab)}`);
+  const entries = execFileSync('unzip', ['-Z1', aab], { encoding: 'utf8' }).split('\n');
+  line('unsigned: no META-INF signature', !entries.some(e => /^META-INF\/.*\.(RSA|DSA|EC|SF)$/i.test(e)));
+  const release = unpack(aab), releasePublic = path.join(release, 'base/assets/public');
+  const releaseJs = readFileSync(path.join(releasePublic, 'app.js'), 'utf8');
+  const releaseIds = publishers(releaseJs + readFileSync(path.join(release, 'base/manifest/AndroidManifest.xml'), 'latin1'));
+  line('no Google test ad IDs in the page code or manifest', releaseIds.size > 0 && !releaseIds.has(TEST_PUBLISHER), `${releaseIds.size} publisher`);
+  line('no preview hooks', HOOKS.every(h => !releaseJs.includes(h)));
+  line(`all ${PRODUCTS.length} products`, PRODUCTS.every(p => releaseJs.includes(`"${p.id}"`)));
+  line(`version ${version}`, releaseJs.includes(`"${version}"`));
+  await page(releasePublic);
+  rmSync(release, { recursive: true, force: true });
+
+  console.log(`APK ${path.basename(apk)}`);
+  const aapt = ['36.0.0', '35.0.0', '34.0.0'].map(v => path.join(process.env.ANDROID_HOME ?? '', 'build-tools', v, 'aapt2')).find(existsSync);
+  const badging = aapt ? execFileSync(aapt, ['dump', 'badging', apk], { encoding: 'utf8' }) : '';
+  const pkg = badging.match(/package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'/);
+  line(`version ${version} (${code})`, !!pkg && pkg[2] === code && pkg[3] === version, pkg ? `${pkg[1]} ${pkg[2]} ${pkg[3]}` : 'aapt2 not found');
+  const debug = unpack(apk);
+  const ids = publishers(readFileSync(path.join(debug, 'assets/public/app.js'), 'utf8') + (aapt ? execFileSync(aapt, ['dump', 'xmltree', '--file', 'AndroidManifest.xml', apk], { encoding: 'utf8' }) : ''));
+  line('only Google test ad IDs in the page code and manifest', ids.size > 0 && [...ids].every(id => id === TEST_PUBLISHER), `${ids.size} publisher`);
+  await page(path.join(debug, 'assets/public'));
+  rmSync(debug, { recursive: true, force: true });
+} finally { await browser.close(); }
+console.log(failed ? `${failed} check(s) failed` : 'All package checks passed.');
+process.exit(failed ? 1 : 0);

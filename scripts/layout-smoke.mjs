@@ -274,8 +274,25 @@ try {
     assert.deepEqual(snapshot.state.board.slice(0, 5), before.state.board.slice(0, 5));
     assert.equal(snapshot.state.moves, before.state.moves);
   }
+  // Screen reader text (605 AAB still read out "30关" and the test entry's all-levels unlock): the page's fallback claims
+  // no level count, and the game writes its own words in the player's language with the real count.
+  const html = await (await fetch(`http://127.0.0.1:${server.address().port}/index.html`)).text();
+  assert.doesNotMatch(html, /\d+\s*关|测试|全部选关/, 'index.html: no level count or test entry');
+  for (const [lang, count] of [['zh-Hans', `共 ${LEVELS.length} 关`], ['en', `${LEVELS.length} levels`], ['ja', `全${LEVELS.length}`]]) {
+    const reader = await context.newPage();
+    reader.on('pageerror', error => errors.push(error.message));
+    await reader.goto(`http://127.0.0.1:${server.address().port}/?debug=1&lang=${lang}&test=off`);
+    await reader.waitForFunction(() => window.__game && !window.__game.booting);
+    const spoken = await reader.evaluate(() => ({ lang: document.documentElement.lang, main: document.querySelector('main').getAttribute('aria-label'), canvas: document.querySelector('#game').getAttribute('aria-label'), text: [...document.querySelectorAll('.sr-only')].map(el => el.textContent).join(' ') }));
+    assert.equal(spoken.lang, lang);
+    assert.ok(spoken.text.includes(count), `${lang}: ${spoken.text}`);
+    assert.doesNotMatch(spoken.text, /测试|全部选关|\b30\b/, `${lang}: ${spoken.text}`);
+    assert.equal(spoken.main, spoken.canvas);
+    if (lang === 'en') assert.doesNotMatch(spoken.text + spoken.main, /[\u4e00-\u9fff]/, `${lang}: no Chinese left`);
+    await reader.close();
+  }
   assert.deepEqual(errors, [], 'the new UI generates no browser errors');
-  console.log('Layout smoke passed: five props, compact/native safe areas, settings, inventory badges, coin purchases, ad outcomes, and owned prop effects in both modes.');
+  console.log('Layout smoke passed: five props, compact/native safe areas, settings, inventory badges, coin purchases, ad outcomes, owned prop effects in both modes, and screen reader text in the player\'s language with the real level count.');
 } finally {
   await browser?.close();
   await new Promise(resolve => server.close(resolve));

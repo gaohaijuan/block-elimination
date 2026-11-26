@@ -322,5 +322,7 @@ const catalog: readonly string[] = [
   "Gói xu",
   "{0} xu",
   "Xu & gói",
+  "Kéo các khối bên dưới lên bàn 8×8 và lấp đầy một hàng hoặc cột để xóa. Vô tận kéo dài đến khi không còn chỗ đặt; có {0} màn, qua màn để mở màn tiếp theo.",
+  "Bàn phím: phím số chọn khối, phím mũi tên di chuyển, Enter đặt, T xoay, X đổi khối, L bản đồ màn chơi, Esc hủy.",
 ];
 export default catalog;

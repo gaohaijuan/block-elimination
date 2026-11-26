@@ -322,5 +322,7 @@ const catalog: readonly string[] = [
   "Pacotes de moedas",
   "{0} moedas",
   "Moedas e pacotes",
+  "Arraste as peças de baixo para o tabuleiro 8×8 e complete uma linha ou coluna inteira para limpá-la. O Infinito dura até nenhuma peça caber; há {0} fases e cada uma libera a próxima.",
+  "Teclado: números escolhem a peça, setas a movem, Enter a coloca, T girar, X trocar peças, L mapa de fases, Esc cancelar.",
 ];
 export default catalog;

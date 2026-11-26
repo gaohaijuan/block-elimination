@@ -322,5 +322,7 @@ const catalog: readonly string[] = [
   "Paket koin",
   "{0} koin",
   "Koin & paket",
+  "Seret balok di bawah ke papan 8×8 dan penuhi satu baris atau kolom untuk menghapusnya. Tanpa Akhir berlanjut sampai tidak ada balok yang muat; ada {0} level dan tiap level membuka level berikutnya.",
+  "Keyboard: tombol angka memilih balok, tombol panah memindahkan, Enter menaruh, T putar, X ganti balok, L peta level, Esc batal.",
 ];
 export default catalog;

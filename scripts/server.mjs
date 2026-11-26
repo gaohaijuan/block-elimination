@@ -3,10 +3,11 @@ import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-const directory = fileURLToPath(new URL('../dist/web/', import.meta.url));
+const DIST = fileURLToPath(new URL('../dist/web/', import.meta.url));
 const contentTypes = { '.js': 'text/javascript; charset=utf-8', '.html': 'text/html; charset=utf-8',
   '.png': 'image/png', '.json': 'application/json; charset=utf-8', '.css': 'text/css; charset=utf-8' };
-export function serve(port = 4173) {
+/** Serves dist/web, or another built page folder (scripts/package-check.mjs: the page inside an Android package). */
+export function serve(port = 4173, directory = DIST) {
   return http.createServer(async (req, res) => {
     const pathname = new URL(req.url, 'http://localhost').pathname;
     const name = pathname === '/' ? 'index.html' : pathname.slice(1);

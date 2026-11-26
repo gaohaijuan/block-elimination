@@ -322,5 +322,7 @@ const catalog: readonly string[] = [
   "Pacchetti di monete",
   "{0} monete",
   "Monete e pacchetti",
+  "Trascina i pezzi in basso sulla griglia 8×8 e riempi un'intera riga o colonna per eliminarla. Infinito dura finché nessun pezzo entra; ci sono {0} livelli e ognuno sblocca il successivo.",
+  "Tastiera: i numeri scelgono un pezzo, le frecce lo spostano, Invio lo posa, T ruota, X cambia pezzi, L mappa dei livelli, Esc annulla.",
 ];
 export default catalog;

@@ -322,5 +322,7 @@ const catalog: readonly string[] = [
   "Packs de pièces",
   "{0} pièces",
   "Pièces et packs",
+  "Fais glisser les pièces du bas sur le plateau 8×8 et remplis une ligne ou une colonne entière pour l'effacer. Sans fin dure jusqu'à ce qu'aucune pièce ne rentre ; il y a {0} niveaux, chacun débloque le suivant.",
+  "Clavier : les chiffres choisissent une pièce, les flèches la déplacent, Entrée la pose, T pivoter, X changer les pièces, L carte des niveaux, Échap annuler.",
 ];
 export default catalog;

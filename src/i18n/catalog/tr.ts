@@ -322,5 +322,7 @@ const catalog: readonly string[] = [
   "Altın paketleri",
   "{0} altın",
   "Altın ve paketler",
+  "Alttaki parçaları 8×8 tahtaya sürükle; bir satırı veya sütunu tamamen doldurunca temizlenir. Sonsuz mod hiçbir parça sığmayana kadar sürer; {0} bölüm var ve her biri sonrakini açar.",
+  "Klavye: rakam tuşları parça seçer, ok tuşları taşır, Enter yerleştirir, T döndür, X parçaları değiştir, L bölüm haritası, Esc iptal.",
 ];
 export default catalog;

@@ -9,6 +9,7 @@ import type { AdUnits } from '../config/store-release';
 import { nativeAnalytics } from '../services/analytics';
 import { createPlayBilling, createPreviewBilling, nativePurchases } from '../services/billing';
 import { detectLocale, isLocale, LOCALE_STORAGE_KEY, setLocale, t, type Locale } from '../i18n';
+import { LEVELS } from '../core/levels';
 
 /** Preview switches (?lang, ?debug, ?stamina=free, …) exist only outside the store app. */
 const SEARCH = STORE_BUILD ? '' : location.search;
@@ -83,11 +84,20 @@ function readLocale(): Locale {
   try { const saved = localStorage.getItem(LOCALE_STORAGE_KEY); if (isLocale(saved)) return saved; } catch { /* private mode */ }
   return detectLocale(navigator.language);
 }
-function writeLocale(locale: Locale) { try { localStorage.setItem(LOCALE_STORAGE_KEY, locale); } catch { /* private mode */ } document.title = `${t('方块消除')} ${APP_VERSION}`; }
+function writeLocale(locale: Locale) { try { localStorage.setItem(LOCALE_STORAGE_KEY, locale); } catch { /* private mode */ } describePage(locale); }
+/** Title and screen reader text in the game's language; web/index.html holds a short Simplified Chinese fallback. */
+function describePage(locale: Locale) {
+  document.documentElement.lang = locale;
+  document.title = `${t('方块消除')} ${APP_VERSION}`;
+  for (const el of document.querySelectorAll('main, #game')) el.setAttribute('aria-label', t('方块消除'));
+  const set = (selector: string, text: string) => { const el = document.querySelector(selector); if (el) el.textContent = text; };
+  set('h1', t('方块消除'));
+  set('#instructions', t('把下方的方块拖到 8×8 棋盘上，填满整行或整列即可消除。无尽挑战玩到无处可放为止；闯关模式共 {0} 关，过关解锁下一关。', LEVELS.length));
+  set('#keys', t('键盘：数字键选方块，方向键移动，Enter 放下，T 旋转，X 换块，L 关卡地图，Esc 取消。'));
+}
 const LOCALE = readLocale();
 setLocale(LOCALE);
-document.documentElement.lang = LOCALE;
-document.title = `${t('方块消除')} ${APP_VERSION}`;
+describePage(LOCALE);
 /** The desktop test build is opened from file://; treat it like a local preview (test conveniences on). */
 const LOCAL_HOST = location.protocol === 'file:' ? 'localhost' : location.hostname;
 /**
@@ -134,8 +144,9 @@ const adDiagnostics: AdDiagnostics | undefined = adLog && adSession ? {
   recheck: reset => adSession.restart(reset).finally(() => interstitial?.preload()),
   privacyOptions: adSession.showPrivacyOptions,
 } : undefined;
-// Store app: Google Play Billing. Local preview: instant fake purchases. Plain web: coins-only shop.
-const playBilling = STORE_BUILD ? nativePurchases() : null;
+// Store app: Google Play Billing. Local preview: instant fake purchases, or (store smoke) the real gateway over a Play
+// stand-in placed before boot, as for an order redeemed in the Play Store while the game was closed. Plain web: coins-only shop.
+const playBilling = STORE_BUILD ? nativePurchases() : typeof __STORE_BUILD__ === 'undefined' && previewParams.has('debug') ? (window as any).__playPlugin ?? null : null;
 const billing = playBilling ? createPlayBilling(playBilling) : !STORE_BUILD && isBrowserTestConvenience(LOCAL_HOST, SEARCH) ? createPreviewBilling() : undefined;
 /**
  * Screen reader line (an aria-live output). The same words twice in a row are cleared first and set again a moment

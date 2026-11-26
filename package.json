@@ -1,9 +1,9 @@
 {
   "name": "block-elimination",
-  "version": "0.6.5",
+  "version": "0.6.6",
   "private": true,
   "type": "module",
-  "description": "8×8 纯 Canvas 2D 方块消除游戏，含无尽挑战与30关闯关模式",
+  "description": "8×8 纯 Canvas 2D 方块消除游戏，含无尽挑战与200关闯关模式",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
@@ -32,7 +32,8 @@
     "mobile:icons": "node scripts/mobile-icons.mjs",
     "mobile:sync": "npm run build && cap sync android",
     "mobile:apk": "npm run mobile:sync && cd android && ./gradlew assembleDebug",
-    "mobile:release": "npm run build:release && cap sync android && cd android && ./gradlew bundleRelease"
+    "mobile:release": "npm run build:release && cap sync android && cd android && ./gradlew bundleRelease",
+    "mobile:check": "node scripts/package-check.mjs"
   },
   "engines": {
     "node": ">=24"

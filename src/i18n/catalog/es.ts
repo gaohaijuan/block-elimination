@@ -322,5 +322,7 @@ const catalog: readonly string[] = [
   "Packs de monedas",
   "{0} monedas",
   "Monedas y packs",
+  "Arrastra las piezas de abajo al tablero de 8×8 y llena una fila o columna entera para borrarla. Sin fin dura hasta que ninguna pieza cabe; hay {0} niveles y cada uno abre el siguiente.",
+  "Teclado: los números eligen pieza, las flechas la mueven, Enter la coloca, T girar, X cambiar piezas, L mapa de niveles, Esc cancelar.",
 ];
 export default catalog;

@@ -12,6 +12,7 @@ import { ECONOMY_STORAGE_KEY, sanitizeEconomy } from '../src/services/economy.ts
 import { createUnavailableLeaderboard, createWechatLeaderboard } from '../src/services/leaderboard.ts';
 import { LEADERBOARD_CONFIG } from '../src/config/leaderboard.ts';
 import { isBrowserTestConvenience, isBrowserTestUnlock, isWechatTestUnlock } from '../src/services/testing.ts';
+import { LEVELS } from '../src/core/levels.ts';
 
 type Call = { method: string; args: any[] };
 
@@ -351,9 +352,9 @@ function browserStorageHarness(storedCampaign?: unknown, failStorage = false, st
   const context = vm.createContext({
     GameApp: class { constructor(options: any) { instances.push({ options }); } },
     createUnavailableRewarded: () => ({}), CAMPAIGN_STORAGE_KEY, sanitizeCampaign, ECONOMY_STORAGE_KEY, sanitizeEconomy, createUnavailableLeaderboard, isBrowserTestUnlock, isBrowserTestConvenience,
-    detectLocale, isLocale, LOCALE_STORAGE_KEY, setLocale, t, navigator: { language: 'zh-CN' },
+    detectLocale, isLocale, LOCALE_STORAGE_KEY, setLocale, t, LEVELS, navigator: { language: 'zh-CN' },
     STORE_BUILD: false, nativeAdMob: () => null, createAdMobRewarded: () => ({}), nativePurchases: () => null, createPlayBilling: () => ({}), createPreviewBilling: () => undefined, nativeAnalytics: () => null, createAdMobSession: () => ({}), createAdMobInterstitial: () => ({}),
-    document: { documentElement: {}, querySelector: (selector: string) => selector === '#game' ? canvas : { appendChild() {} }, addEventListener() {}, createElement: () => ({ style: {}, setAttribute() {} }) },
+    document: { documentElement: {}, querySelector: (selector: string) => selector === '#game' ? canvas : { appendChild() {} }, querySelectorAll: () => [], addEventListener() {}, createElement: () => ({ style: {}, setAttribute() {} }) },
     window: { devicePixelRatio: 1, addEventListener() {} },
     localStorage: {
       getItem(key: string) { if (failStorage) throw new Error('read blocked'); return storage.get(key) ?? null; },

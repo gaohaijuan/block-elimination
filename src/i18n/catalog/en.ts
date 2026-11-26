@@ -322,5 +322,7 @@ const catalog: readonly string[] = [
   "Coin Packs",
   "{0} Coins",
   "Coins & Packs",
+  "Drag the pieces below onto the 8×8 board and fill a whole row or column to clear it. Endless runs until no piece fits; there are {0} levels, each one unlocking the next.",
+  "Keyboard: number keys pick a piece, arrow keys move it, Enter places it, T rotate, X swap pieces, L level map, Esc cancel.",
 ];
 export default catalog;
