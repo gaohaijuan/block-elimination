@@ -156,6 +156,36 @@ try {
     assert.ok(number && Math.abs(number.x - (r.x + r.w / 2)) < .5, `level ${i + 1}${locked ? ' (locked)' : ''}: number centred (${JSON.stringify(number)})`);
   });
   assert.ok(!marks.drawn.some(d => /已通关|\/600/.test(d.w)), 'no progress sign');
+  // Nodes (user 2026-11-27): big stars across the rim instead of tiny ones, larger tags beside the disc, hard and boss
+  // discs in their own colour, and a glow rather than a little flag on the current level (real progress, no test unlock).
+  const nodeMarks = done => page.evaluate(([ids, done]) => {
+    const g = window.__game, art = g.pageArt, fit = art.fit, tinted = g.tintedNode, text = g.text, proto = CanvasRenderingContext2D.prototype, radial = proto.createRadialGradient;
+    const saved = { campaignProgress: g.campaignProgress, economy: g.economy, testUnlockAll: g.testUnlockAll, state: g.state }, fits = [], tints = [], words = [];
+    let glows = 0;
+    g.campaignProgress = { ...g.campaignProgress, completed: ids.slice(0, done) };
+    g.economy = { ...g.economy, levels: Object.fromEntries(ids.slice(0, done).map((id, i) => [id, { stars: 1 + i % 3 }])) };
+    g.testUnlockAll = false; g.state = { ...g.state, status: 'won' }; g.scrollMapTo(done);
+    art.fit = function (c, name, x, y, w, h) { fits.push({ name, w, h }); return fit.apply(this, arguments); };
+    g.tintedNode = function (sprite, tint, ...rest) { tints.push({ sprite, tint }); return tinted.call(this, sprite, tint, ...rest); };
+    g.text = function (w, x, y, size, ...rest) { words.push({ w: String(w), x, y, size }); return text.call(this, w, x, y, size, ...rest); };
+    proto.createRadialGradient = function () { glows++; return radial.apply(this, arguments); };
+    try { g.draw(); } finally { art.fit = fit; delete g.tintedNode; delete g.text; proto.createRadialGradient = radial; Object.assign(g, saved); g.draw(); }
+    return { fits, tints, words, glows, rects: g.levelButtons() };
+  }, [LEVELS.map(level => level.id), done]);
+  const at17 = await nodeMarks(16);
+  const named = (m, name) => m.fits.filter(f => f.name === name);
+  assert.ok(!named(at17, 'flag_current').length && at17.glows === 1, `the current level glows, no flag (${at17.glows} glows, ${named(at17, 'flag_current').length} flags)`);
+  assert.ok(!named(at17, 'icon_star_on').length && !named(at17, 'icon_star_off').length, 'no tiny map stars');
+  const stars = [...named(at17, 'star_on'), ...named(at17, 'star_off')];
+  assert.ok(stars.length >= 9 && stars.every(f => f.w >= 20), `big stars: ${stars.map(f => f.w.toFixed(1)).join(' ')}`);
+  assert.ok(named(at17, 'tag_hard').length && named(at17, 'tag_hard').every(f => f.w >= 100), 'larger hard tags');
+  // The tag's words sit in the middle below their disc (centred on it, under its middle).
+  const tagWords = at17.words.filter(w => w.w === '困难');
+  assert.ok(tagWords.length && tagWords.every(w => w.size === 17 && at17.rects.some(r => Math.abs(w.x - (r.x + r.w / 2)) < .5 && w.y > r.y + r.h * .6 && w.y < r.y + r.h * 1.1)), `tags under the middle of their disc: ${JSON.stringify(tagWords)}`);
+  assert.ok(at17.tints.some(t => t.sprite === 'node_hard' && t.tint === '#f7a07c') && at17.tints.some(t => t.sprite === 'node_hard_locked'), 'hard discs tinted, played or locked');
+  const atBoss = await nodeMarks(62);
+  assert.ok(atBoss.tints.some(t => t.sprite === 'node_boss' && t.tint === '#c39be6') && atBoss.glows === 1, 'the boss disc in its own colour, glowing as the current level');
+  assert.ok(named(atBoss, 'tag_boss').length && named(atBoss, 'tag_boss').every(f => f.w >= 108) && named(atBoss, 'crown').length, 'boss tag and crown');
   for (const index of [0, 62, 99]) {
     await page.evaluate(i => window.__game.scrollMapTo(i), index);
     await capture(`map-level-${index + 1}`);

@@ -164,6 +164,16 @@ const easeOut = (t: number) => 1 - (1 - t) ** 3;
 // The path art is drawn for rows 120 apart with levels ±95 from the middle; the map shows it at 3/4 so about
 // seven levels fit on a phone (P02 shows nodes about 70 wide).
 const MAP_K = .75, MAP_STEP = 120 * MAP_K, MAP_BASE = 150, MAP_TOP = 100, MAP_SIDE = 95 * MAP_K, MAP_TILE_H = 480;
+/**
+ * Where the clay disc sits in each node picture (measured from the art): its centre's height as a share of the
+ * picture's height, then its horizontal and vertical radius as shares of the picture's width.
+ */
+const NODE_DISC: Partial<Record<PageSprite, readonly [number, number, number]>> = {
+  node_done: [.448, .474, .5], node_current: [.492, .435, .442], node_locked: [.471, .474, .498],
+  node_hard: [.439, .451, .476], node_hard_locked: [.475, .475, .504], node_boss: [.455, .479, .505], node_boss_locked: [.444, .479, .523],
+};
+/** Hard and boss discs are multiplied by these so they read apart from ordinary levels (user 2026-11-27). */
+const NODE_TINT = { hard: '#f7a07c', boss: '#c39be6' } as const;
 type MapNode = { index: number; side: -1 | 1; wy: number; kind: 'normal' | 'hard' | 'boss' };
 /** Chain bombs go off one after another, this many ms apart. */
 const BLAST_STAGGER = 120;
@@ -2436,34 +2446,49 @@ export class GameApp {
       if (!visible(y - 60, 120)) return;
       if (!this.pageArt.fit(c, node.side < 0 ? 'path_lr' : 'path_rl', 195, y, 260 * MAP_K, 150 * MAP_K).w) this.line(195 + node.side * MAP_SIDE, y + MAP_STEP / 2, 195 - node.side * MAP_SIDE, y - MAP_STEP / 2, '#e8c9a4', 14);
     });
-    // Nodes: clay discs on stone stands; number in the upper part, stars below; clouds under hard and boss levels.
+    // Nodes: clay discs on stone stands, the number in the middle of the disc and big stars across its lower rim; hard
+    // and boss discs tinted, on clouds, with a big tag on the stand below the disc; the current level glows (user
+    // 2026-11-27: the little flag was easy to miss, the stars too small to see, hard levels looked like the rest).
+    // The current level is the one under way, else the next to play: the same one "continue" opens.
+    const playing = this.state.mode === 'level' && this.state.status === 'playing' ? LEVELS.findIndex(level => level.id === this.state.level?.id) : -1;
+    const currentIndex = playing >= 0 ? playing : next;
     nodes.forEach((node, i) => {
       const r = rects[i];
       if (!visible(r.y, r.h)) return;
       const level = LEVELS[node.index], unlocked = this.levelUnlocked(node.index), done = this.campaignProgress.completed.includes(level.id);
-      const current = node.index === next || this.state.level?.id === level.id && this.state.status === 'playing';
+      const current = node.index === currentIndex, tagged = node.kind !== 'normal';
       const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
-      if (node.kind !== 'normal') this.pageArt.fit(c, node.kind === 'boss' ? 'cloud_big' : 'cloud_small', cx, r.y + r.h * .86, (node.kind === 'boss' ? 160 : 124) * MAP_K, (node.kind === 'boss' ? 66 : 52) * MAP_K);
+      if (tagged) this.pageArt.fit(c, node.kind === 'boss' ? 'cloud_big' : 'cloud_small', cx, r.y + r.h * .86, (node.kind === 'boss' ? 160 : 124) * MAP_K, (node.kind === 'boss' ? 66 : 52) * MAP_K);
       const sprite: PageSprite = node.kind === 'boss' ? (unlocked ? 'node_boss' : 'node_boss_locked') : node.kind === 'hard' ? (unlocked ? 'node_hard' : 'node_hard_locked')
         : !unlocked ? 'node_locked' : current ? 'node_current' : 'node_done';
-      const grow = current && node.kind === 'normal' ? 1.18 : 1;
-      if (!this.pageArt.fit(c, sprite, cx, cy, r.w * grow, r.h * grow).w) this.panel(r, unlocked ? '#f6dcc0' : '#b8b0a8', r.w / 2, '#d9b59b');
-      // The number on the middle of the stone disc (47% down the art, the bigger current one 49%), the lock on the
-      // disc's lower-right rim (user 2026-11-26: numbers were pushed left of centre for the lock).
-      const size = node.kind === 'boss' ? 24 : node.kind === 'hard' ? 22 : 20, numberY = r.y + r.h * (done ? .36 : sprite === 'node_current' ? .49 : .47);
-      this.text(String(level.number), cx, numberY, size, unlocked ? C.ink : '#5f5650', 'center', 800);
-      if (!unlocked) this.pageArt.fit(c, 'lock_small', cx + r.w * .31, r.y + r.h * .76, 16, 19);
-      if (done) {
-        const earned = this.economy.levels[level.id]?.stars ?? 0, star = node.kind === 'boss' ? 14 : 12;
-        for (let s = 0; s < 3; s++) this.pageArt.fit(c, s < earned ? 'icon_star_on' : 'icon_star_off', cx + (s - 1) * star * 1.1, r.y + r.h * .62, star, star);
+      const grow = current && unlocked ? (node.kind === 'normal' ? 1.18 : 1.1) : 1, w = r.w * grow, h = r.h * grow;
+      const disc = this.nodeDisc(sprite, cy, w, h);
+      if (current && unlocked && typeof c.createRadialGradient === 'function') {
+        const glow = c.createRadialGradient(cx, disc.y, disc.rx * .8, cx, disc.y, disc.rx * 1.85);
+        glow.addColorStop(0, 'rgba(255, 222, 96, .95)'); glow.addColorStop(.45, 'rgba(255, 232, 140, .55)'); glow.addColorStop(1, 'rgba(255, 240, 180, 0)');
+        c.fillStyle = glow; c.beginPath(); c.arc(cx, disc.y, disc.rx * 1.85, 0, Math.PI * 2); c.fill();
       }
-      if (node.kind !== 'normal') {
-        const boss = node.kind === 'boss', tr = { x: cx + r.w * .15, y: r.y + r.h * .72, w: boss ? 58 : 52, h: boss ? 22 : 21 };
-        this.pageArt.fit(c, boss ? 'tag_boss' : 'tag_hard', tr.x + tr.w / 2, tr.y + tr.h / 2, tr.w, tr.h);
-        this.text(boss ? tx('超难') : tx('困难'), tr.x + tr.w / 2, tr.y + tr.h / 2, 11, boss ? C.ink : C.cream, 'center', 800, tr.w - 10);
+      const drawn = node.kind === 'normal' ? this.pageArt.fit(c, sprite, cx, cy, w, h).w : this.tintedNode(sprite, NODE_TINT[node.kind], cx, cy, w, h);
+      if (!drawn) this.panel(r, unlocked ? '#f6dcc0' : '#b8b0a8', r.w / 2, '#d9b59b');
+      // A tagged disc keeps its lower part for the tag, so its number and stars sit higher.
+      const size = node.kind === 'boss' ? 24 : node.kind === 'hard' ? 22 : 20;
+      this.text(String(level.number), cx, done ? disc.y - disc.ry * (tagged ? .42 : .25) : disc.y, size, unlocked ? C.ink : '#5f5650', 'center', 800);
+      if (!unlocked) this.pageArt.fit(c, 'lock_small', cx + disc.rx * (tagged ? .8 : .78), disc.y + disc.ry * (tagged ? .22 : .72), 16, 19);
+      if (done) {
+        // Earned from the left; the middle one larger and lower, the three spilling past the rim.
+        const earned = this.economy.levels[level.id]?.stars ?? 0, side = disc.rx * (tagged ? .88 : .92), middle = disc.rx * (tagged ? 1.04 : 1.12);
+        const sideY = disc.y + disc.ry * (tagged ? .12 : .62), middleY = disc.y + disc.ry * (tagged ? .2 : .8);
+        this.mapStar(earned > 0, cx - disc.rx * .92, sideY, side);
+        this.mapStar(earned > 2, cx + disc.rx * .92, sideY, side);
+        this.mapStar(earned > 1, cx, middleY, middle);
+      }
+      if (tagged) {
+        // The tag in the middle below the disc, on its stand (user 2026-11-27).
+        const boss = node.kind === 'boss', tagW = boss ? 108 : 100, tagH = boss ? 35 : 31, tagY = disc.y + disc.ry * 1.12;
+        this.pageArt.fit(c, boss ? 'tag_boss' : 'tag_hard', cx, tagY, tagW, tagH);
+        this.text(boss ? tx('超难') : tx('困难'), cx, tagY, 17, boss ? C.ink : C.cream, 'center', 800, tagW - 24);
         if (boss) this.pageArt.fit(c, 'crown', cx, r.y - 2, 44, 30);
       }
-      if (current && unlocked) this.pageArt.fit(c, 'flag_current', cx + r.w * .44, r.y + 2, 24, 28);
     });
     c.restore();
     // Fixed chrome over the map: back button and continue (the progress sign went, user 2026-11-26).
@@ -2473,6 +2498,34 @@ export class GameApp {
     this.pageButton(null, 'btn_terracotta', this.levelMenuButtons()[0],
       resume ? tx('继续 第{0}关', this.levelDefinition?.number ?? '') : completed === LEVELS.length ? tx('重玩 第{0}关', LEVELS.length) : tx('继续 第{0}关', next + 1), 24, 'icon_play');
     if (now - this.toast.at < 2300 && this.toast.text) this.drawPageToast(now);
+  }
+  /** The clay disc of a node picture fitted in maxW × maxH around height cy: its centre height and radii. */
+  private nodeDisc(sprite: PageSprite, cy: number, maxW: number, maxH: number) {
+    const s = this.pageArt.size(sprite), k = Math.min(maxW / s.w, maxH / s.h), w = s.w * k, h = s.h * k, [dy, rx, ry] = NODE_DISC[sprite] ?? [.47, .47, .5];
+    return { y: cy - h / 2 + h * dy, rx: w * rx, ry: w * ry };
+  }
+  /** A node picture with its disc multiplied by `tint`, baked once per size; returns the drawn width (0 without the art). */
+  private tintedNode(sprite: PageSprite, tint: string, cx: number, cy: number, maxW: number, maxH: number) {
+    if (!this.pageArt.has(sprite)) return 0;
+    const s = this.pageArt.size(sprite), k = Math.min(maxW / s.w, maxH / s.h), w = s.w * k, h = s.h * k, [dy, rx, ry] = NODE_DISC[sprite] ?? [.47, .47, .5];
+    this.baked(`node|${sprite}|${tint}|${w.toFixed(2)}`, cx - w / 2, cy - h / 2, w, h, 1, () => {
+      const g = this.ctx;
+      this.pageArt.draw(g, sprite, 0, 0, w, h);
+      if (typeof g.ellipse !== 'function') return;
+      // Only inside the disc's outline, so the stone stand keeps its colour.
+      g.save(); g.beginPath(); g.ellipse(w / 2, h * dy, w * rx, w * ry, 0, 0, Math.PI * 2); g.clip();
+      g.globalCompositeOperation = 'multiply'; g.fillStyle = tint; g.fillRect(0, 0, w, h); g.restore();
+    });
+    return w;
+  }
+  /** A level's star on the map: the clay star, an earned one with a warm glow (baked once per size), or its empty socket. */
+  private mapStar(on: boolean, x: number, y: number, size: number) {
+    if (!on) { this.pageArt.fit(this.ctx, 'star_off', x, y, size, size); return; }
+    const blur = 8;
+    this.baked(`mapstar|${size.toFixed(2)}`, x - size / 2, y - size / 2, size, size, this.px(blur) + 1, () => {
+      const g = this.ctx; g.shadowColor = 'rgba(255, 210, 60, .9)'; g.shadowBlur = blur;
+      this.pageArt.fit(g, 'star_on', size / 2, size / 2, size, size);
+    });
   }
   private lessonRect(): Rect { return this.sheetRect(420); }
   private lessonButton(): Rect { const b = this.lessonRect(); return { x: b.x + 50, y: b.y + b.h - 72, w: b.w - 100, h: 56 }; }
