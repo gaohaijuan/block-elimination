@@ -323,5 +323,17 @@ const catalog: readonly string[] = [
   "Monedas y packs",
   "Arrastra las piezas de abajo al tablero de 8×8 y llena una fila o columna entera para borrarla. Sin fin dura hasta que ninguna pieza cabe; hay {0} niveles y cada uno abre el siguiente.",
   "Teclado: los números eligen pieza, las flechas la mueven, Enter la coloca, T girar, X cambiar piezas, L mapa de niveles, Esc cancelar.",
+  "Vista previa terminada. Tu progreso ha vuelto.",
+  "Vista previa: las compras son gratis",
+  "Vista previa de compras",
+  "Toca un artículo para recibirlo gratis. Al salir vuelve tu progreso.",
+  "Salir",
+  "Prueba gratis las compras",
+  "Gratis",
+  "Vista previa de compras",
+  "Prueba gratis los {0} artículos de pago. Funcionan igual que una compra real.",
+  "La vista previa usa una partida temporal y no cobra nada. Sal o cierra el juego para recuperar tu progreso.",
+  "Empezar",
+  "Cancelar",
 ];
 export default catalog;

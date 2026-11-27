@@ -371,8 +371,91 @@ try {
   assert.equal(await promo.evaluate(() => window.__game.economy.coins), redeemed.economy.coins + 600, 'back in the game: granted once');
   await promo.close();
 
+  // 11. The free preview of the paid items (Play reviewers): Shop → Coins & Packs → "免费预览付费商品" → start. The real
+  // save waits aside; each of the eight products is granted at once with no call to Play; exit (a reload) or closing the
+  // app brings the real save back, and it can be done again. Play gives no prices here (a test install), so the preview
+  // shows the default ones.
+  const preview = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  preview.on('pageerror', error => errors.push(error.message));
+  await preview.addInitScript(() => {
+    localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true');
+    const log = JSON.parse(sessionStorage.getItem('play-log') || '[]');
+    const step = (name, fn) => new Promise((resolve, reject) => setTimeout(() => { log.push(name); sessionStorage.setItem('play-log', JSON.stringify(log)); try { resolve(fn()); } catch (e) { reject(e); } }, 10));
+    window.__playLog = log;
+    window.__playPlugin = {
+      getProducts: () => step('getProducts', () => { throw new Error('Product not found'); }),
+      getPurchases: () => step('getPurchases', () => ({ purchases: [] })),
+      purchaseProduct: () => step('purchaseProduct', () => { throw new Error('a preview must not buy'); }),
+      consumePurchase: () => step('consumePurchase', () => undefined),
+      acknowledgePurchase: () => step('acknowledgePurchase', () => undefined),
+    };
+  });
+  const pv = {
+    hits: () => preview.evaluate(() => window.__game.hits.map(h => h.id)),
+    tap: async id => {
+      const point = await preview.evaluate(id => {
+        const g = window.__game, hit = [...g.hits].reverse().find(h => h.id === id), canvas = document.querySelector('canvas').getBoundingClientRect();
+        return hit ? { x: canvas.left + g.offsetX + (hit.rect.x + hit.rect.w / 2) * g.scale, y: canvas.top + g.offsetY + (hit.rect.y + hit.rect.h / 2) * g.scale } : null;
+      }, id);
+      assert.ok(point, `no "${id}" on screen (have: ${(await pv.hits()).join(', ')})`);
+      await preview.mouse.click(point.x, point.y); await preview.waitForTimeout(120);
+    },
+    scrollTo: async id => {
+      for (let i = 0; i < 14 && !(await pv.hits()).includes(id); i++) { await preview.mouse.move(195, 700); await preview.mouse.down(); await preview.mouse.move(195, 460, { steps: 6 }); await preview.mouse.up(); await preview.waitForTimeout(60); }
+      assert.ok((await pv.hits()).includes(id), `scrolled to ${id}`);
+    },
+    toTop: () => preview.evaluate(() => { window.__game.shopScroll = 0; window.__game.draw(); }),
+    // The saves as kept (meta without staminaAt, which any launch with full stamina rewrites).
+    save: () => preview.evaluate(() => Object.fromEntries(['economy', 'campaign', 'meta', 'best'].map(k => {
+      const raw = localStorage.getItem(`wood-blocks.${k}.v1`);
+      if (k !== 'meta' || !raw) return [k, raw];
+      const { staminaAt, ...rest } = JSON.parse(raw); return [k, JSON.stringify(rest)];
+    }))),
+    open: async () => { await preview.waitForFunction(() => window.__game && !window.__game.booting); await preview.evaluate(() => { const g = window.__game; g.overlay = null; g.openPage('shop'); g.shopTab = 'coins'; g.draw(); }); },
+  };
+  await preview.goto(url);
+  await pv.open();
+  // A player with progress of their own.
+  await preview.evaluate(() => { const g = window.__game; g.saveEconomy({ ...g.economy, coins: 1234 }); g.saveCampaign({ ...g.campaignProgress, completed: ['level-01', 'level-02'] }); g.draw(); });
+  const real = await pv.save();
+  await pv.tap('previewAsk');
+  assert.deepEqual((await pv.hits()).slice(-2).sort(), ['previewCancel', 'previewStart'], 'the sheet takes the taps');
+  await pv.tap('previewCancel');
+  assert.equal(await preview.evaluate(() => window.__game.options.paidPreview.active()), false, 'cancel starts nothing');
+  await preview.waitForFunction(() => !window.__game.reconciling && window.__game.storeStatus !== 'loading');
+  const playBefore = (await preview.evaluate(() => window.__playLog)).length;
+  await pv.tap('previewAsk'); await pv.tap('previewStart');
+  await preview.waitForFunction(() => window.__game.storeStatus === 'ready', null, { timeout: 8000 });
+  assert.equal(await preview.evaluate(() => window.__game.options.paidPreview.active()), true);
+  assert.ok((await pv.hits()).includes('previewExit'), 'the preview card offers the way out');
+  const start11 = await preview.evaluate(() => structuredClone(window.__game.economy));
+  for (const id of PRODUCTS) {
+    await pv.toTop(); await pv.scrollTo(`iap:${id}`); await pv.tap(`iap:${id}`);
+    await preview.waitForFunction(id => window.__game.economy.purchases.tokens.some(t => t.startsWith('preview-')) && !window.__game.buying, id);
+  }
+  const after11 = await preview.evaluate(() => structuredClone(window.__game.economy));
+  assert.equal(after11.coins, start11.coins + 600 + 3400 + 7500 + 15500 + 41500 + 89000 + 3000, 'every pack and the super pack credited');
+  assert.deepEqual(after11.inventory, Object.fromEntries(Object.entries(start11.inventory).map(([k, n]) => [k, n + { hint: 5, rotate: 5, refresh: 5, bomb: 3, bulldozer: 3 }[k]])), "the super pack's items");
+  assert.ok(after11.purchases.noAds && after11.purchases.superPack, 'No Ads and the super pack in force');
+  assert.deepEqual((await preview.evaluate(() => window.__playLog)).slice(playBefore).filter(x => x !== 'getProducts'), [], 'in the preview nothing reached Play but a price query');
+  // Leaving: the page reloads and the real save is back, nothing of the preview kept.
+  await pv.toTop(); await pv.tap('previewExit');
+  await preview.waitForFunction(() => window.__game && !window.__game.booting);
+  assert.deepEqual(await pv.save(), real, 'the real save is back');
+  assert.equal(await preview.evaluate(() => localStorage.getItem('wood-blocks.paid-preview.v1')), null);
+  assert.match(await preview.evaluate(() => window.__game.toast.text), /已退出预览|Preview ended/);
+  // Again, then the app closes mid-preview: the next launch brings the real save back too.
+  await pv.open(); await pv.tap('previewAsk'); await pv.tap('previewStart');
+  await preview.waitForFunction(() => window.__game.storeStatus === 'ready', null, { timeout: 8000 });
+  await pv.scrollTo('iap:coins_600'); await pv.tap('iap:coins_600');
+  await preview.waitForFunction(() => window.__game.economy.coins > 1234);
+  await preview.reload();
+  await preview.waitForFunction(() => window.__game && !window.__game.booting);
+  assert.deepEqual(await pv.save(), real, 'closing the app mid-preview restores the real save');
+  await preview.close();
+
   assert.deepEqual(errors, []);
-  console.log('Store smoke passed: shop → Coins tab, loading / failed / localized prices, 8 product buttons, coin pack, super pack, No Ads, pending, restore (shop and settings), paid-but-cancelled / lost answer / real cancel / pending / normal purchase each paid once, Play bridge one call at a time on resume, eight promo-code redemptions from the Play Store granted once on a cold start or return.');
+  console.log('Store smoke passed: shop → Coins tab, loading / failed / localized prices, 8 product buttons, coin pack, super pack, No Ads, pending, restore (shop and settings), paid-but-cancelled / lost answer / real cancel / pending / normal purchase each paid once, Play bridge one call at a time on resume, eight promo-code redemptions from the Play Store granted once on a cold start or return, the free paid-item preview (all eight granted with no Play call, exit and closing the app restore the real save, repeatable).');
 } finally {
   await browser?.close();
   server.close();

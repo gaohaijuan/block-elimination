@@ -11,7 +11,7 @@ import { completeLevel, rateLevelStars, consumeInventory, doubleReward, grantInv
 import type { AnalyticsGateway, AnalyticsParams } from '../services/analytics';
 import { claimTask, recordTask, sanitizeTasks, taskOrder, tasksBadge, tasksFor, TASK_COINS, TASK_VIDEO_TIMES, type TaskKind } from '../services/tasks';
 import { adShown, countBreak, interstitialDue, startPacing, type AdPacing, type InterstitialGateway } from '../services/interstitial';
-import { coinBonus, COIN_PACKS, grantPurchase, productDef, superPackLeft, type BillingGateway, type ProductId, type Purchase, type StorePrice } from '../services/purchases';
+import { coinBonus, COIN_PACKS, grantPurchase, productDef, PRODUCTS, superPackLeft, type BillingGateway, type ProductId, type Purchase, type StorePrice } from '../services/purchases';
 import type { AdDiagnostics, ConsentDebug } from '../services/admob';
 import { sanitizeRun, type SavedRun } from '../services/run';
 import { createUnavailableLeaderboard, type LeaderboardGateway, type LeaderboardResult, type LeaderboardScope } from '../services/leaderboard';
@@ -64,6 +64,12 @@ type Options = {
   rewarded?: RewardedGateway;
   /** Real-money store (src/services/purchases.ts); absent = coins-only shop (WeChat, plain web). */
   billing?: BillingGateway;
+  /**
+   * The free preview of the paid items (Play reviewers, anyone; docs/SYSTEMS.md §5): enter() sets the real save aside
+   * and every product is then granted without paying into a temporary copy; exit() or closing the app brings the real
+   * save back. `ended` marks the launch right after one ended.
+   */
+  paidPreview?: { active(): boolean; enter(): void; exit(): void; ended?: boolean };
   /** When owned purchases are asked again after a purchase that was not delivered (ms after it); PURCHASE_CHECKS_MS. */
   purchaseChecksMs?: readonly number[];
   /** Store app: interstitials between results (src/services/interstitial.ts). */
@@ -313,6 +319,8 @@ export class GameApp {
   private mapFling: { v: number; at: number } | null = null;
   /** Shop (Q03, B_shop): which tab shows, how far its list is scrolled, and the list's height from the last frame. */
   private shopTab: 'boosters' | 'coins' = 'boosters';
+  /** The free preview's explanation sheet is open over the shop. */
+  private previewAsk = false;
   private shopScroll = 0;
   private shopHeight = 0;
   private pageDrag: { y: number; scroll: number; moved: boolean } | null = null;
@@ -387,6 +395,7 @@ export class GameApp {
     this.announce(this.state.tutorial ? tx('无限挑战。从三块中选出能填满空位的一块，学会消除后继续挑战最高分。') : tx('无限挑战。从空棋盘开始，填满整行或整列消除。'));
     if (!this.state.tutorial && options.startScreen !== 'game') this.goHome();
     this.refreshStore();
+    if (options.paidPreview?.ended) this.notify(tx('已退出预览，原来的进度已恢复'));
   }
 
   resize(width: number, height: number, pixelRatio: number, safeTop = 20, safeBottom = 12, headerCenterY?: number) {
@@ -445,7 +454,8 @@ export class GameApp {
     if (this.booting || this.rewardBusy || this.buying) return true;
     const o = this.overlay;
     this.pointerCancel();
-    if (o === 'language') this.overlay = 'homeSettings';
+    if (o === 'shop' && this.previewAsk) this.previewAsk = false;
+    else if (o === 'language') this.overlay = 'homeSettings';
     else if (o === 'checkin' || o === 'stamina' || o === 'shop' || o === 'homeSettings' || o === 'tuner') this.overlay = null;
     else if (o === 'adDiag') this.overlay = 'homeSettings';
     else if (o === 'leaderboard') { this.closeRanking(); return true; }
@@ -1527,17 +1537,21 @@ export class GameApp {
     if (width > room) c.font = `${weight} ${Math.max(size * .62, Math.floor(size * room / width * 10) / 10)}px ${FONT}`;
     return room;
   }
-  /** Breaks `text` into lines no wider than `maxWidth`: at spaces where the language has them, else between words or characters. */
+  /**
+   * Breaks `text` into lines no wider than `maxWidth`, between the language's words (Intl.Segmenter: spaces, Chinese and
+   * Thai words alike; a space inside Chinese used to break the sentence there), never starting a line with closing
+   * punctuation. Without a segmenter: at spaces, else between characters.
+   */
   private wrapLines(text: string, maxWidth: number, size: number, weight: number) {
     const c = this.ctx;
     c.font = `${weight} ${size}px ${FONT}`;
     const width = (s: string) => typeof c.measureText === 'function' ? c.measureText(s).width : s.length * size;
     const Segmenter = (Intl as { Segmenter?: new (locale: string, options: { granularity: 'word' }) => { segment(s: string): Iterable<{ segment: string }> } }).Segmenter;
-    const pieces = text.includes(' ') ? text.split(/(?<= )/) : Segmenter ? [...new Segmenter(getLocale(), { granularity: 'word' }).segment(text)].map(part => part.segment) : [...text];
+    const pieces = Segmenter ? [...new Segmenter(getLocale(), { granularity: 'word' }).segment(text)].map(part => part.segment) : text.includes(' ') ? text.split(/(?<= )/) : [...text];
     const lines: string[] = [];
     let line = '';
     for (const piece of pieces) {
-      if (line && width(line + piece) > maxWidth) { lines.push(line.trimEnd()); line = piece.trimStart(); } else line += piece;
+      if (line.trim() && width(line + piece) > maxWidth && !/^[，。、；：！？）》」』,.;:!?)%]/.test(piece)) { lines.push(line.trimEnd()); line = piece.trimStart(); } else line += piece;
     }
     if (line) lines.push(line.trimEnd());
     return lines;
@@ -2952,7 +2966,8 @@ export class GameApp {
   }
   private async buyProduct(id: ProductId) {
     const billing = this.options.billing;
-    if (!billing || this.buying || !this.storePrices[id]) { if (billing && !this.storePrices[id]) this.notify(tx('暂不可购买,请稍后再试')); return; }
+    const free = this.previewing;
+    if (!billing || this.buying || (!this.storePrices[id] && !free)) { if (billing && !this.storePrices[id]) this.notify(tx('暂不可购买,请稍后再试')); return; }
     if ((id === 'super_pack' && this.economy.purchases.superPack) || (id === 'no_ads' && this.noAds)) return;
     this.buying = true; this.invalidate();
     try {
@@ -2967,13 +2982,26 @@ export class GameApp {
       }
     } finally { this.buying = false; this.invalidate(); }
   }
+  private get previewing() { try { return !!this.options.paidPreview?.active(); } catch { return false; } }
+  /** Into the free preview (GameOptions.paidPreview): the real save waits aside, the store's items are free from now on. */
+  private startPaidPreview() {
+    const preview = this.options.paidPreview;
+    this.previewAsk = false;
+    if (!preview || this.previewing) { this.invalidate(); return; }
+    try { preview.enter(); } catch { this.notify(tx('暂不可用')); this.invalidate(); return; }
+    // The temporary save offers the new-player Super Pack whatever the real save's age.
+    this.saveMeta({ ...this.meta, firstSeenAt: Date.now() });
+    this.storeStatus = 'idle'; this.refreshStore();
+    this.notify(tx('已进入预览：购买不扣费'));
+    this.invalidate();
+  }
   private hit(id: string, rect: Rect) { this.hits.push({ id, rect }); }
   private hitAt(p: { x: number; y: number }) {
     for (let i = this.hits.length - 1; i >= this.hitsFloor; i--) if (within(p, this.hits[i].rect)) return this.hits[i].id;
     return null;
   }
   private pageDown(p: { x: number; y: number }) {
-    this.pageDrag = this.overlay === 'shop' && p.y > this.shopView().y ? { y: p.y, scroll: this.shopScroll, moved: false } : null;
+    this.pageDrag = this.overlay === 'shop' && !this.previewAsk && p.y > this.shopView().y ? { y: p.y, scroll: this.shopScroll, moved: false } : null;
     this.pressedHit = this.hitAt(p);
     this.pendingButton = this.pressedHit ? 99 : -1;
     this.invalidate();
@@ -3011,6 +3039,9 @@ export class GameApp {
     if (id === 'tab:boosters' || id === 'tab:coins') { this.shopTab = id === 'tab:coins' ? 'coins' : 'boosters'; this.shopScroll = 0; this.invalidate(); return; }
     if (id.startsWith('iap:')) { if (productDef(id.slice(4))) void this.buyProduct(id.slice(4) as ProductId); return; }
     if (id === 'restore') { this.refreshStore(); this.notify(tx('正在恢复购买…')); return; }
+    if (id === 'previewAsk' || id === 'previewCancel') { this.previewAsk = id === 'previewAsk'; this.invalidate(); return; }
+    if (id === 'previewStart') { this.startPaidPreview(); return; }
+    if (id === 'previewExit') { try { this.options.paidPreview?.exit(); } catch { /* Stays in the preview. */ } return; }
     if (id === 'tuner') { this.tunerLevel = Math.max(0, LEVELS.findIndex(level => level.id === this.state.level?.id)); this.tunerView = 'level'; this.openPage('tuner'); return; }
     if (this.overlay === 'tuner') { this.tunerAction(id); return; }
     if (id === 'sound') { this.toggleSound(); return; }
@@ -3800,6 +3831,29 @@ export class GameApp {
       y = need.y + need.h + 16;
     } else {
       const billing = !!this.options.billing, price = (id: ProductId) => this.storePrices[id]?.price ?? (this.storeStatus === 'failed' ? tx('暂不可用') : '…');
+      const previewing = this.previewing;
+      if (billing && this.options.paidPreview) {
+        if (previewing) {
+          // In the preview: what it does, and the way back to the real save.
+          // The note takes as many lines as its language needs (smaller type first); the card grows to hold them.
+          const room = 374 - 128 - 34, note = tx('点商品免费到账，退出后恢复原来的进度');
+          let size = 13, lines = this.wrapLines(note, room, size, 700);
+          while (lines.length > 2 && size > 11) lines = this.wrapLines(note, room, --size, 700);
+          const card = { x: 8, y, w: 374, h: Math.max(96, 60 + lines.length * (size + 4)) }, button = { x: card.x + card.w - 128, y: card.y + (card.h - 48) / 2, w: 118, h: 48 };
+          if (!this.pageArt.nine(c, 'card_offer', card.x, card.y, card.w, card.h)) this.panel(card, '#fbe7d4', 26, '#d9b59b');
+          const top = card.y + (card.h - 26 - 6 - lines.length * (size + 4)) / 2;
+          this.text(tx('付费商品预览中'), card.x + 22, top + 13, 19, C.warn, 'left', 800, room);
+          lines.forEach((line, i) => this.text(line, card.x + 22, top + 32 + (size + 4) * (i + .5), size, C.ink, 'left', 700, room));
+          hitIn('previewExit', button);
+          c.save(); this.pressScale('previewExit', button); this.pageButton(null, 'btn_terracotta', button, tx('退出预览'), 18); c.restore();
+          y += card.h + 12;
+        } else {
+          const button = { x: 50, y, w: 290, h: 50 };
+          hitIn('previewAsk', button);
+          c.save(); this.pressScale('previewAsk', button); this.pageButton(null, 'btn_mint', button, tx('免费预览付费商品'), 19); c.restore();
+          y += button.h + 14;
+        }
+      }
       if (this.adsOn) {
         // Daily free coins by video (burnt orange).
         const free = { x: 8, y, w: 374, h: 96 }, left = freeCoinsLeft(this.meta, now);
@@ -3818,10 +3872,10 @@ export class GameApp {
         const showSuper = !this.economy.purchases.superPack && superPackLeft(this.meta.firstSeenAt, now) > 0;
         if (showSuper || !this.noAds) heading(tx('特惠'));
         const moss = (id: ProductId, r: Rect) => {
-          const enabled = !this.buying && !!this.storePrices[id];
+          const enabled = !this.buying && (previewing || !!this.storePrices[id]);
           if (enabled) hitIn(`iap:${id}`, r);
           c.save(); if (enabled) this.pressScale(`iap:${id}`, r);
-          this.pageButton(null, enabled ? 'btn_moss' : 'btn_disabled', r, price(id), 18); c.restore();
+          this.pageButton(null, enabled ? 'btn_moss' : 'btn_disabled', r, previewing ? tx('免费领取') : price(id), 18); c.restore();
         };
         if (showSuper) {
           const card = { x: 8, y, w: 374, h: 140 }, left = superPackLeft(this.meta.firstSeenAt, now);
@@ -3896,6 +3950,25 @@ export class GameApp {
       const thumbH = Math.max(30, track.h * k), thumbY = track.y + (track.h - thumbH) * (this.shopScroll / Math.max(1, this.shopHeight - view.h));
       this.pageArt.nine(c, 'scroll_thumb', track.x, thumbY, track.w, thumbH);
     }
+    if (this.previewAsk) this.drawPreviewAsk();
+  }
+  /** The free preview's sheet: what it gives and that nothing is charged or kept, then start or cancel. */
+  private drawPreviewAsk() {
+    const c = this.ctx, b = this.sheetRect(330);
+    this.drawSheet(b);
+    this.hitsFloor = this.hits.length;
+    this.plaque(tx('付费商品预览'), 195, b.y + 4, 230);
+    // The two paragraphs in the room between the title and the buttons, smaller type for longer languages.
+    const paragraphs = [tx('免费体验全部 {0} 件付费商品，到账和权益与真实购买一样。', PRODUCTS.length), tx('预览使用临时存档，不会扣费；退出预览或关闭游戏后，恢复原来的进度。')];
+    const room = b.h - 64 - 150, width = b.w - 52;
+    let size = 16, lines = paragraphs.map(text => this.wrapLines(text, width, size, 800));
+    while (size > 12 && lines.flat().length * size * 1.45 + 10 > room) { size--; lines = paragraphs.map(text => this.wrapLines(text, width, size, 800)); }
+    let y = b.y + 52 + (room - lines.flat().length * size * 1.45 - 10) / 2 + size * .7;
+    for (const paragraph of lines) { for (const line of paragraph) { this.text(line, 195, y, size, C.ink, 'center', 800, width); y += size * 1.45; } y += 10; }
+    const start = { x: b.x + 30, y: b.y + b.h - 140, w: b.w - 60, h: 56 }, cancel = { x: b.x + 30, y: b.y + b.h - 74, w: b.w - 60, h: 52 };
+    this.hit('previewStart', start); this.hit('previewCancel', cancel);
+    c.save(); this.pressScale('previewStart', start); this.pageButton(null, 'btn_terracotta', start, tx('开始预览'), 22); c.restore();
+    c.save(); this.pressScale('previewCancel', cancel); this.pageButton(null, 'btn_mint', cancel, tx('取消'), 20); c.restore();
   }
   private star(x: number, y: number, r: number, color = '#ffd77c') {
     const c = this.ctx; c.beginPath();

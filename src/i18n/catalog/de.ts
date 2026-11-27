@@ -323,5 +323,17 @@ const catalog: readonly string[] = [
   "Münzen & Pakete",
   "Ziehe die Teile unten auf das 8×8-Feld und fülle eine ganze Reihe oder Spalte, um sie zu leeren. Endlos läuft, bis kein Teil mehr passt; es gibt {0} Level, jedes schaltet das nächste frei.",
   "Tastatur: Zifferntasten wählen ein Teil, Pfeiltasten bewegen es, Enter setzt es, T drehen, X Teile tauschen, L Levelkarte, Esc abbrechen.",
+  "Vorschau beendet. Dein Fortschritt ist wieder da.",
+  "Vorschau aktiv: Käufe sind gratis",
+  "Vorschau der Käufe",
+  "Tippe auf einen Artikel, um ihn gratis zu bekommen. Beim Beenden kehrt dein Fortschritt zurück.",
+  "Beenden",
+  "Käufe gratis ausprobieren",
+  "Gratis",
+  "Vorschau der Käufe",
+  "Probiere alle {0} Kaufartikel gratis aus. Sie wirken wie ein echter Kauf.",
+  "Die Vorschau nutzt einen vorläufigen Spielstand und kostet nichts. Beende sie oder schließe das Spiel, dann ist dein Fortschritt zurück.",
+  "Starten",
+  "Abbrechen",
 ];
 export default catalog;

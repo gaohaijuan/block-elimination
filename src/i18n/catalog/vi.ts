@@ -323,5 +323,17 @@ const catalog: readonly string[] = [
   "Xu & gói",
   "Kéo các khối bên dưới lên bàn 8×8 và lấp đầy một hàng hoặc cột để xóa. Vô tận kéo dài đến khi không còn chỗ đặt; có {0} màn, qua màn để mở màn tiếp theo.",
   "Bàn phím: phím số chọn khối, phím mũi tên di chuyển, Enter đặt, T xoay, X đổi khối, L bản đồ màn chơi, Esc hủy.",
+  "Đã thoát xem trước. Tiến độ cũ đã được khôi phục.",
+  "Đang xem trước: mua miễn phí",
+  "Đang xem trước vật phẩm trả phí",
+  "Chạm vào vật phẩm để nhận miễn phí. Thoát ra để khôi phục tiến độ.",
+  "Thoát",
+  "Dùng thử miễn phí vật phẩm trả phí",
+  "Nhận miễn phí",
+  "Xem trước vật phẩm trả phí",
+  "Dùng thử miễn phí cả {0} vật phẩm trả phí. Hiệu quả giống hệt khi mua thật.",
+  "Xem trước dùng bản lưu tạm và không tính phí. Thoát hoặc đóng trò chơi để khôi phục tiến độ.",
+  "Bắt đầu",
+  "Hủy",
 ];
 export default catalog;

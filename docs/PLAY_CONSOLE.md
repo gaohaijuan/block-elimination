@@ -81,7 +81,24 @@
 | no_ads | No Ads | Removes interstitial ads. Rewards that need a video are granted instantly. Restore it with the same Google Play account. | 去掉插屏广告;需要看视频的奖励直接领取;用同一个 Google Play 账号可恢复 | 3.99 |
 
 ## 6. 审核免费路径(审核员不用个人账号付款)
-0.6.6 核对结果:不用改包,有两条路;许可测试不算(只对后台“许可测试”名单里的账号有效,审核员的账号我们不知道)。
+**0.7.2 起首选:游戏内「付费商品预览」**(统筹 2026-11-27:一次性优惠码只能兑一次,审核员看不了反复的去广告等权益)。任何人都能进,可重复,免费,不发起真实购买,8 件商品都能看到到账和权益效果;用临时存档,退出或关闭游戏就恢复原进度。规则见 SYSTEMS.md §5。给审核员的英文步骤:
+
+```
+Free preview of all 8 in-app products (no purchase, no account, repeatable):
+1. Open Block Spree and tap "Shop" in the bottom row, then the "Coins & Packs" tab.
+2. Tap "Preview Paid Items Free" at the top, read the note, and tap "Start Preview".
+   The game now plays on a temporary copy of your save. Nothing is charged.
+3. Every product button now reads "Get Free". Tap any of the 8 products (Super Pack,
+   No Ads, 600 / 3,400 / 7,500 / 15,500 / 41,500 / 89,000 Coins). Coins and boosters
+   are added at once, exactly as after a purchase. No Ads stops interstitial ads and
+   makes every "watch a video" reward free.
+4. Play any level to see the effect (coins in the top bar, boosters in the bottom row,
+   no ads with No Ads).
+5. To finish, tap "Exit Preview" on the card at the top of "Coins & Packs" (or close
+   the app). Your original save comes back. You can start the preview again any time.
+```
+
+0.6.6 的核对结果(下面两条仍然有效):不用改包,有两条路;许可测试不算(只对后台“许可测试”名单里的账号有效,审核员的账号我们不知道)。
 
 1. **不付款也能看到卖的全部内容**。8 个商品卖的是金币、道具和去广告,金币和道具在游戏里都能免费拿到:
    - 金币:过关奖励、每日任务、每日签到、商城“免费金币”(看视频);

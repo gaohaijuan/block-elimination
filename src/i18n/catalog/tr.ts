@@ -323,5 +323,17 @@ const catalog: readonly string[] = [
   "Altın ve paketler",
   "Alttaki parçaları 8×8 tahtaya sürükle; bir satırı veya sütunu tamamen doldurunca temizlenir. Sonsuz mod hiçbir parça sığmayana kadar sürer; {0} bölüm var ve her biri sonrakini açar.",
   "Klavye: rakam tuşları parça seçer, ok tuşları taşır, Enter yerleştirir, T döndür, X parçaları değiştir, L bölüm haritası, Esc iptal.",
+  "Önizleme bitti. İlerlemen geri geldi.",
+  "Önizleme açık: satın almalar ücretsiz",
+  "Ücretli ürün önizlemesi",
+  "Ücretsiz almak için bir ürüne dokun. Çıkınca ilerlemen geri gelir.",
+  "Çık",
+  "Ücretli ürünleri ücretsiz dene",
+  "Ücretsiz al",
+  "Ücretli ürün önizlemesi",
+  "{0} ücretli ürünün hepsini ücretsiz dene. Gerçek satın almayla aynı çalışır.",
+  "Önizleme geçici bir kayıt kullanır, ücret alınmaz. İlerlemeni geri almak için çık ya da oyunu kapat.",
+  "Başla",
+  "İptal",
 ];
 export default catalog;

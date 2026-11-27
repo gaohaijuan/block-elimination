@@ -8,6 +8,7 @@ import { createAdLog, createAdMobInterstitial, createAdMobRewarded, createAdMobS
 import type { AdUnits } from '../config/store-release';
 import { nativeAnalytics } from '../services/analytics';
 import { createPlayBilling, createPreviewBilling, nativePurchases } from '../services/billing';
+import { PRODUCTS, type BillingGateway } from '../services/purchases';
 import { BUNDLED_FONTS, bundledFamily, detectLocale, hasBundledFont, isLocale, LOCALE_STORAGE_KEY, markBundledFont, setLocale, t, type Locale } from '../i18n';
 import { LEVELS } from '../core/levels';
 
@@ -73,6 +74,49 @@ function writeVibration(on: boolean) { try { localStorage.setItem(VIBRATION_KEY,
 const RUN_KEY = 'wood-blocks.run.v1';
 function readRun() { try { return localStorage.getItem(RUN_KEY); } catch { return null; } }
 function writeRun(run: unknown) { try { if (run) localStorage.setItem(RUN_KEY, JSON.stringify(run)); else localStorage.removeItem(RUN_KEY); } catch { /* private mode */ } }
+/**
+ * Free preview of the paid items (GameOptions.paidPreview, docs/SYSTEMS.md §5). Entering keeps a copy of every progress
+ * save under PREVIEW_KEY; the game then plays and writes a temporary copy. Leaving reloads the page, and every launch
+ * that finds the copy puts it back first, so closing the app during a preview also ends it. Settings (sound, language)
+ * are not part of it.
+ */
+const PREVIEW_KEY = 'wood-blocks.paid-preview.v1';
+const PREVIEW_SAVES = [BEST_SCORE_KEY, TUTORIAL_SEEN_KEY, CAMPAIGN_STORAGE_KEY, ECONOMY_STORAGE_KEY, META_KEY, RUN_KEY];
+const previewEnded = (() => {
+  try {
+    const raw = localStorage.getItem(PREVIEW_KEY);
+    if (raw === null) return false;
+    localStorage.removeItem(PREVIEW_KEY);
+    const saves = (JSON.parse(raw) as { saves?: Record<string, unknown> })?.saves ?? {};
+    for (const key of PREVIEW_SAVES) { const value = saves[key]; if (typeof value === 'string') localStorage.setItem(key, value); else localStorage.removeItem(key); }
+    return true;
+  } catch { return false; }
+})();
+let previewOn = false;
+const paidPreview = {
+  active: () => previewOn,
+  enter() {
+    if (previewOn) return;
+    localStorage.setItem(PREVIEW_KEY, JSON.stringify({ at: Date.now(), saves: Object.fromEntries(PREVIEW_SAVES.map(key => [key, localStorage.getItem(key)])) }));
+    previewOn = true;
+  },
+  exit() { location.reload(); },
+  ended: previewEnded,
+};
+/** In the preview a purchase is granted at once and never reaches Play; Play's own orders wait for the real save. */
+function withPaidPreview(real: BillingGateway): BillingGateway {
+  let next = 0;
+  // Play's prices when it answers within 3 s (a test install gets none), else the default dollar prices.
+  const fallback = () => Object.fromEntries(PRODUCTS.map(p => [p.id, { price: `US$${p.usd.toFixed(2)}`, amount: p.usd }]));
+  const quick = () => Promise.race([real.prices().catch(() => ({})), new Promise<Record<string, never>>(resolve => setTimeout(() => resolve({}), 3000))]);
+  return {
+    prices: () => previewOn ? quick().then(prices => ({ ...fallback(), ...prices })) : real.prices(),
+    buy: id => previewOn ? Promise.resolve({ status: 'purchased' as const, purchase: { productId: id, token: `preview-${Date.now()}-${next++}`, state: 'purchased' as const, acknowledged: false } }) : real.buy(id),
+    owned: () => previewOn ? Promise.resolve([]) : real.owned(),
+    finish: purchase => previewOn ? Promise.resolve() : real.finish(purchase),
+    foreground: active => { if (!previewOn) real.foreground?.(active); },
+  };
+}
 function browserAudio(): AudioContext | null {
   const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   try { return Ctor ? new Ctor() : null; } catch { return null; }
@@ -173,7 +217,8 @@ const adDiagnostics: AdDiagnostics | undefined = adLog && adSession ? {
 // Store app: Google Play Billing. Local preview: instant fake purchases, or (store smoke) the real gateway over a Play
 // stand-in placed before boot, as for an order redeemed in the Play Store while the game was closed. Plain web: coins-only shop.
 const playBilling = STORE_BUILD ? nativePurchases() : typeof __STORE_BUILD__ === 'undefined' && previewParams.has('debug') ? (window as any).__playPlugin ?? null : null;
-const billing = playBilling ? createPlayBilling(playBilling) : !STORE_BUILD && isBrowserTestConvenience(LOCAL_HOST, SEARCH) ? createPreviewBilling() : undefined;
+const storeBilling = playBilling ? createPlayBilling(playBilling) : !STORE_BUILD && isBrowserTestConvenience(LOCAL_HOST, SEARCH) ? createPreviewBilling() : undefined;
+const billing = storeBilling && withPaidPreview(storeBilling);
 /**
  * Screen reader line (an aria-live output). The same words twice in a row are cleared first and set again a moment
  * later, or the reader stays silent (back from the pause menu or the background repeats where play stands).
@@ -187,7 +232,7 @@ function announceStatus(text: string) {
   status.textContent = '';
   setTimeout(() => { if (spoken === text) status.textContent = text; }, 80);
 }
-const app = new GameApp({ canvas, imageFactory: typeof Image === 'function' ? () => new Image() : undefined, assetBasePath: './assets/ui/', width: holder.clientWidth, height: holder.clientHeight, pixelRatio: window.devicePixelRatio || 1, ...PHONE, initialBest: readBest(), onBest: writeBest, tutorialSeen: readTutorialSeen(), onTutorialSeen: writeTutorialSeen, initialCampaign: readCampaign(), onCampaignChange: writeCampaign, initialEconomy: readEconomy(), onEconomyChange: writeEconomy, leaderboard: createUnavailableLeaderboard(), testUnlockAll: isBrowserTestUnlock(LOCAL_HOST, SEARCH), testConvenience: isBrowserTestConvenience(LOCAL_HOST, SEARCH), rewarded: admob && adSession && AD_UNITS ? createAdMobRewarded(admob, AD_UNITS.rewarded, AD_UNITS.testing, adSession, adLog?.add) : createUnavailableRewarded(), billing, interstitial, adDiagnostics, analytics: STORE_BUILD ? nativeAnalytics() ?? undefined : undefined, ...(adSession ? { privacy: { required: adSession.privacyRequired, show: adSession.showPrivacyOptions } } : {}), ...(STORE_BUILD && POLICY_URL ? { privacyPolicyUrl: POLICY_URL, openUrl } : {}), ...(STORE_BUILD ? { adsAvailable: () => admob !== null && !adSession?.blocked() } : {}), ...(previewParams.get('ads') === 'off' ? { adsAvailable: () => false } : {}), audioFactory: browserAudio, initialSound: readSound(), onSoundChange: writeSound, initialVibration: readVibration(), onVibrationChange: writeVibration, initialRun: readRun(), onRunChange: writeRun, version: APP_VERSION, locale: LOCALE, onLocaleChange: writeLocale, initialMeta: readMeta(), onMetaChange: writeMeta, initialTuner: readTuner(), onTunerChange: writeTuner, startScreen: previewParams.get('home') === '0' ? 'game' : 'home', staminaFree: previewParams.get('stamina') === 'free', onFeedback: kind => { try { navigator.vibrate?.(kind === 'tick' || kind === 'place' ? 10 : 25); } catch { /* optional */ } }, createLayer: STORE_BUILD || previewParams.get('layers') !== 'off' ? (width, height) => Object.assign(document.createElement('canvas'), { width, height }) : undefined, frameMeter: !!AD_UNITS?.testing || (!STORE_BUILD && previewParams.get('frames') === '1'), onFrames: line => console.info(`[frames] ${line}`), requestFrame: cb => requestAnimationFrame(cb), cancelFrame: id => cancelAnimationFrame(id), onStatus: announceStatus });
+const app = new GameApp({ canvas, imageFactory: typeof Image === 'function' ? () => new Image() : undefined, assetBasePath: './assets/ui/', width: holder.clientWidth, height: holder.clientHeight, pixelRatio: window.devicePixelRatio || 1, ...PHONE, initialBest: readBest(), onBest: writeBest, tutorialSeen: readTutorialSeen(), onTutorialSeen: writeTutorialSeen, initialCampaign: readCampaign(), onCampaignChange: writeCampaign, initialEconomy: readEconomy(), onEconomyChange: writeEconomy, leaderboard: createUnavailableLeaderboard(), testUnlockAll: isBrowserTestUnlock(LOCAL_HOST, SEARCH), testConvenience: isBrowserTestConvenience(LOCAL_HOST, SEARCH), rewarded: admob && adSession && AD_UNITS ? createAdMobRewarded(admob, AD_UNITS.rewarded, AD_UNITS.testing, adSession, adLog?.add) : createUnavailableRewarded(), billing, ...(billing ? { paidPreview } : {}), interstitial, adDiagnostics, analytics: STORE_BUILD ? nativeAnalytics() ?? undefined : undefined, ...(adSession ? { privacy: { required: adSession.privacyRequired, show: adSession.showPrivacyOptions } } : {}), ...(STORE_BUILD && POLICY_URL ? { privacyPolicyUrl: POLICY_URL, openUrl } : {}), ...(STORE_BUILD ? { adsAvailable: () => admob !== null && !adSession?.blocked() } : {}), ...(previewParams.get('ads') === 'off' ? { adsAvailable: () => false } : {}), audioFactory: browserAudio, initialSound: readSound(), onSoundChange: writeSound, initialVibration: readVibration(), onVibrationChange: writeVibration, initialRun: readRun(), onRunChange: writeRun, version: APP_VERSION, locale: LOCALE, onLocaleChange: writeLocale, initialMeta: readMeta(), onMetaChange: writeMeta, initialTuner: readTuner(), onTunerChange: writeTuner, startScreen: previewParams.get('home') === '0' ? 'game' : 'home', staminaFree: previewParams.get('stamina') === 'free', onFeedback: kind => { try { navigator.vibrate?.(kind === 'tick' || kind === 'place' ? 10 : 25); } catch { /* optional */ } }, createLayer: STORE_BUILD || previewParams.get('layers') !== 'off' ? (width, height) => Object.assign(document.createElement('canvas'), { width, height }) : undefined, frameMeter: !!AD_UNITS?.testing || (!STORE_BUILD && previewParams.get('frames') === '1'), onFrames: line => console.info(`[frames] ${line}`), requestFrame: cb => requestAnimationFrame(cb), cancelFrame: id => cancelAnimationFrame(id), onStatus: announceStatus });
 (window as any).__blockFontLoaded = () => app.fontsChanged();
 // Consent runs at every launch without holding up play (the tutorial works offline); a refusal hides the ad entries.
 if (adSession) void adSession.start().catch(() => undefined).finally(() => app.adsChanged());

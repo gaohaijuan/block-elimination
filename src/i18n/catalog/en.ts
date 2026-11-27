@@ -323,5 +323,17 @@ const catalog: readonly string[] = [
   "Coins & Packs",
   "Drag the pieces below onto the 8×8 board and fill a whole row or column to clear it. Endless runs until no piece fits; there are {0} levels, each one unlocking the next.",
   "Keyboard: number keys pick a piece, arrow keys move it, Enter places it, T rotate, X swap pieces, L level map, Esc cancel.",
+  "Preview ended. Your progress is back.",
+  "Preview on: purchases are free",
+  "Previewing paid items",
+  "Tap an item to get it free. Exit to get your progress back.",
+  "Exit Preview",
+  "Preview Paid Items Free",
+  "Get Free",
+  "Paid Item Preview",
+  "Try all {0} paid items for free. What you get works just like a real purchase.",
+  "The preview uses a temporary save and charges nothing. Exit it or close the game to get your progress back.",
+  "Start Preview",
+  "Cancel",
 ];
 export default catalog;

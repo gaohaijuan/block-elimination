@@ -323,5 +323,17 @@ const catalog: readonly string[] = [
   "Moedas e pacotes",
   "Arraste as peças de baixo para o tabuleiro 8×8 e complete uma linha ou coluna inteira para limpá-la. O Infinito dura até nenhuma peça caber; há {0} fases e cada uma libera a próxima.",
   "Teclado: números escolhem a peça, setas a movem, Enter a coloca, T girar, X trocar peças, L mapa de fases, Esc cancelar.",
+  "Prévia encerrada. Seu progresso voltou.",
+  "Prévia ativa: compras grátis",
+  "Prévia das compras",
+  "Toque num item para recebê-lo grátis. Ao sair, seu progresso volta.",
+  "Sair",
+  "Teste grátis as compras",
+  "Grátis",
+  "Prévia das compras",
+  "Teste grátis os {0} itens pagos. Funcionam como numa compra real.",
+  "A prévia usa um progresso temporário e não cobra nada. Saia ou feche o jogo para recuperar seu progresso.",
+  "Começar",
+  "Cancelar",
 ];
 export default catalog;

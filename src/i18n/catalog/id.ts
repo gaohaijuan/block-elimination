@@ -323,5 +323,17 @@ const catalog: readonly string[] = [
   "Koin & paket",
   "Seret balok di bawah ke papan 8×8 dan penuhi satu baris atau kolom untuk menghapusnya. Tanpa Akhir berlanjut sampai tidak ada balok yang muat; ada {0} level dan tiap level membuka level berikutnya.",
   "Keyboard: tombol angka memilih balok, tombol panah memindahkan, Enter menaruh, T putar, X ganti balok, L peta level, Esc batal.",
+  "Pratinjau selesai. Progresmu kembali.",
+  "Pratinjau aktif: pembelian gratis",
+  "Pratinjau item berbayar",
+  "Ketuk item untuk mendapatkannya gratis. Keluar untuk memulihkan progres.",
+  "Keluar",
+  "Coba item berbayar gratis",
+  "Ambil gratis",
+  "Pratinjau item berbayar",
+  "Coba semua {0} item berbayar gratis. Hasilnya sama seperti pembelian sungguhan.",
+  "Pratinjau memakai simpanan sementara dan gratis. Keluar atau tutup game untuk memulihkan progres.",
+  "Mulai",
+  "Batal",
 ];
 export default catalog;

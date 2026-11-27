@@ -323,5 +323,17 @@ const catalog: readonly string[] = [
   "Pièces et packs",
   "Fais glisser les pièces du bas sur le plateau 8×8 et remplis une ligne ou une colonne entière pour l'effacer. Sans fin dure jusqu'à ce qu'aucune pièce ne rentre ; il y a {0} niveaux, chacun débloque le suivant.",
   "Clavier : les chiffres choisissent une pièce, les flèches la déplacent, Entrée la pose, T pivoter, X changer les pièces, L carte des niveaux, Échap annuler.",
+  "Aperçu terminé. Ta progression est revenue.",
+  "Aperçu actif : achats gratuits",
+  "Aperçu des achats",
+  "Touche un article pour l'avoir gratuitement. En sortant, ta progression revient.",
+  "Quitter",
+  "Essayer les achats gratuitement",
+  "Gratuit",
+  "Aperçu des achats",
+  "Essaie gratuitement les {0} articles payants. Ils marchent comme un vrai achat.",
+  "L'aperçu utilise une sauvegarde temporaire et ne coûte rien. Quitte-le ou ferme le jeu pour retrouver ta progression.",
+  "Commencer",
+  "Annuler",
 ];
 export default catalog;

@@ -323,5 +323,17 @@ const catalog: readonly string[] = [
   "Monete e pacchetti",
   "Trascina i pezzi in basso sulla griglia 8×8 e riempi un'intera riga o colonna per eliminarla. Infinito dura finché nessun pezzo entra; ci sono {0} livelli e ognuno sblocca il successivo.",
   "Tastiera: i numeri scelgono un pezzo, le frecce lo spostano, Invio lo posa, T ruota, X cambia pezzi, L mappa dei livelli, Esc annulla.",
+  "Anteprima terminata. I tuoi progressi sono tornati.",
+  "Anteprima attiva: acquisti gratis",
+  "Anteprima acquisti",
+  "Tocca un articolo per averlo gratis. Uscendo tornano i tuoi progressi.",
+  "Esci",
+  "Prova gratis gli acquisti",
+  "Gratis",
+  "Anteprima acquisti",
+  "Prova gratis tutti i {0} articoli a pagamento. Funzionano come un acquisto vero.",
+  "L'anteprima usa un salvataggio temporaneo e non costa nulla. Esci o chiudi il gioco per riavere i tuoi progressi.",
+  "Inizia",
+  "Annulla",
 ];
 export default catalog;
