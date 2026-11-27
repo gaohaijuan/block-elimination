@@ -2587,8 +2587,9 @@ export class GameApp {
    * ribbon included, about its top centre so it fits between the capsule row and the bottom edge on short phones.
    */
   private resultLayout() {
+    // A win lists no goals (user 2026-11-27: the HUD already ticks them), so its sheet is one height; a loss lists them.
     const goals = this.levelDefinition?.goals.length ?? 1;
-    const h = this.state.status === 'won' ? 510 + (goals - 1) * 40 : 500 + (goals - 1) * 38;
+    const h = this.state.status === 'won' ? 484 : 500 + (goals - 1) * 38;
     const top = this.safeTop + 40, room = this.logicalH - this.safeBottom - 12 - top, k = Math.min(1, room / (h + RESULT_RIBBON));
     return { b: { x: 32, y: top + (room - (h + RESULT_RIBBON) * k) / 2 + RESULT_RIBBON * k, w: 326, h }, k };
   }
@@ -2691,7 +2692,7 @@ export class GameApp {
     const piece: Piece = { id: 'no-room', color: 4, cells: [{ x: 0, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 1 }] };
     this.piece(piece, left + 3 * cell + gap + arrowW + gap, cy - cell, cell);
   }
-  /** Campaign and lab results (block-result-art): ribbon, stars, score plate, goal rows, reward card and candy pills. */
+  /** Campaign results (block-result-art): ribbon, then stars, score and reward card for a win or the goal rows for a loss, and candy pills. */
   private drawLevelResult(won: boolean) {
     const c = this.ctx, level = this.levelDefinition!, goals = getLevelGoals(this.state), { b, k } = this.resultLayout();
     const buttons = this.resultButtons(b), bottom = b.y + b.h;
@@ -2704,8 +2705,10 @@ export class GameApp {
     const c = this.ctx;
     if (!this.pageArt.nine(c, 'panel_dialog', b.x, b.y, b.w, b.h)) this.panel(b, '#fbe7d4', 26, '#d9b59b');
     // Terracotta ribbon for a win, mint for a loss (P07, P08); the words are written on them.
+    // The words on the middle of the ribbon's raised band (a third of the way down the art, b.y - 15 here; at b.y - 8
+    // they sat 6 px low, user 2026-11-27).
     const ribbon = this.pageArt.fit(c, won ? 'ribbon_win' : 'ribbon_lose', 195, b.y - 2, 300, 84);
-    this.text(won ? tx('过关啦') : tx('挑战失败'), 195, b.y - 8, 28, won ? C.cream : C.ink, 'center', 800, (ribbon.w || 300) * .62);
+    this.text(won ? tx('过关啦') : tx('挑战失败'), 195, b.y - 15, 28, won ? C.cream : C.ink, 'center', 800, (ribbon.w || 300) * .62);
     const pill = (i: number, sprite: ButtonArt, label: string, size: number, icon?: PageSprite, dim = false) => {
       const r = buttons[i]; c.save(); if (dim) c.globalAlpha = .6;
       if (this.pendingButton === i) { const x = r.x + r.w / 2, y = r.y + r.h / 2; c.translate(x, y); c.scale(.95, .95); c.translate(-x, -y); }
@@ -2718,8 +2721,8 @@ export class GameApp {
       this.pageArt.fit(c, icon, r.x + r.w / 2, r.y + r.h / 2 - 1, r.w * .5, r.h * .5);
       c.restore();
     };
-    // Icon, name, progress and tick sit as one group in the middle of the row, not pushed to its ends;
-    // the columns line up across rows (widest name and progress set the group).
+    // Goal rows (a loss only): icon, name and progress sit as one group in the middle of the row, not pushed to its
+    // ends; the columns line up across rows (widest name and progress set the group).
     c.font = `800 16px ${FONT}`;
     const measure = (text: string) => typeof c.measureText === 'function' ? c.measureText(text).width : text.length * 16;
     const progressOf = (goal: ReturnType<typeof getLevelGoals>[number]) => `${Math.min(goal.current, goal.target)}/${goal.target}`;
@@ -2728,12 +2731,10 @@ export class GameApp {
     const progressW = Math.max(...goals.map(goal => measure(progressOf(goal))));
     const goalRow = (goal: ReturnType<typeof getLevelGoals>[number], r: Rect, done: boolean) => {
       if (!this.pageArt.nine(c, 'row_goal', r.x, r.y, r.w, r.h)) this.panel(r, '#f3dcc8', r.h / 2, '#d9b59b');
-      const tick = done && won, width = Math.min(r.w - 24, iconW + 10 + nameW + 24 + progressW + (won ? 34 : 0));
-      const left = r.x + (r.w - width) / 2, cy = r.y + r.h / 2;
+      const width = Math.min(r.w - 24, iconW + 10 + nameW + 24 + progressW), left = r.x + (r.w - width) / 2, cy = r.y + r.h / 2;
       this.goalIcon(goal.kind, left + iconW / 2, cy, goal.color);
       this.text(this.goalName(goal.kind, goal.color), left + iconW + 10, cy, 16, C.ink, 'left', 800, nameW);
-      this.text(progressOf(goal), left + iconW + 10 + nameW + 24 + progressW, cy, 16, done && !won ? C.good : C.ink, 'right', 800);
-      if (tick && !this.pageArt.fit(c, 'icon_check', left + width - 12, cy, 26, 24).w) this.icon('icon_check', left + width - 11, cy, 22);
+      this.text(progressOf(goal), left + iconW + 10 + nameW + 24 + progressW, cy, 16, done ? C.good : C.ink, 'right', 800);
     };
     if (won) {
       const all = this.campaignProgress.completed.length === LEVELS.length, stars = this.settlement?.stars ?? 1;
@@ -2750,8 +2751,7 @@ export class GameApp {
       const plate = { x: 89, y: b.y + 141, w: 213, h: 48 };
       if (!this.pageArt.nine(c, 'plate_score', plate.x, plate.y, plate.w, plate.h)) this.panel(plate, '#fbe7d4', 24, '#d9b59b');
       this.text(tx('{0} 分', this.state.score), 195, plate.y + plate.h / 2, 26, C.ink, 'center', 800, plate.w - 30);
-      goals.forEach((goal, i) => goalRow(goal, { x: b.x + 24, y: b.y + 200 + i * 42, w: 278, h: 38 }, true));
-      // Mint reward pill (P07): coins on top, the three-star chest below.
+      // Mint reward pill (P07) right under the score: coins on top, the three-star chest below.
       const card = { x: b.x + 34, y: bottom - 280, w: 258, h: 66 }, coins = this.settlement?.coinsGranted ?? 0, chest = this.settlement?.chest;
       if (!this.pageArt.nine(c, 'card_reward', card.x, card.y, card.w, card.h)) this.panel(card, '#bfdcbf', 24, '#8fbf94');
       this.pageArt.fit(c, 'icon_coin', card.x + 34, card.y + 22, 28, 28);

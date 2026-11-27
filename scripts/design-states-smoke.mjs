@@ -176,6 +176,21 @@ try {
     }, { score: stars === 1 ? 0 : definition.starScores[stars - 1] });
     assert.equal((await read()).settlement.stars, stars); await capture(`campaign-win-${stars}-stars`);
   }
+  // A win lists no goals (user 2026-11-27): the reward card follows the score plate, and the title sits on the middle
+  // of the ribbon's band (b.y - 15, not 6 px below it). A loss still lists them.
+  const sheetParts = () => page.evaluate(() => {
+    const g = window.__game, words = [], plates = [], text = g.text, nine = g.pageArt.nine;
+    g.text = function (w, x, y, ...rest) { words.push({ w: String(w), x, y }); return text.call(this, w, x, y, ...rest); };
+    g.pageArt.nine = function (c, name, x, y, w, h) { plates.push({ name, y, h }); return nine.apply(this, arguments); };
+    try { g.draw(); } finally { delete g.text; g.pageArt.nine = nine; }
+    return { words, plates, b: g.resultLayout().b, goals: g.levelDefinition.goals.map(goal => g.goalName(goal.kind, goal.color)) };
+  });
+  const win = await sheetParts();
+  const plateOf = name => win.plates.find(p => p.name === name);
+  assert.ok(!plateOf('row_goal') && !win.words.some(w => win.goals.includes(w.w)), 'no goal rows on a win');
+  assert.equal(plateOf('card_reward').y, plateOf('plate_score').y + plateOf('plate_score').h + 15, 'reward card right under the score');
+  assert.equal(win.b.h, 484);
+  assert.equal(win.words.find(w => w.w === '过关啦').y, win.b.y - 15, 'title on the ribbon band');
   const lost = async () => page.evaluate(() => {
     const g = window.__game;
     g.overlay = null; g.state = { ...g.state, status: 'lost', tutorial: false, moves: 3,
@@ -185,6 +200,9 @@ try {
     g.powerUses.revive = 0; g.resultAt = Date.now() - 2000; g.draw();
   });
   await start(definition); await lost(); await capture('campaign-loss-blocked');
+  const loss = await sheetParts();
+  assert.ok(loss.plates.some(p => p.name === 'row_goal'), 'a loss still lists the goals');
+  assert.equal(loss.words.find(w => w.w === '挑战失败').y, loss.b.y - 15, 'loss title on the ribbon band');
   if (!process.argv.includes('--overlays-only')) {
     const labels = await text();
     assert.ok(labels.includes('剩余方块都没有可放位置'), 'campaign failure comes from blocked placement');
