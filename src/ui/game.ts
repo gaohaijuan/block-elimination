@@ -2380,15 +2380,18 @@ export class GameApp {
   }
   /** The map fills the whole screen; the back button and the continue button sit on it (as in Sweet Triple). */
   private mapScreen(): Rect { return { x: -this.offsetX / this.scale, y: 0, w: this.width / this.scale, h: this.logicalH }; }
-  /** Scroll that puts level `index` a little below the middle of the view, so a few levels ahead show. */
-  private mapScrollFor(index: number) { return this.mapNodes()[Math.max(0, Math.min(LEVELS.length - 1, index))].wy - this.mapView().h * .42; }
+  /**
+   * Scroll that puts level `index` in the middle of the view (user 2026-11-27: the current level is the centre, the
+   * map goes no further). The first levels sit lower, where the map starts, as before.
+   */
+  private mapScrollFor(index: number) { return this.mapNodes()[Math.max(0, Math.min(LEVELS.length - 1, index))].wy - this.mapView().h * .5; }
   /** The furthest level the player can play: the map scrolls no higher than where it shows it (Sweet Triple, 2026-11-15). */
   private mapFrontier() { return this.testUnlockAll ? LEVELS.length - 1 : getNextLevelIndex(this.campaignProgress); }
   private clampMapScroll(value: number) {
     const top = Math.min(Math.max(0, this.mapHeight() - this.mapView().h), this.mapScrollFor(this.mapFrontier()));
     return Math.max(0, Math.min(Math.max(0, top), value));
   }
-  /** Shows level `index` a little below the middle (past levels below; the map never goes past the frontier). */
+  /** Shows level `index` in the middle (past levels below; the map never goes past the frontier). */
   scrollMapTo(index: number) {
     this.mapScroll = this.clampMapScroll(this.mapScrollFor(index));
     this.invalidate();

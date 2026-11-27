@@ -42,7 +42,7 @@
 
 ## 5. 版本与桌面试玩
 - 版本号在 package.json `version`(从 0.1.0 起),构建注入。**每修一个问题升一个小版本**。
-- 我在本机 `npm run build` 后把 dist/web 复制到 /tmp/block-builds/<版本>/;Codex scp 到 Windows `C:/work/block-builds/<版本>/`,桌面快捷方式「方块消除 <版本>.lnk」= Edge `--app` 打开 `index.html?unlock=all`,窗口 430×932,独立浏览器配置 `C:\work\block-builds\browser-profile`(存档跨版本保留)。新版本:旧快捷方式改名为新版本号并指向新目录。
+- 我在本机 `npm run build` 后把 dist/web 复制到 /tmp/block-builds/<版本>/;Codex scp 到 Windows `C:/work/block-builds/<版本>/`,桌面快捷方式「方块消除 <版本>.lnk」= Edge `--app` 打开 `index.html`(0.7.0 起去掉了 `?unlock=all`:用户 2026-11-27 要求桌面版和玩家一样按真实进度解锁,地图翻不过当前关;要全关试玩时手动加 `?unlock=all`;难度调试等测试工具本地打开就有,不靠这个开关),窗口 430×932,独立浏览器配置 `C:\work\block-builds\browser-profile`(存档跨版本保留)。新版本:旧快捷方式改名为新版本号并指向新目录。
 
 ## 6. 交付前自检
 1. `npm test` 全过;`test:ui / visual / powerups / tutorial / levels / layout / destructive / design-states` 通过。

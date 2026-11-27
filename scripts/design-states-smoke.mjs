@@ -183,6 +183,23 @@ try {
   const tagWords = at17.words.filter(w => w.w === '困难');
   assert.ok(tagWords.length && tagWords.every(w => w.size === 17 && at17.rects.some(r => Math.abs(w.x - (r.x + r.w / 2)) < .5 && w.y > r.y + r.h * .6 && w.y < r.y + r.h * 1.1)), `tags under the middle of their disc: ${JSON.stringify(tagWords)}`);
   assert.ok(at17.tints.some(t => t.sprite === 'node_hard' && t.tint === '#f7a07c') && at17.tints.some(t => t.sprite === 'node_hard_locked'), 'hard discs tinted, played or locked');
+  // Opening the map (real progress): the current level in the middle of the view and no scrolling past it; level 1
+  // keeps the map's foot, not the middle (user 2026-11-27, Sweet Triple's rule).
+  for (const done of [16, 0]) {
+    const opened = await page.evaluate(([ids, done]) => {
+      const g = window.__game, saved = { campaignProgress: g.campaignProgress, testUnlockAll: g.testUnlockAll, state: g.state, overlay: g.overlay };
+      g.campaignProgress = { ...g.campaignProgress, completed: ids.slice(0, done) }; g.testUnlockAll = false; g.state = { ...g.state, status: 'won' };
+      g.overlay = null; g.openLevels();
+      const view = g.mapView(), node = g.levelButtons()[done], result = { scroll: g.mapScroll, top: g.clampMapScroll(1e9), centre: node.y + node.h / 2, middle: view.y + view.h / 2 };
+      g.scrollMapTo(done + 20); result.after = g.mapScroll;
+      Object.assign(g, saved); g.draw();
+      return result;
+    }, [LEVELS.map(level => level.id), done]);
+    assert.equal(opened.scroll, opened.top, `${done} done: opens at the furthest it goes`);
+    assert.equal(opened.after, opened.top, `${done} done: no scrolling past the current level`);
+    if (done) assert.ok(Math.abs(opened.centre - opened.middle) < .5, `the current level in the middle (${JSON.stringify(opened)})`);
+    else assert.equal(opened.scroll, 0, 'level 1 keeps the foot of the map');
+  }
   const atBoss = await nodeMarks(62);
   assert.ok(atBoss.tints.some(t => t.sprite === 'node_boss' && t.tint === '#c39be6') && atBoss.glows === 1, 'the boss disc in its own colour, glowing as the current level');
   assert.ok(named(atBoss, 'tag_boss').length && named(atBoss, 'tag_boss').every(f => f.w >= 108) && named(atBoss, 'crown').length, 'boss tag and crown');
