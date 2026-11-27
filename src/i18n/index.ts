@@ -68,13 +68,23 @@ export function t(source: string, ...args: (string | number)[]) {
 /** Marks a source string for the catalog without translating it here. */
 export const N = (source: string) => source;
 
+/**
+ * Bold faces shipped with the game for Chinese, Japanese and Korean (scripts/fonts-build.mjs): phones often have no
+ * bold face for these scripts. A loaded one heads its language's font stack, so every device draws the same bold.
+ */
+export const BUNDLED_FONTS: Partial<Record<Locale, string>> = { 'zh-Hans': 'block-cjk-sc', 'zh-Hant': 'block-cjk-tc', ja: 'block-cjk-jp', ko: 'block-cjk-kr' };
+const bundled = new Set<Locale>();
+export const bundledFamily = (locale: Locale) => `Block Bold ${locale}`;
+export const hasBundledFont = (locale = current) => bundled.has(locale);
+export function markBundledFont(locale: Locale) { bundled.add(locale); }
+
 /** Fonts per script: Chinese, Japanese and Korean need their own faces so shared characters take the local shapes. */
 export function fontStack(locale = current) {
-  const tail = 'system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif';
-  if (locale === 'zh-Hans') return `"PingFang SC","Microsoft YaHei",${tail}`;
-  if (locale === 'zh-Hant') return `"PingFang TC","Microsoft JhengHei","Noto Sans TC",${tail}`;
-  if (locale === 'ja') return `"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo","Noto Sans JP",${tail}`;
-  if (locale === 'ko') return `"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",${tail}`;
+  const tail = 'system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif', own = bundled.has(locale) ? `"${bundledFamily(locale)}",` : '';
+  if (locale === 'zh-Hans') return `${own}"PingFang SC","Microsoft YaHei",${tail}`;
+  if (locale === 'zh-Hant') return `${own}"PingFang TC","Microsoft JhengHei","Noto Sans TC",${tail}`;
+  if (locale === 'ja') return `${own}"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo","Noto Sans JP",${tail}`;
+  if (locale === 'ko') return `${own}"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",${tail}`;
   if (locale === 'th') return `"Thonburi","Leelawadee UI","Noto Sans Thai",${tail}`;
   return `${tail},"PingFang SC","Microsoft YaHei"`;
 }

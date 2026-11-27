@@ -30,7 +30,7 @@ import {
   type MetaState, type Reward,
 } from '../services/meta';
 import type { PraiseSprite } from './praise-data';
-import { t as tx, N, LOCALES, getLocale, setLocale, isLocale, fontStack, type Locale } from '../i18n';
+import { t as tx, N, LOCALES, getLocale, setLocale, isLocale, fontStack, hasBundledFont, type Locale } from '../i18n';
 
 type Rect = { x: number; y: number; w: number; h: number };
 type Drag = { index: number; startX: number; startY: number; x: number; y: number; touch: boolean; moved: boolean; liftAt: number; lineKey: string };
@@ -468,6 +468,13 @@ export class GameApp {
     if (this.disposed) return;
     try { this.options.billing?.foreground?.(active); } catch { /* Optional. */ }
     if (active) void this.reconcilePurchases();
+  }
+  /** A font arrived (the bundled bold face for this language): words are drawn again with it. */
+  fontsChanged() {
+    if (this.disposed) return;
+    FONT = fontStack(); this.boldCheck = null;
+    this.sprites.clear(); this.stillScene.clear(); this.stillBg.clear(); this.stillBoard.clear();
+    this.invalidate();
   }
   resume() { if (this.disposed) return; this.sound.resume(); this.paused = false; this.levelClockAt = null; this.postponeGuide(); this.refreshStore(); this.announceResume(); this.invalidate(); }
   destroy() { this.purchaseChecks.forEach(clearTimeout); this.purchaseChecks = []; this.stopAutoplay(); this.stopLiveCheck(); if (this.diagTimer) clearTimeout(this.diagTimer); if (this.prebakeTimer !== null) clearTimeout(this.prebakeTimer); if (this.homeTimer !== null) clearTimeout(this.homeTimer); this.homeTimer = null; if (this.bootTimer !== null) clearTimeout(this.bootTimer); this.bootTimer = null; this.pause(); this.disposed = true; this.pendingDestruction = null; this.assets.dispose(); this.sessionVersion++; this.rankingVersion++; this.options.rewarded?.dispose(); this.leaderboard.dispose?.(); this.particles = []; this.clearFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; this.sprites.clear(); this.stillScene.clear(); this.stillBg.clear(); this.stillBoard.clear(); }
@@ -1549,6 +1556,8 @@ export class GameApp {
   private boldMissing() {
     if (this.boldCheck?.font === FONT) return this.boldCheck;
     const check = { font: FONT, latin: false, other: false };
+    // A bundled bold face (Chinese, Japanese, Korean; it holds Latin too) answers every weight with its bold: never thin.
+    if (hasBundledFont()) return (this.boldCheck = check);
     try {
       const g = this.options.createLayer?.(120, 60)?.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | null | undefined;
       if (g && typeof g.getImageData === 'function') {
@@ -1558,8 +1567,11 @@ export class GameApp {
           let sum = 0; for (let i = 3; i < data.length; i += 4) sum += data[i];
           return sum;
         };
-        const thin = (sample: string) => { const regular = ink(400, sample); return regular > 0 && ink(800, sample) < regular * 1.08; };
+        let unsure = false;
+        const thin = (sample: string) => { const regular = ink(400, sample); if (!regular) unsure = true; return regular > 0 && ink(800, sample) < regular * 1.08; };
         check.latin = thin('Hg'); check.other = thin(BOLD_SAMPLE[getLocale()] ?? '国');
+        // Nothing drawn yet (the font not ready): ask again next time rather than keep a wrong answer.
+        if (unsure) return check;
       }
     } catch { /* No layer to measure on: draw as the font gives it. */ }
     return (this.boldCheck = check);

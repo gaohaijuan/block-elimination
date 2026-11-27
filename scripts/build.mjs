@@ -40,6 +40,18 @@ export async function copyRuntimeAssets() {
       }
     }
   }
+  // Bundled bold CJK fonts (scripts/fonts-build.mjs) for the web page and the store app, as scripts so a page opened
+  // from a file (the desktop trial) can load them too: each one hands its bytes to window.__blockFont(locale, base64).
+  const fonts = JSON.parse(await readFile(path.join(root, 'assets/fonts/fonts.json'), 'utf8'));
+  for (const dir of ['dist/web/assets/fonts', 'dist/mobile/assets/fonts']) {
+    await rm(path.join(root, dir), { recursive: true, force: true });
+    await mkdir(path.join(root, dir), { recursive: true });
+    await copyFile(path.join(root, 'assets/fonts/OFL.txt'), path.join(root, dir, 'OFL.txt'));
+    for (const [locale, { file }] of Object.entries(fonts)) {
+      const data = (await readFile(path.join(root, 'assets/fonts', file))).toString('base64');
+      await writeFile(path.join(root, dir, file.replace(/\.otf$/, '.js')), `window.__blockFont&&window.__blockFont(${JSON.stringify(locale)},${JSON.stringify(data)});\n`);
+    }
+  }
   // A mini game subpackage folder needs its own entry script, even an empty one.
   for (const pack of SUBPACKAGES) await writeFile(path.join(root, 'platforms/minigame', pack, 'game.js'), '// Art-only subpackage (see src/ui/packs.ts).\n');
   await reportMinigameSize();

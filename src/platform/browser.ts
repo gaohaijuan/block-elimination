@@ -8,7 +8,7 @@ import { createAdLog, createAdMobInterstitial, createAdMobRewarded, createAdMobS
 import type { AdUnits } from '../config/store-release';
 import { nativeAnalytics } from '../services/analytics';
 import { createPlayBilling, createPreviewBilling, nativePurchases } from '../services/billing';
-import { detectLocale, isLocale, LOCALE_STORAGE_KEY, setLocale, t, type Locale } from '../i18n';
+import { BUNDLED_FONTS, bundledFamily, detectLocale, hasBundledFont, isLocale, LOCALE_STORAGE_KEY, markBundledFont, setLocale, t, type Locale } from '../i18n';
 import { LEVELS } from '../core/levels';
 
 /** Preview switches (?lang, ?debug, ?stamina=free, …) exist only outside the store app. */
@@ -84,7 +84,32 @@ function readLocale(): Locale {
   try { const saved = localStorage.getItem(LOCALE_STORAGE_KEY); if (isLocale(saved)) return saved; } catch { /* private mode */ }
   return detectLocale(navigator.language);
 }
-function writeLocale(locale: Locale) { try { localStorage.setItem(LOCALE_STORAGE_KEY, locale); } catch { /* private mode */ } describePage(locale); }
+function writeLocale(locale: Locale) { try { localStorage.setItem(LOCALE_STORAGE_KEY, locale); } catch { /* private mode */ } describePage(locale); loadBundledFont(locale); }
+/**
+ * The bundled bold face for Chinese, Japanese or Korean (scripts/fonts-build.mjs; Redmi 2026-11-27: the system font has
+ * no bold, so words came out regular). It comes as a script (assets/fonts/<name>.js hands over the bytes), which a page
+ * opened from a file can load too; once added, the game draws again with it.
+ */
+const fontWaits = new Set<Locale>();
+function loadBundledFont(locale: Locale) {
+  const name = BUNDLED_FONTS[locale];
+  if (!name || hasBundledFont(locale) || fontWaits.has(locale) || typeof FontFace !== 'function' || !document.fonts) return;
+  fontWaits.add(locale);
+  const script = Object.assign(document.createElement('script'), { src: `./assets/fonts/${name}.js`, async: true });
+  script.onerror = () => { fontWaits.delete(locale); script.remove(); };
+  document.head.appendChild(script);
+}
+(window as any).__blockFont = (locale: Locale, base64: string) => {
+  if (!isLocale(locale) || hasBundledFont(locale)) return;
+  try {
+    const bytes = Uint8Array.from(atob(base64), ch => ch.charCodeAt(0));
+    const face = new FontFace(bundledFamily(locale), bytes, { weight: '600 900' });
+    face.load().then(() => {
+      document.fonts.add(face); markBundledFont(locale);
+      (window as any).__blockFontLoaded?.(locale);
+    }, () => fontWaits.delete(locale));
+  } catch { fontWaits.delete(locale); }
+};
 /** Title and screen reader text in the game's language; web/index.html holds a short Simplified Chinese fallback. */
 function describePage(locale: Locale) {
   document.documentElement.lang = locale;
@@ -98,6 +123,7 @@ function describePage(locale: Locale) {
 const LOCALE = readLocale();
 setLocale(LOCALE);
 describePage(LOCALE);
+loadBundledFont(LOCALE);
 /** The desktop test build is opened from file://; treat it like a local preview (test conveniences on). */
 const LOCAL_HOST = location.protocol === 'file:' ? 'localhost' : location.hostname;
 /**
@@ -162,6 +188,7 @@ function announceStatus(text: string) {
   setTimeout(() => { if (spoken === text) status.textContent = text; }, 80);
 }
 const app = new GameApp({ canvas, imageFactory: typeof Image === 'function' ? () => new Image() : undefined, assetBasePath: './assets/ui/', width: holder.clientWidth, height: holder.clientHeight, pixelRatio: window.devicePixelRatio || 1, ...PHONE, initialBest: readBest(), onBest: writeBest, tutorialSeen: readTutorialSeen(), onTutorialSeen: writeTutorialSeen, initialCampaign: readCampaign(), onCampaignChange: writeCampaign, initialEconomy: readEconomy(), onEconomyChange: writeEconomy, leaderboard: createUnavailableLeaderboard(), testUnlockAll: isBrowserTestUnlock(LOCAL_HOST, SEARCH), testConvenience: isBrowserTestConvenience(LOCAL_HOST, SEARCH), rewarded: admob && adSession && AD_UNITS ? createAdMobRewarded(admob, AD_UNITS.rewarded, AD_UNITS.testing, adSession, adLog?.add) : createUnavailableRewarded(), billing, interstitial, adDiagnostics, analytics: STORE_BUILD ? nativeAnalytics() ?? undefined : undefined, ...(adSession ? { privacy: { required: adSession.privacyRequired, show: adSession.showPrivacyOptions } } : {}), ...(STORE_BUILD && POLICY_URL ? { privacyPolicyUrl: POLICY_URL, openUrl } : {}), ...(STORE_BUILD ? { adsAvailable: () => admob !== null && !adSession?.blocked() } : {}), ...(previewParams.get('ads') === 'off' ? { adsAvailable: () => false } : {}), audioFactory: browserAudio, initialSound: readSound(), onSoundChange: writeSound, initialVibration: readVibration(), onVibrationChange: writeVibration, initialRun: readRun(), onRunChange: writeRun, version: APP_VERSION, locale: LOCALE, onLocaleChange: writeLocale, initialMeta: readMeta(), onMetaChange: writeMeta, initialTuner: readTuner(), onTunerChange: writeTuner, startScreen: previewParams.get('home') === '0' ? 'game' : 'home', staminaFree: previewParams.get('stamina') === 'free', onFeedback: kind => { try { navigator.vibrate?.(kind === 'tick' || kind === 'place' ? 10 : 25); } catch { /* optional */ } }, createLayer: STORE_BUILD || previewParams.get('layers') !== 'off' ? (width, height) => Object.assign(document.createElement('canvas'), { width, height }) : undefined, frameMeter: !!AD_UNITS?.testing || (!STORE_BUILD && previewParams.get('frames') === '1'), onFrames: line => console.info(`[frames] ${line}`), requestFrame: cb => requestAnimationFrame(cb), cancelFrame: id => cancelAnimationFrame(id), onStatus: announceStatus });
+(window as any).__blockFontLoaded = () => app.fontsChanged();
 // Consent runs at every launch without holding up play (the tutorial works offline); a refusal hides the ad entries.
 if (adSession) void adSession.start().catch(() => undefined).finally(() => app.adsChanged());
 interstitial?.preload();

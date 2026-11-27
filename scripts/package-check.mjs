@@ -5,7 +5,8 @@
  * Ad IDs are checked where the game sets them, the page code and the manifest: the AdMob plugin's own classes carry
  * Google's test units as constants, used only when a request asks for testing.
  * AAB: unsigned (no META-INF signature), no Google test ad IDs, no preview hooks, the eight products, this version, and
- * its own page booted in Chrome: screen reader text in Chinese and English with the real level count.
+ * its own page booted in Chrome: screen reader text in Chinese and English with the real level count, the bundled
+ * bold CJK fonts (with their licence) present and loaded for Chinese.
  * APK: package and version (aapt2), only Google's test ad IDs, the same page text.
  */
 import { chromium } from 'playwright';
@@ -35,6 +36,8 @@ const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIG
 async function page(publicDir) {
   const html = readFileSync(path.join(publicDir, 'index.html'), 'utf8');
   line('index.html claims no level count, test entry or all-levels unlock', !/\d+\s*关|测试|全部选关/.test(html));
+  const fontsDir = path.join(publicDir, 'assets/fonts'), fonts = existsSync(fontsDir) ? readdirSync(fontsDir) : [];
+  line('bundled bold CJK fonts and their licence', ['block-cjk-sc.js', 'block-cjk-tc.js', 'block-cjk-jp.js', 'block-cjk-kr.js', 'OFL.txt'].every(f => fonts.includes(f)));
   const server = serve(0, publicDir); await once(server, 'listening');
   try {
     for (const [locale, words] of [['zh-CN', `共 ${LEVELS.length} 关`], ['en-US', `${LEVELS.length} levels`]]) {
@@ -47,6 +50,10 @@ async function page(publicDir) {
       await tab.waitForTimeout(500);
       const text = await tab.evaluate(() => [...document.querySelectorAll('.sr-only')].map(el => el.textContent).join(' '));
       line(`booted page (${locale}) reads "${words}"`, text.includes(words) && !/测试|全部选关|\b30\s*关/.test(text), errors.length ? `page errors: ${errors.join(' | ')}` : '');
+      if (locale === 'zh-CN') {
+        const bold = await tab.waitForFunction(() => [...document.fonts].some(f => f.family.includes('Block Bold zh-Hans') && f.status === 'loaded'), null, { timeout: 10_000 }).then(() => true, () => false);
+        line('booted page (zh-CN) draws Chinese in the bundled bold face', bold);
+      }
       await context.close();
     }
   } finally { server.close(); }

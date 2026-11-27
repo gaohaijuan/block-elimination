@@ -1,4 +1,4 @@
-import { detectLocale, isLocale, LOCALE_STORAGE_KEY, setLocale, t } from '../src/i18n/index.ts';
+import { BUNDLED_FONTS, bundledFamily, detectLocale, hasBundledFont, isLocale, LOCALE_STORAGE_KEY, markBundledFont, setLocale, t } from '../src/i18n/index.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -352,7 +352,7 @@ function browserStorageHarness(storedCampaign?: unknown, failStorage = false, st
   const context = vm.createContext({
     GameApp: class { constructor(options: any) { instances.push({ options }); } },
     createUnavailableRewarded: () => ({}), CAMPAIGN_STORAGE_KEY, sanitizeCampaign, ECONOMY_STORAGE_KEY, sanitizeEconomy, createUnavailableLeaderboard, isBrowserTestUnlock, isBrowserTestConvenience,
-    detectLocale, isLocale, LOCALE_STORAGE_KEY, setLocale, t, LEVELS, navigator: { language: 'zh-CN' },
+    detectLocale, isLocale, LOCALE_STORAGE_KEY, setLocale, t, LEVELS, BUNDLED_FONTS, bundledFamily, hasBundledFont, markBundledFont, navigator: { language: 'zh-CN' },
     STORE_BUILD: false, nativeAdMob: () => null, createAdMobRewarded: () => ({}), nativePurchases: () => null, createPlayBilling: () => ({}), createPreviewBilling: () => undefined, nativeAnalytics: () => null, createAdMobSession: () => ({}), createAdMobInterstitial: () => ({}),
     document: { documentElement: {}, querySelector: (selector: string) => selector === '#game' ? canvas : { appendChild() {} }, querySelectorAll: () => [], addEventListener() {}, createElement: () => ({ style: {}, setAttribute() {} }) },
     window: { devicePixelRatio: 1, addEventListener() {} },

@@ -291,9 +291,10 @@ try {
     if (lang === 'en') assert.doesNotMatch(spoken.text + spoken.main, /[\u4e00-\u9fff]/, `${lang}: no Chinese left`);
     await reader.close();
   }
-  // Bold words on a device without a bold face (Redmi 2026-11-26: its Chinese font drew weight 800 regular, digits bold).
-  // The stand-in font draws every weight regular; the game finds that once and strokes bold words in their own colour.
-  const strokes = async (thin, force) => {
+  // Bold on a device without a bold face (Redmi 2026-11-26/27: Chinese words came out regular, white ones too). The
+  // stand-in font draws every weight regular. Chinese, Japanese and Korean draw with the bundled bold face: real bold
+  // ink, nothing stroked. Other scripts fall back to a stroke of the words' own colour, over just the runs without bold.
+  const visit = async (lang, thin, force) => {
     const tab = await context.newPage();
     tab.on('pageerror', error => errors.push(error.message));
     await tab.addInitScript(thin => {
@@ -303,30 +304,38 @@ try {
         Object.defineProperty(CanvasRenderingContext2D.prototype, 'font', { get: font.get, set(v) { font.set.call(this, String(v).replace(/^\s*(\d{3}|bold)\s+/, '400 ')); } });
       }
     }, thin);
-    await tab.goto(`http://127.0.0.1:${server.address().port}/?debug=1&test=off`);
+    await tab.goto(`http://127.0.0.1:${server.address().port}/?debug=1&test=off&lang=${lang}`);
     await tab.waitForFunction(() => window.__game && !window.__game.booting);
-    const result = await tab.evaluate(force => {
-      const g = window.__game, check = g.boldMissing(), stroked = [], strokeText = CanvasRenderingContext2D.prototype.strokeText;
+    if (['zh-Hans', 'zh-Hant', 'ja', 'ko'].includes(lang)) await tab.waitForFunction(() => [...document.fonts].some(f => f.status === 'loaded'), null, { timeout: 5000 });
+    const result = await tab.evaluate(([force, sample]) => {
+      const g = window.__game, check = g.boldMissing(), stroked = [], proto = CanvasRenderingContext2D.prototype, strokeText = proto.strokeText;
       if (force) g.boldCheck = { ...check, ...force };
-      CanvasRenderingContext2D.prototype.strokeText = function (text, ...rest) { stroked.push({ text, color: this.strokeStyle, width: this.lineWidth, shadow: this.shadowColor }); return strokeText.call(this, text, ...rest); };
-      try { g.overlay = null; g.openLevels(); g.draw(); } finally { CanvasRenderingContext2D.prototype.strokeText = strokeText; }
-      return { check: { latin: check.latin, other: check.other }, stroked };
-    }, force);
+      proto.strokeText = function (text, ...rest) { stroked.push({ text, width: this.lineWidth, shadow: this.shadowColor }); return strokeText.call(this, text, ...rest); };
+      try { g.overlay = null; g.openLevels(); g.draw(); } finally { proto.strokeText = strokeText; }
+      const c = Object.assign(document.createElement('canvas'), { width: 200, height: 80 }).getContext('2d');
+      const ink = font => { c.clearRect(0, 0, 200, 80); c.font = font; c.textBaseline = 'middle'; c.fillText(sample, 4, 40); let n = 0; const d = c.getImageData(0, 0, 200, 80).data; for (let i = 3; i < d.length; i += 4) n += d[i]; return n; };
+      return { check: { latin: check.latin, other: check.other }, stroked, bundled: check.font.startsWith('"Block Bold'), ratio: ink(`800 40px ${check.font}`) / ink('400 40px system-ui, sans-serif') };
+    }, [force, { 'zh-Hans': '国', 'zh-Hant': '國', ja: 'あ', ko: '한', th: 'ก' }[lang] ?? 'H']);
     await tab.close();
     return result;
   };
-  const real = await strokes(false);
+  for (const lang of ['zh-Hans', 'zh-Hant', 'ja', 'ko']) {
+    const bold = await visit(lang, true);
+    assert.ok(bold.bundled && bold.ratio > 1.3, `${lang}: the bundled bold face, real bold ink (${bold.ratio.toFixed(2)})`);
+    assert.deepEqual(bold.stroked, [], `${lang}: nothing stroked over a real bold`);
+  }
+  const real = await visit('en', false);
   assert.deepEqual(real.stroked, [], `a font with its own bold is drawn as is (${JSON.stringify(real.check)})`);
-  const thin = await strokes(true);
+  const thin = await visit('th', true);
   assert.deepEqual(thin.check, { latin: true, other: true }, 'no bold face found');
-  assert.ok(thin.stroked.some(s => s.text.includes('继续')) && thin.stroked.some(s => /^\d+$/.test(s.text)), 'the button and the level numbers thickened');
-  assert.ok(thin.stroked.every(s => s.shadow === 'rgba(0, 0, 0, 0)' && s.width > 0 && s.width < 2), 'a thin stroke without a shadow');
-  // Chinese without bold, digits with (the Redmi): only the Chinese runs get the stroke.
-  const mixed = await strokes(true, { latin: false, other: true });
-  assert.ok(mixed.stroked.some(s => s.text === '继续'), JSON.stringify(mixed.stroked.map(s => s.text)));
+  assert.ok(thin.stroked.some(s => /[฀-๿]/.test(s.text)) && thin.stroked.some(s => /^\d+$/.test(s.text)), 'the button and the level numbers thickened');
+  assert.ok(thin.stroked.every(s => s.shadow === 'rgba(0, 0, 0, 0)' && s.width > 0 && s.width < 2), `a thin stroke without a shadow: ${JSON.stringify(thin.stroked.filter(s => !(s.shadow === 'rgba(0, 0, 0, 0)' && s.width > 0 && s.width < 2)).slice(0, 3))}`);
+  // Thai without bold, digits with: only the Thai runs get the stroke.
+  const mixed = await visit('th', true, { latin: false, other: true });
+  assert.ok(mixed.stroked.some(s => /[฀-๿]/.test(s.text)), JSON.stringify(mixed.stroked.map(s => s.text)));
   assert.ok(mixed.stroked.every(s => !/[0-9A-Za-z]/.test(s.text)), `digits keep their own bold: ${mixed.stroked.map(s => s.text).join(' ')}`);
   assert.deepEqual(errors, [], 'the new UI generates no browser errors');
-  console.log('Layout smoke passed: five props, compact/native safe areas, settings, inventory badges, coin purchases, ad outcomes, owned prop effects in both modes, screen reader text in the player\'s language with the real level count, and bold words thickened where the font has no bold.');
+  console.log('Layout smoke passed: five props, compact/native safe areas, settings, inventory badges, coin purchases, ad outcomes, owned prop effects in both modes, screen reader text in the player\'s language with the real level count, Chinese, Japanese and Korean in the bundled bold face, and other bold words thickened where the font has no bold.');
 } finally {
   await browser?.close();
   await new Promise(resolve => server.close(resolve));
