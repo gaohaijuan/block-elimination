@@ -29,9 +29,9 @@ test('the privacy policy address is optional, but a release refuses one that is 
   }
 });
 
-test('the repo file holds the four release fields and at most the policy address', async () => {
+test('the repo file holds the four release fields and at most the policy address and the Play Games project', async () => {
   const file = JSON.parse(await readFile(new URL('../store-release.json', import.meta.url), 'utf8'));
-  assert.deepEqual(Object.keys(file).filter(key => key !== 'privacyPolicyUrl').sort(), ['admobAppId', 'interstitialUnitId', 'packageName', 'rewardedUnitId']);
+  assert.deepEqual(Object.keys(file).filter(key => key !== 'privacyPolicyUrl' && key !== 'playGamesProjectId').sort(), ['admobAppId', 'interstitialUnitId', 'packageName', 'rewardedUnitId']);
   assert.ok(Object.values(file).every(v => typeof v === 'string'));
   assert.deepEqual(releaseProblems(file), []);
 });
@@ -41,4 +41,11 @@ test('the normal build gives the store app Google\'s test units and the web buil
   const web = await readFile(new URL('../dist/web/app.js', import.meta.url), 'utf8');
   assert.ok(mobile.includes(ADMOB_TEST_UNITS.rewarded) && mobile.includes(ADMOB_TEST_UNITS.interstitial));
   assert.ok(!web.includes(GOOGLE_TEST_PUBLISHER), 'ad units only exist in the store bundle');
+});
+
+test('the cloud save\'s Play Games project ID is optional, digits only', () => {
+  const base = { packageName: 'com.example.game', admobAppId: 'ca-app-pub-1234567890123456~1234567890', rewardedUnitId: 'ca-app-pub-1234567890123456/1111111111', interstitialUnitId: 'ca-app-pub-1234567890123456/2222222222' };
+  assert.deepEqual(releaseProblems(base), []);
+  assert.deepEqual(releaseProblems({ ...base, playGamesProjectId: '123456789012' }), []);
+  assert.equal(releaseProblems({ ...base, playGamesProjectId: 'abc' }).length, 1);
 });

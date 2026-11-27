@@ -14,8 +14,8 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // versionName follows package.json; versionCode = major*10000 + minor*100 + patch.
-        versionCode 703
-        versionName "0.7.3"
+        versionCode 704
+        versionName "0.7.4"
         manifestPlaceholders = [admobAppId: 'ca-app-pub-3940256099942544~3347511713']
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
@@ -25,15 +25,22 @@ android {
         }
     }
     buildTypes {
+        // Cloud save (CloudSavePlugin): the Play Games project id goes into release builds only; a debug build has none
+        // and keeps the local save.
+        debug {
+            resValue 'string', 'game_services_project_id', ''
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            resValue 'string', 'game_services_project_id', (storeRelease.playGamesProjectId ?: '').toString()
         }
     }
 }
 
 androidComponents {
-    // Google Play's automatic protection needs minSdk 24 on uploads; debug builds keep the shared 23.
+    // Google Play's automatic protection needs minSdk 24 on uploads; since 0.7.4 every build is 24 (variables.gradle;
+    // Play Games Services v2 for the cloud save requires it).
     beforeVariants(selector().withBuildType('release')) { variant -> variant.minSdk = 24 }
     onVariants(selector().withBuildType('release')) { variant ->
         if (storeRelease.packageName) variant.applicationId.set(storeRelease.packageName)
@@ -76,6 +83,8 @@ dependencies {
     implementation project(':capacitor-android')
     // Google UMP for AdConsentPlugin (the AdMob plugin keeps it internal); the same version play-services-ads resolves.
     implementation "com.google.android.ump:user-messaging-platform:3.2.0"
+    // Play Games Services v2 for the cloud save (CloudSavePlugin, docs/MOBILE.md「云存档」).
+    implementation "com.google.android.gms:play-services-games-v2:22.1.0"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

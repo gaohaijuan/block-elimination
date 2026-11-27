@@ -48,6 +48,14 @@ const STATES = [
   ['shop-coins', g => { g.openPage('shop'); g.shopTab = 'coins'; g.shopScroll = 0; }],
   ['shop-coins-mid', g => { g.openPage('shop'); g.shopTab = 'coins'; g.shopScroll = 520; }],
   ['shop-coins-end', g => { g.openPage('shop'); g.shopTab = 'coins'; g.shopScroll = 1e5; }],
+  ['settings-cloud', g => {
+    g.options.cloudSave = { state: () => ({ available: true, signedIn: true, busy: false, syncedAt: Date.now(), failed: false, offer: null }), signIn: async () => true, syncNow: async () => true, acceptOffer() {}, declineOffer: async () => true };
+    g.goHome(); g.openPage('homeSettings');
+  }],
+  ['cloud-offer', g => {
+    g.options.cloudSave = { state: () => ({ available: true, signedIn: true, busy: false, syncedAt: null, failed: false, offer: { progress: 1, levels: 128, coins: 45210, at: 1 } }), signIn: async () => true, syncNow: async () => true, acceptOffer() {}, declineOffer: async () => true };
+    g.goHome(); g.overlay = null;
+  }],
   ['shop-preview-ask', g => { g.openPage('shop'); g.shopTab = 'coins'; g.shopScroll = 0; g.previewAsk = true; }],
   ['shop-preview-on', g => { g.options.paidPreview = { ...g.options.paidPreview, active: () => true }; g.openPage('shop'); g.shopTab = 'coins'; g.shopScroll = 0; }],
   ['tasks', g => { g.openPage('tasks'); }],
@@ -131,6 +139,7 @@ try {
       const events = await page.evaluate(([setup, ids]) => {
         const g = window.__game;
         // eslint-disable-next-line no-new-func
+        delete g.options.cloudSave;
         new Function('g', 'ids', `(${setup})(g, ids)`)(g, ids);
         g.toast.at = 0; g.particles = [];
         window.__audit.events = []; window.__audit.on = true;

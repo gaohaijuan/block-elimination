@@ -5,7 +5,7 @@
  * so a debug app never shows live ads and a release can never ship test ones.
  * No imports: scripts/build.mjs loads this file directly.
  */
-export type StoreRelease = { packageName: string; admobAppId: string; rewardedUnitId: string; interstitialUnitId: string; privacyPolicyUrl?: string };
+export type StoreRelease = { packageName: string; admobAppId: string; rewardedUnitId: string; interstitialUnitId: string; privacyPolicyUrl?: string; playGamesProjectId?: string };
 export type AdUnits = { rewarded: string; interstitial: string; testing: boolean };
 
 /** Google's published test publisher: every ID under it serves test ads only. */
@@ -50,6 +50,8 @@ export function releaseProblems(value: unknown): string[] {
   if (publishers.size > 1) problems.push('admobAppId, rewardedUnitId and interstitialUnitId must come from the same AdMob account');
   if (text('rewardedUnitId') && text('rewardedUnitId') === text('interstitialUnitId')) problems.push('rewardedUnitId and interstitialUnitId must be different ad units');
   if (r.privacyPolicyUrl !== undefined && !privacyPolicyUrl(r)) problems.push('privacyPolicyUrl: the https:// address of the public privacy policy page');
+  // The cloud save's Play Games Services project (Play Console › Play Games Services › Configuration), optional.
+  if (r.playGamesProjectId !== undefined && !/^\d{6,20}$/.test(String(r.playGamesProjectId))) problems.push('playGamesProjectId: the Play Games Services project ID, digits only');
   return problems;
 }
 

@@ -9,6 +9,11 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
+        <!-- Play Games Services project for the cloud save (store-release.json playGamesProjectId; empty in debug
+             builds, which then keep the local save only). A string resource, so the long number stays text. -->
+        <meta-data
+            android:name="com.google.android.gms.games.APP_ID"
+            android:value="@string/game_services_project_id" />
         <!-- Google's published AdMob test app id: debug builds only ever request test ads (docs/MOBILE.md). -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"

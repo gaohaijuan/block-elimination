@@ -9,13 +9,22 @@ import type { AdUnits } from '../config/store-release';
 import { nativeAnalytics } from '../services/analytics';
 import { createPlayBilling, createPreviewBilling, nativePurchases } from '../services/billing';
 import { PRODUCTS, type BillingGateway } from '../services/purchases';
+import { BEST_SCORE_KEY, createCloudSync, META_KEY, PROGRESS_SAVE_KEYS, RUN_KEY, TUTORIAL_SEEN_KEY, type CloudSync } from '../services/cloud-save';
 import { BUNDLED_FONTS, bundledFamily, detectLocale, hasBundledFont, isLocale, LOCALE_STORAGE_KEY, markBundledFont, setLocale, t, type Locale } from '../i18n';
 import { LEVELS } from '../core/levels';
 
 /** Preview switches (?lang, ?debug, ?stamina=free, …) exist only outside the store app. */
 const SEARCH = STORE_BUILD ? '' : location.search;
-const BEST_SCORE_KEY = 'wood-blocks.best.v1';
-const TUTORIAL_SEEN_KEY = 'wood-blocks.tutorial-seen.v1';
+/** Cloud save sync (created below, before the game): every progress save that changes something tells it. */
+let cloudSync: CloudSync | null = null;
+/** Stores a progress save; only a real change is written and reported to the cloud save. */
+function putSave(key: string, value: string | null) {
+  try {
+    if (localStorage.getItem(key) === value) return;
+    if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value);
+  } catch { return; /* Storage restrictions must not interrupt play. */ }
+  cloudSync?.changed();
+}
 function readBest() {
   try {
     const raw = localStorage.getItem(BEST_SCORE_KEY);
@@ -24,34 +33,23 @@ function readBest() {
   } catch { return 0; }
 }
 function writeBest(score: number) {
-  try {
-    if (Number.isSafeInteger(score) && score >= 0) localStorage.setItem(BEST_SCORE_KEY, String(score));
-  } catch { /* Storage restrictions must not interrupt play. */ }
+  if (Number.isSafeInteger(score) && score >= 0) putSave(BEST_SCORE_KEY, String(score));
 }
 function readTutorialSeen() {
   try { return localStorage.getItem(TUTORIAL_SEEN_KEY) === 'true'; }
   catch { return false; }
 }
-function writeTutorialSeen() {
-  try { localStorage.setItem(TUTORIAL_SEEN_KEY, 'true'); }
-  catch { /* Storage restrictions must not interrupt play. */ }
-}
+function writeTutorialSeen() { putSave(TUTORIAL_SEEN_KEY, 'true'); }
 function readCampaign() {
   try { return sanitizeCampaign(localStorage.getItem(CAMPAIGN_STORAGE_KEY)); }
   catch { return sanitizeCampaign(null); }
 }
-function writeCampaign(progress: CampaignProgress) {
-  try { localStorage.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify(sanitizeCampaign(progress))); }
-  catch { /* Storage restrictions must not interrupt play. */ }
-}
+function writeCampaign(progress: CampaignProgress) { putSave(CAMPAIGN_STORAGE_KEY, JSON.stringify(sanitizeCampaign(progress))); }
 function readEconomy() {
   try { return sanitizeEconomy(localStorage.getItem(ECONOMY_STORAGE_KEY)); }
   catch { return sanitizeEconomy(null); }
 }
-function writeEconomy(economy: EconomyState) {
-  try { localStorage.setItem(ECONOMY_STORAGE_KEY, JSON.stringify(sanitizeEconomy(economy))); }
-  catch { /* Storage restrictions must not interrupt play. */ }
-}
+function writeEconomy(economy: EconomyState) { putSave(ECONOMY_STORAGE_KEY, JSON.stringify(sanitizeEconomy(economy))); }
 
 declare const __APP_VERSION__: string;
 declare const __ADMOB_UNITS__: AdUnits | undefined;
@@ -59,9 +57,8 @@ declare const __STORE_BUILD__: boolean | undefined;
 declare const __PRIVACY_POLICY_URL__: string | undefined;
 const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
 const SOUND_KEY = 'wood-blocks.sound.v1';
-const META_KEY = 'wood-blocks.meta.v1';
 function readMeta() { try { return localStorage.getItem(META_KEY); } catch { return null; } }
-function writeMeta(meta: unknown) { try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch { /* private mode */ } }
+function writeMeta(meta: unknown) { putSave(META_KEY, JSON.stringify(meta)); }
 const TUNER_KEY = 'wood-blocks.tuner.v1';
 function readTuner() { try { return localStorage.getItem(TUNER_KEY); } catch { return null; } }
 function writeTuner(state: unknown) { try { localStorage.setItem(TUNER_KEY, JSON.stringify(state)); } catch { /* private mode */ } }
@@ -71,9 +68,8 @@ const VIBRATION_KEY = 'wood-blocks.vibration.v1';
 function readVibration() { try { return localStorage.getItem(VIBRATION_KEY) !== 'false'; } catch { return true; } }
 function writeVibration(on: boolean) { try { localStorage.setItem(VIBRATION_KEY, String(on)); } catch { /* private mode */ } }
 /** The campaign level under way (src/services/run.ts), so a cold start continues the same board. */
-const RUN_KEY = 'wood-blocks.run.v1';
 function readRun() { try { return localStorage.getItem(RUN_KEY); } catch { return null; } }
-function writeRun(run: unknown) { try { if (run) localStorage.setItem(RUN_KEY, JSON.stringify(run)); else localStorage.removeItem(RUN_KEY); } catch { /* private mode */ } }
+function writeRun(run: unknown) { putSave(RUN_KEY, run ? JSON.stringify(run) : null); }
 /**
  * Free preview of the paid items (GameOptions.paidPreview, docs/SYSTEMS.md §5). Entering keeps a copy of every progress
  * save under PREVIEW_KEY; the game then plays and writes a temporary copy. Leaving reloads the page, and every launch
@@ -81,7 +77,7 @@ function writeRun(run: unknown) { try { if (run) localStorage.setItem(RUN_KEY, J
  * are not part of it.
  */
 const PREVIEW_KEY = 'wood-blocks.paid-preview.v1';
-const PREVIEW_SAVES = [BEST_SCORE_KEY, TUTORIAL_SEEN_KEY, CAMPAIGN_STORAGE_KEY, ECONOMY_STORAGE_KEY, META_KEY, RUN_KEY];
+const PREVIEW_SAVES = PROGRESS_SAVE_KEYS;
 const previewEnded = (() => {
   try {
     const raw = localStorage.getItem(PREVIEW_KEY);
@@ -232,8 +228,34 @@ function announceStatus(text: string) {
   status.textContent = '';
   setTimeout(() => { if (spoken === text) status.textContent = text; }, 80);
 }
-const app = new GameApp({ canvas, imageFactory: typeof Image === 'function' ? () => new Image() : undefined, assetBasePath: './assets/ui/', width: holder.clientWidth, height: holder.clientHeight, pixelRatio: window.devicePixelRatio || 1, ...PHONE, initialBest: readBest(), onBest: writeBest, tutorialSeen: readTutorialSeen(), onTutorialSeen: writeTutorialSeen, initialCampaign: readCampaign(), onCampaignChange: writeCampaign, initialEconomy: readEconomy(), onEconomyChange: writeEconomy, leaderboard: createUnavailableLeaderboard(), testUnlockAll: isBrowserTestUnlock(LOCAL_HOST, SEARCH), testConvenience: isBrowserTestConvenience(LOCAL_HOST, SEARCH), rewarded: admob && adSession && AD_UNITS ? createAdMobRewarded(admob, AD_UNITS.rewarded, AD_UNITS.testing, adSession, adLog?.add) : createUnavailableRewarded(), billing, ...(billing ? { paidPreview } : {}), interstitial, adDiagnostics, analytics: STORE_BUILD ? nativeAnalytics() ?? undefined : undefined, ...(adSession ? { privacy: { required: adSession.privacyRequired, show: adSession.showPrivacyOptions } } : {}), ...(STORE_BUILD && POLICY_URL ? { privacyPolicyUrl: POLICY_URL, openUrl } : {}), ...(STORE_BUILD ? { adsAvailable: () => admob !== null && !adSession?.blocked() } : {}), ...(previewParams.get('ads') === 'off' ? { adsAvailable: () => false } : {}), audioFactory: browserAudio, initialSound: readSound(), onSoundChange: writeSound, initialVibration: readVibration(), onVibrationChange: writeVibration, initialRun: readRun(), onRunChange: writeRun, version: APP_VERSION, locale: LOCALE, onLocaleChange: writeLocale, initialMeta: readMeta(), onMetaChange: writeMeta, initialTuner: readTuner(), onTunerChange: writeTuner, startScreen: previewParams.get('home') === '0' ? 'game' : 'home', staminaFree: previewParams.get('stamina') === 'free', onFeedback: kind => { try { navigator.vibrate?.(kind === 'tick' || kind === 'place' ? 10 : 25); } catch { /* optional */ } }, createLayer: STORE_BUILD || previewParams.get('layers') !== 'off' ? (width, height) => Object.assign(document.createElement('canvas'), { width, height }) : undefined, frameMeter: !!AD_UNITS?.testing || (!STORE_BUILD && previewParams.get('frames') === '1'), onFrames: line => console.info(`[frames] ${line}`), requestFrame: cb => requestAnimationFrame(cb), cancelFrame: id => cancelAnimationFrame(id), onStatus: announceStatus });
+/**
+ * Cloud save (src/services/cloud-save.ts; android CloudSavePlugin, Google Play Games saved games): the progress saves
+ * upload a little after each change and when the app goes to the background, and come back after a reinstall. A
+ * restore puts the saves back and reloads the page (marked for the next launch's message). The free preview's
+ * temporary copy is never uploaded. Preview builds take a stand-in plugin from the cloud smoke.
+ */
+const CLOUD_RESTORED_KEY = 'wood-blocks.cloud-restored';
+const cloudRestored = (() => { try { const marked = sessionStorage.getItem(CLOUD_RESTORED_KEY) === '1'; sessionStorage.removeItem(CLOUD_RESTORED_KEY); return marked; } catch { return false; } })();
+const cloudPlugin = STORE_BUILD ? (globalThis as any).Capacitor?.Plugins?.CloudSave ?? null : typeof __STORE_BUILD__ === 'undefined' && previewParams.has('debug') ? (window as any).__cloudPlugin ?? null : null;
+if (cloudPlugin) cloudSync = createCloudSync(cloudPlugin, {
+  read: () => Object.fromEntries(PROGRESS_SAVE_KEYS.map(key => { try { return [key, localStorage.getItem(key)]; } catch { return [key, null]; } })),
+  replace(saves) {
+    try {
+      for (const key of PROGRESS_SAVE_KEYS) { const value = saves[key]; if (typeof value === 'string') localStorage.setItem(key, value); else localStorage.removeItem(key); }
+      sessionStorage.setItem(CLOUD_RESTORED_KEY, '1');
+    } catch { return; }
+    location.reload();
+  },
+}, {
+  held: () => paidPreview.active(),
+  describe: saves => `${t('第 {0} 关', sanitizeCampaign(saves[CAMPAIGN_STORAGE_KEY] ?? null).completed.length + 1)} · ${t('{0} 金币', sanitizeEconomy(saves[ECONOMY_STORAGE_KEY] ?? null).coins)}`,
+  onChange: () => app.cloudChanged(),
+  ...(!STORE_BUILD && Number(previewParams.get('cloudDelay')) > 0 ? { delayMs: Number(previewParams.get('cloudDelay')) } : {}),
+});
+const cloudSave = cloudSync && { state: cloudSync.state, signIn: cloudSync.signIn, syncNow: cloudSync.flush, acceptOffer: cloudSync.acceptOffer, declineOffer: cloudSync.declineOffer, restored: cloudRestored };
+const app = new GameApp({ canvas, imageFactory: typeof Image === 'function' ? () => new Image() : undefined, assetBasePath: './assets/ui/', width: holder.clientWidth, height: holder.clientHeight, pixelRatio: window.devicePixelRatio || 1, ...PHONE, initialBest: readBest(), onBest: writeBest, tutorialSeen: readTutorialSeen(), onTutorialSeen: writeTutorialSeen, initialCampaign: readCampaign(), onCampaignChange: writeCampaign, initialEconomy: readEconomy(), onEconomyChange: writeEconomy, leaderboard: createUnavailableLeaderboard(), testUnlockAll: isBrowserTestUnlock(LOCAL_HOST, SEARCH), testConvenience: isBrowserTestConvenience(LOCAL_HOST, SEARCH), rewarded: admob && adSession && AD_UNITS ? createAdMobRewarded(admob, AD_UNITS.rewarded, AD_UNITS.testing, adSession, adLog?.add) : createUnavailableRewarded(), billing, ...(billing ? { paidPreview } : {}), ...(cloudSave ? { cloudSave } : {}), interstitial, adDiagnostics, analytics: STORE_BUILD ? nativeAnalytics() ?? undefined : undefined, ...(adSession ? { privacy: { required: adSession.privacyRequired, show: adSession.showPrivacyOptions } } : {}), ...(STORE_BUILD && POLICY_URL ? { privacyPolicyUrl: POLICY_URL, openUrl } : {}), ...(STORE_BUILD ? { adsAvailable: () => admob !== null && !adSession?.blocked() } : {}), ...(previewParams.get('ads') === 'off' ? { adsAvailable: () => false } : {}), audioFactory: browserAudio, initialSound: readSound(), onSoundChange: writeSound, initialVibration: readVibration(), onVibrationChange: writeVibration, initialRun: readRun(), onRunChange: writeRun, version: APP_VERSION, locale: LOCALE, onLocaleChange: writeLocale, initialMeta: readMeta(), onMetaChange: writeMeta, initialTuner: readTuner(), onTunerChange: writeTuner, startScreen: previewParams.get('home') === '0' ? 'game' : 'home', staminaFree: previewParams.get('stamina') === 'free', onFeedback: kind => { try { navigator.vibrate?.(kind === 'tick' || kind === 'place' ? 10 : 25); } catch { /* optional */ } }, createLayer: STORE_BUILD || previewParams.get('layers') !== 'off' ? (width, height) => Object.assign(document.createElement('canvas'), { width, height }) : undefined, frameMeter: !!AD_UNITS?.testing || (!STORE_BUILD && previewParams.get('frames') === '1'), onFrames: line => console.info(`[frames] ${line}`), requestFrame: cb => requestAnimationFrame(cb), cancelFrame: id => cancelAnimationFrame(id), onStatus: announceStatus });
 (window as any).__blockFontLoaded = () => app.fontsChanged();
+void cloudSync?.start();
 // Consent runs at every launch without holding up play (the tutorial works offline); a refusal hides the ad entries.
 if (adSession) void adSession.start().catch(() => undefined).finally(() => app.adsChanged());
 interstitial?.preload();
@@ -253,8 +275,8 @@ const nativeApp = STORE_BUILD ? (globalThis as any).Capacitor?.Plugins?.App : nu
 try { nativeApp?.addListener('backButton', () => { if (!app.back()) void nativeApp.exitApp(); }); } catch { /* Optional plugin. */ }
 // Play's purchase screen covers the activity without hiding the page: its pause and resume tell the store when the
 // game is in front again (owned purchases are checked then).
-try { nativeApp?.addListener('pause', () => app.foreground(false)); nativeApp?.addListener('resume', () => app.foreground(true)); } catch { /* Optional plugin. */ }
-document.addEventListener('visibilitychange', () => { if (document.hidden) { activePointer = null; app.pause(); } else app.resume(); });
+try { nativeApp?.addListener('pause', () => { app.foreground(false); void cloudSync?.flush(); }); nativeApp?.addListener('resume', () => app.foreground(true)); } catch { /* Optional plugin. */ }
+document.addEventListener('visibilitychange', () => { if (document.hidden) { activePointer = null; app.pause(); void cloudSync?.flush(); } else app.resume(); });
 window.addEventListener('pagehide', e => { activePointer = null; if (e.persisted) app.pause(); else { observer.disconnect(); app.destroy(); } });
 window.addEventListener('pageshow', e => { if (e.persisted) app.resume(); });
 // Preview diagnostics are opt-in and excluded from the WeChat entry points.

@@ -11,6 +11,7 @@ import { completeLevel, rateLevelStars, consumeInventory, doubleReward, grantInv
 import type { AnalyticsGateway, AnalyticsParams } from '../services/analytics';
 import { claimTask, recordTask, sanitizeTasks, taskOrder, tasksBadge, tasksFor, TASK_COINS, TASK_VIDEO_TIMES, type TaskKind } from '../services/tasks';
 import { adShown, countBreak, interstitialDue, startPacing, type AdPacing, type InterstitialGateway } from '../services/interstitial';
+import type { CloudState } from '../services/cloud-save';
 import { coinBonus, COIN_PACKS, grantPurchase, productDef, PRODUCTS, superPackLeft, type BillingGateway, type ProductId, type Purchase, type StorePrice } from '../services/purchases';
 import type { AdDiagnostics, ConsentDebug } from '../services/admob';
 import { sanitizeRun, type SavedRun } from '../services/run';
@@ -70,6 +71,12 @@ type Options = {
    * save back. `ended` marks the launch right after one ended.
    */
   paidPreview?: { active(): boolean; enter(): void; exit(): void; ended?: boolean };
+  /**
+   * Store app: the cloud save (src/services/cloud-save.ts, Google Play Games): a settings row signs in or syncs, and a
+   * sheet on the home page offers a cloud save that got further than this phone. `restored` marks the launch right
+   * after the cloud save replaced this phone's.
+   */
+  cloudSave?: { state(): CloudState; signIn(): Promise<boolean>; syncNow(): Promise<boolean>; acceptOffer(): void; declineOffer(): Promise<boolean>; restored?: boolean };
   /** When owned purchases are asked again after a purchase that was not delivered (ms after it); PURCHASE_CHECKS_MS. */
   purchaseChecksMs?: readonly number[];
   /** Store app: interstitials between results (src/services/interstitial.ts). */
@@ -398,6 +405,7 @@ export class GameApp {
     if (!this.state.tutorial && options.startScreen !== 'game') this.goHome();
     this.refreshStore();
     if (options.paidPreview?.ended) this.notify(tx('已退出预览，原来的进度已恢复'));
+    if (options.cloudSave?.restored) this.notify(tx('已从云存档恢复进度'));
   }
 
   resize(width: number, height: number, pixelRatio: number, safeTop = 20, safeBottom = 12, headerCenterY?: number) {
@@ -481,6 +489,8 @@ export class GameApp {
     try { this.options.billing?.foreground?.(active); } catch { /* Optional. */ }
     if (active) void this.reconcilePurchases();
   }
+  /** The cloud save's state moved (signed in, synced, an offer): the settings row and the offer redraw. */
+  cloudChanged() { if (!this.disposed) this.invalidate(); }
   /** A font arrived (the bundled bold face for this language): words are drawn again with it. */
   fontsChanged() {
     if (this.disposed) return;
@@ -1831,6 +1841,8 @@ export class GameApp {
     else if (this.overlay === 'adDiag') this.drawAdDiagnostics();
     else if (this.screen === 'game' && this.state.status !== 'playing' && now - this.resultAt > 520) this.drawModal();
     if (this.overlay === 'checkin' || this.overlay === 'stamina' || this.overlay === 'shop' || this.overlay === 'tasks' || this.overlay === 'homeSettings' || this.overlay === 'language' || this.overlay === 'tuner' || this.overlay === 'adDiag') this.drawPageToast(now);
+    // A cloud save further along comes first on the home screen, over the daily pages that open there by themselves.
+    if (this.screen === 'home' && this.overlay !== 'levels' && this.cloudOffer) this.drawCloudOffer();
   }
   /** Ends the loading screen once everything requested has loaded or failed (art callbacks, not frames, drive this). */
   private checkBoot() {
@@ -3050,6 +3062,26 @@ export class GameApp {
       }
     } finally { this.buying = false; this.invalidate(); }
   }
+  private get cloudOffer() { try { return this.options.cloudSave?.state().offer ?? null; } catch { return null; } }
+  /** A cloud save further along than this phone (src/services/cloud-save.ts decide()): restore it, or keep this phone's. */
+  private drawCloudOffer() {
+    const offer = this.cloudOffer, c = this.ctx;
+    if (!offer) return;
+    const b = this.sheetRect(360);
+    this.drawSheet(b);
+    this.hitsFloor = this.hits.length;
+    this.plaque(tx('发现云存档'), 195, b.y + 4, 230);
+    const paragraphs = [tx('云存档的进度更多：已通关 {0} 关，{1} 金币。', offer.levels, offer.coins), tx('恢复后，这台手机上的进度会被云存档替换；保留本机进度则会用这台手机的进度覆盖云存档。')];
+    const room = b.h - 64 - 150, width = b.w - 52;
+    let size = 16, lines = paragraphs.map(text => this.wrapLines(text, width, size, 800));
+    while (size > 12 && lines.flat().length * size * 1.45 + 10 > room) { size--; lines = paragraphs.map(text => this.wrapLines(text, width, size, 800)); }
+    let y = b.y + 52 + (room - lines.flat().length * size * 1.45 - 10) / 2 + size * .7;
+    for (const paragraph of lines) { for (const line of paragraph) { this.text(line, 195, y, size, C.ink, 'center', 800, width); y += size * 1.45; } y += 10; }
+    const restore = { x: b.x + 30, y: b.y + b.h - 140, w: b.w - 60, h: 56 }, keep = { x: b.x + 30, y: b.y + b.h - 74, w: b.w - 60, h: 52 };
+    this.hit('cloudRestore', restore); this.hit('cloudKeep', keep);
+    c.save(); this.pressScale('cloudRestore', restore); this.pageButton(null, 'btn_terracotta', restore, tx('恢复云存档'), 22); c.restore();
+    c.save(); this.pressScale('cloudKeep', keep); this.pageButton(null, 'btn_mint', keep, tx('保留本机进度'), 20); c.restore();
+  }
   private get previewing() { try { return !!this.options.paidPreview?.active(); } catch { return false; } }
   /** Into the free preview (GameOptions.paidPreview): the real save waits aside, the store's items are free from now on. */
   private startPaidPreview() {
@@ -3107,6 +3139,15 @@ export class GameApp {
     if (id === 'tab:boosters' || id === 'tab:coins') { this.shopTab = id === 'tab:coins' ? 'coins' : 'boosters'; this.shopScroll = 0; this.invalidate(); return; }
     if (id.startsWith('iap:')) { if (productDef(id.slice(4))) void this.buyProduct(id.slice(4) as ProductId); return; }
     if (id === 'restore') { this.refreshStore(); this.notify(tx('正在恢复购买…')); return; }
+    if (id === 'cloudRestore') { this.options.cloudSave?.acceptOffer(); return; }
+    if (id === 'cloudKeep') { void this.options.cloudSave?.declineOffer().then(() => this.invalidate()); this.invalidate(); return; }
+    if (id === 'cloud') {
+      const cloud = this.options.cloudSave;
+      if (!cloud || cloud.state().busy) return;
+      if (!cloud.state().signedIn) { const ok = await cloud.signIn(); this.notify(ok ? tx('已登录，云存档已开启') : tx('未能登录 Google Play 游戏')); }
+      else this.notify(await cloud.syncNow() ? tx('已同步到云存档') : tx('暂时无法同步，稍后再试'));
+      this.invalidate(); return;
+    }
     if (id === 'previewAsk' || id === 'previewCancel') { this.previewAsk = id === 'previewAsk'; this.invalidate(); return; }
     if (id === 'previewStart') { this.startPaidPreview(); return; }
     if (id === 'previewExit') { try { this.options.paidPreview?.exit(); } catch { /* Stays in the preview. */ } return; }
@@ -3526,6 +3567,8 @@ export class GameApp {
   private drawHomeSettings() {
     this.dim();
     const privacy = this.privacyRequired, restore = !!this.options.billing, c = this.ctx;
+    let cloud: CloudState | null = null;
+    try { cloud = this.options.cloudSave?.state() ?? null; } catch { /* No cloud save. */ }
     type Row = { id: string; icon: PageSprite; label: string; on?: boolean; value?: string };
     const rows: Row[] = [
       { id: 'sound', icon: 'icon_sound', label: tx('音效'), on: this.sound.enabled },
@@ -3534,6 +3577,8 @@ export class GameApp {
       ...(privacy ? [{ id: 'privacy', icon: 'icon_privacy' as PageSprite, label: tx('隐私选项') }] : []),
       ...(this.options.privacyPolicyUrl ? [{ id: 'policy', icon: 'icon_privacy' as PageSprite, label: tx('隐私政策') }] : []),
       ...(restore ? [{ id: 'restore', icon: 'icon_restore' as PageSprite, label: tx('恢复购买') }] : []),
+      ...(cloud?.available ? [{ id: 'cloud', icon: 'cloud_small' as PageSprite, label: tx('云存档'), value: cloud.busy ? tx('同步中…') : !cloud.signedIn ? tx('未登录')
+        : cloud.syncedAt ? tx('已同步 {0}', new Date(cloud.syncedAt).toTimeString().slice(0, 5)) : tx('已开启') }] : []),
       ...(this.testTools ? [{ id: 'tuner', icon: 'icon_settings' as PageSprite, label: '难度调试' }] : []),
       ...(this.options.adDiagnostics ? [{ id: 'adDiag', icon: 'icon_privacy' as PageSprite, label: '广告同意诊断' }] : []),
     ];

@@ -66,7 +66,8 @@ export function sanitizeMeta(value: unknown, now: number): MetaState {
 
 /** Apply offline/online regeneration up to the cap of 5. */
 export function regenStamina(meta: MetaState, now: number): MetaState {
-  if (meta.stamina >= STAMINA_MAX) return meta.staminaAt === now ? meta : { ...meta, staminaAt: now };
+  // Full: nothing to count (using one starts the clock, useStamina); not rewritten on every look (cloud save churn).
+  if (meta.stamina >= STAMINA_MAX) return meta;
   const gained = Math.floor(Math.max(0, now - meta.staminaAt) / STAMINA_MS);
   if (!gained) return meta;
   const stamina = Math.min(STAMINA_MAX, meta.stamina + gained);

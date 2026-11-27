@@ -115,7 +115,18 @@ Free preview of all 8 in-app products (no purchase, no account, repeatable):
 
 给审核员的说明写在哪里(应用内容 → 应用访问权限的说明,或提交备注),由统筹决定。
 
-## 7. 还缺的(公司提供)
+## 7. 云存档:Play 游戏服务(0.7.4 起,统筹在后台设置)
+游戏用 Google Play 游戏服务的「已存游戏」做云存档(MOBILE.md「云存档」)。后台没设置之前,游戏照常运行,设置页不显示云存档这一行。设置步骤:
+1. Play Console → 方块消除(com.tengdagames.blockspree)→ 发展 → Play 游戏服务 → 设置和管理 → 配置。选「否,我的游戏没有使用 Google API」,新建 Play 游戏服务项目,名称 Block Spree。
+2. 在属性里打开「已存游戏」(Saved games)。
+3. 凭据 → 添加 Android 凭据。包名 com.tengdagames.blockspree;SHA-1 分别填「应用签名密钥」(Play Console → 测试与发布 → 应用完整性)和「上传密钥」两份证书指纹,各建一条凭据。
+4. 测试人员:项目发布之前,只有名单里的账号能登录。把测云存档用的 Google 账号加进去。
+5. 把项目 ID 交给开发(配置页上的一串数字)。由开发填进 `store-release.json` 的 `playGamesProjectId`,出下一个候选。
+6. 正式发布时,在 Play 游戏服务里也点「发布」。
+- 测试只能用 Play 内测轨道下载的包。调试包的包名是 dev.blockspree.debug,和项目不符,登录不了。
+- 数据安全表:存档由 Google Play 游戏保存在玩家的 Google 账号下,我们的服务器不接收任何数据。具体怎么填由统筹按 Play 后台的说明确认。
+
+## 8. 还缺的(公司提供)
 1. 隐私政策公开网址(草稿已备,替换公司英文全称、生效日期后发布;可放公司官网 www.tengdagames.com 下的游戏专属页)。
 2. 在公司现有 AdMob 账号下建方块消除 Android 应用、两个广告位、GDPR 和美国州法规消息。
 3. Firebase 项目和 `google-services.json`(之后补装统计插件,见 MOBILE.md)。
