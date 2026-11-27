@@ -226,7 +226,8 @@ try {
   });
   const header = await readLayout(safePage);
   assert.ok(header.top >= 44);
-  assert.ok(Math.abs(header.center - 60) < .01, 'title aligns with WeChat capsule center');
+  // The plate sits on the capsule's centre; its words on the plate's clay face, up to 2 px above (0.7.3).
+  assert.ok(Math.abs(header.center - 60) <= 2, `title aligns with WeChat capsule center (${header.center})`);
   assertLayout(header, 'native capsule-aligned header');
   await safePage.screenshot({ path: '.local/qa/wechat-header-alignment.png' });
   await safeContext.close();

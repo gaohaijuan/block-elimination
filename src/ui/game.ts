@@ -115,7 +115,7 @@ export type AssetPacks = {
   base(name: Exclude<ArtPack, 'main'>): string;
 };
 const LEAVE_SHEET_H = 200;
-const SETTINGS_SHEET_H = 286;
+const SETTINGS_SHEET_H = 348;
 /** How far the result ribbon rises above its panel. */
 const RESULT_RIBBON = 40;
 /** The loading screen gives up waiting after this long and opens the game with whatever has arrived. */
@@ -129,6 +129,8 @@ const C = { ink: '#5a3322', muted: '#8d634d', cream: '#fff3e2', good: '#4f8a35',
  * cream pays coins, moss pays real money, grey cannot be pressed. Light buttons take cocoa words, dark ones cream.
  */
 type ButtonArt = 'btn_terracotta' | 'btn_mint' | 'btn_orange' | 'btn_cream' | 'btn_moss' | 'btn_disabled';
+/** One part of a label row (GameApp.row): an icon in a w × h box, or lines of words. */
+type RowPart = { icon: PageSprite; w: number; h: number } | { lines: { text: string; size: number; color: string }[] };
 const BUTTON_INK: Record<ButtonArt, string> = { btn_terracotta: C.cream, btn_orange: C.cream, btn_moss: C.cream, btn_mint: C.ink, btn_cream: C.ink, btn_disabled: '#8f7d71' };
 const BUTTON_FILL: Record<ButtonArt, string> = { btn_terracotta: '#c8583f', btn_orange: '#e3701f', btn_moss: '#41674e', btn_mint: '#a9cfac', btn_cream: '#f6dcc0', btn_disabled: '#c9bab0' };
 const TONES = [
@@ -600,14 +602,16 @@ export class GameApp {
   /** [0] both switch rows (sound on top, vibration below), [1] continue, [2] restart, [3] home, [4] close.
    *  While the leave confirmation shows: [0] keep playing, [1] go home, [2] close (back to settings). */
   private settingsButtons(): Rect[] {
-    // P10: the pause sheet has two switch rows and three buttons side by side; leaving asks with two buttons.
+    // P10: the pause sheet has two switch rows, continue across the sheet and restart and home side by side under it
+    // (three in a row left 94 px each: French, Portuguese, Thai… shrank; text audit 2026-11-27); leaving asks with two.
     if (this.leaveConfirm) {
       const b = this.sheetRect(LEAVE_SHEET_H), w = (b.w - 54) / 2;
       return [{ x: b.x + 20, y: b.y + b.h - 70, w, h: 52 }, { x: b.x + 34 + w, y: b.y + b.h - 70, w, h: 52 }, { x: b.x + b.w - 40, y: b.y - 18, w: 48, h: 48 }];
     }
-    const b = this.sheetRect(SETTINGS_SHEET_H), w = (b.w - 52) / 3;
+    const b = this.sheetRect(SETTINGS_SHEET_H), half = (b.w - 48) / 2;
     return [{ x: b.x + 20, y: b.y + 50, w: b.w - 40, h: 130 },
-      ...[0, 1, 2].map(i => ({ x: b.x + 18 + i * (w + 8), y: b.y + b.h - 72, w, h: 52 })),
+      { x: b.x + 20, y: b.y + b.h - 134, w: b.w - 40, h: 56 },
+      { x: b.x + 20, y: b.y + b.h - 70, w: half, h: 52 }, { x: b.x + 28 + half, y: b.y + b.h - 70, w: half, h: 52 },
       { x: b.x + b.w - 40, y: b.y - 18, w: 48, h: 48 }];
   }
   private acquireButtons(): Rect[] {
@@ -1521,7 +1525,7 @@ export class GameApp {
   private button(r: Rect, label: string, style: 'primary' | 'secondary' | 'gold' = 'primary', enabled = true, textSize = 14) {
     this.skin(r, 'ui_button_' + (enabled ? style : 'disabled'));
     this.text(label, r.x + r.w / 2, r.y + r.h / 2 - .5, textSize,
-      !enabled ? '#a3bbdb' : style === 'primary' ? '#073f3d' : style === 'gold' ? '#5c3809' : '#f2f7ff', 'center', 700, r.w - 16);
+      !enabled ? '#a3bbdb' : style === 'primary' ? '#073f3d' : style === 'gold' ? '#5c3809' : '#f2f7ff', 'center', 800, r.w - 16);
   }
   /**
    * Sets the font; in languages other than Simplified Chinese (whose layout the sizes were made for) a label wider
@@ -1540,7 +1544,7 @@ export class GameApp {
   /**
    * Breaks `text` into lines no wider than `maxWidth`, between the language's words (Intl.Segmenter: spaces, Chinese and
    * Thai words alike; a space inside Chinese used to break the sentence there), never starting a line with closing
-   * punctuation. Without a segmenter: at spaces, else between characters.
+   * punctuation, and evens the lines out. Without a segmenter: at spaces, else between characters.
    */
   private wrapLines(text: string, maxWidth: number, size: number, weight: number) {
     const c = this.ctx;
@@ -1548,18 +1552,77 @@ export class GameApp {
     const width = (s: string) => typeof c.measureText === 'function' ? c.measureText(s).width : s.length * size;
     const Segmenter = (Intl as { Segmenter?: new (locale: string, options: { granularity: 'word' }) => { segment(s: string): Iterable<{ segment: string }> } }).Segmenter;
     const pieces = Segmenter ? [...new Segmenter(getLocale(), { granularity: 'word' }).segment(text)].map(part => part.segment) : text.includes(' ') ? text.split(/(?<= )/) : [...text];
-    const lines: string[] = [];
-    let line = '';
-    for (const piece of pieces) {
-      if (line.trim() && width(line + piece) > maxWidth && !/^[，。、；：！？）》」』,.;:!?)%]/.test(piece)) { lines.push(line.trimEnd()); line = piece.trimStart(); } else line += piece;
-    }
-    if (line) lines.push(line.trimEnd());
-    return lines;
+    const wrap = (limit: number) => {
+      const lines: string[] = [];
+      let line = '';
+      for (const piece of pieces) {
+        if (line.trim() && width(line + piece) > limit && !/^[，。、；：！？）》」』,.;:!?)%]/.test(piece)) { lines.push(line.trimEnd()); line = piece.trimStart(); } else line += piece;
+      }
+      if (line) lines.push(line.trimEnd());
+      return lines;
+    };
+    const lines = wrap(maxWidth);
+    if (lines.length < 2) return lines;
+    // Even lines: the narrowest width that keeps the same number of lines, so no word is left alone on the last one
+    // ("无尽挑战一局得 1500 / 分", text audit 2026-11-27).
+    let lo = maxWidth * .4, hi = maxWidth;
+    for (let i = 0; i < 9; i++) { const mid = (lo + hi) / 2; if (wrap(mid).length === lines.length) hi = mid; else lo = mid; }
+    return wrap(hi);
   }
-  private text(text: string, x: number, y: number, size = 14, color = C.ink, align: CanvasTextAlign = 'left', weight = 400, maxWidth?: number) {
+  private text(text: string, x: number, y: number, size = 14, color = C.ink, align: CanvasTextAlign = 'left', weight = 800, maxWidth?: number) {
     const c = this.ctx, room = this.fitFont(text, weight, size, x, align, maxWidth);
     c.textAlign = align; c.fillStyle = color;
-    this.fillWords(c, text, x, this.inkY(text, y), room, weight, size);
+    this.fillWords(c, text, this.inkX(text, x, align, room), this.inkY(text, y), room, weight, size);
+  }
+  /**
+   * Centred words are centred by their ink, not their advance: a full-width "？" or "，" has its blank on one side and
+   * pulled "返回主页？" 6 px left on its plaque (text audit, 2026-11-27). Others are left as they are.
+   */
+  private inkX(text: string, x: number, align: CanvasTextAlign, room?: number) {
+    const c = this.ctx;
+    if (align !== 'center' || typeof c.measureText !== 'function') return x;
+    const m = c.measureText(text);
+    if (!Number.isFinite(m.actualBoundingBoxLeft) || !Number.isFinite(m.actualBoundingBoxRight)) return x;
+    const squeeze = room && m.width > room ? room / m.width : 1;
+    return x + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2 * squeeze;
+  }
+  /** Words in the house style: cream ones (on clay buttons) with their soft warm shadow, others plain. */
+  private words(text: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'center', maxWidth?: number) {
+    if (color === C.cream) this.outlined(text, x, y, size, color, align, maxWidth); else this.text(text, x, y, size, color, align, 800, maxWidth);
+  }
+  /**
+   * A row of icons and words as one group centred on (cx, cy), `gap` apart, every part level with the row's middle; a
+   * part of several lines stacks them centred on each other. Icons take their picture's own width. Words shrink to keep
+   * the row within maxWidth. User 2026-11-22/27: an icon pinned to a frame's end with the words centred in what was
+   * left sat far from them and pulled the whole label off centre.
+   */
+  private row(cx: number, cy: number, parts: RowPart[], maxWidth: number, gap = 8) {
+    const c = this.ctx;
+    const sized = parts.map(part => {
+      if ('icon' in part) { const s = this.pageArt.size(part.icon), k = Math.min(part.w / s.w, part.h / s.h); return { part, w: s.w * k, h: s.h * k }; }
+      // Words by the width of their ink (Thai marks and full-width punctuation leave blank inside the advance).
+      const widths = part.lines.map(line => {
+        c.font = `800 ${line.size}px ${FONT}`;
+        if (typeof c.measureText !== 'function') return line.text.length * line.size;
+        const m = c.measureText(line.text), ink = m.actualBoundingBoxLeft + m.actualBoundingBoxRight;
+        return Number.isFinite(ink) && ink > 0 ? ink : m.width;
+      });
+      return { part, w: Math.max(0, ...widths), h: 0 };
+    });
+    const icons = sized.filter(p => 'icon' in p.part).reduce((sum, p) => sum + p.w, 0) + gap * (parts.length - 1);
+    const words = sized.filter(p => !('icon' in p.part)).reduce((sum, p) => sum + p.w, 0);
+    const squeeze = words > 0 ? Math.min(1, Math.max(0, maxWidth - icons) / words) : 1;
+    for (const p of sized) if (!('icon' in p.part)) p.w *= squeeze;
+    let x = cx - (icons + words * squeeze) / 2;
+    for (const p of sized) {
+      if ('icon' in p.part) this.pageArt.fit(c, p.part.icon, x + p.w / 2, cy, p.w, p.h);
+      else {
+        const lines = p.part.lines, heights = lines.map(line => line.size * 1.2), block = heights.reduce((a, b) => a + b, 0);
+        let y = cy - block / 2;
+        lines.forEach((line, i) => { this.words(line.text, x + p.w / 2, y + heights[i] / 2, line.size, line.color, 'center', p.w); y += heights[i]; });
+      }
+      x += p.w + gap;
+    }
   }
   /**
    * Redmi (2026-11-26): its Chinese font has no bold face, so weight 800 drew regular Chinese beside bold digits and every
@@ -1801,7 +1864,7 @@ export class GameApp {
     if (progress > 0 && !this.pageArt.nine(c, 'bar_fill', bar.x + 3, bar.y + 3, Math.max(26, (bar.w - 6) * progress), bar.h - 6))
       this.panel({ x: bar.x + 3, y: bar.y + 3, w: Math.max(20, (bar.w - 6) * progress), h: bar.h - 6 }, '#c8583f', 10);
     this.text(tx('加载中 {0}%', Math.floor(progress * 100)), 195, bar.y + 44, 17, C.ink, 'center', 800);
-    this.text(tx('首次打开需要下载资源，请稍候'), 195, bar.y + 70, 12, C.muted, 'center', 600);
+    this.text(tx('首次打开需要下载资源，请稍候'), 195, bar.y + 70, 12, C.muted, 'center', 800);
   }
   private drawGame(c: CanvasRenderingContext2D, now: number) {
     this.drawHeader(now); this.drawBoard(now); this.drawTray(now); this.drawPowers();
@@ -1818,12 +1881,13 @@ export class GameApp {
     this.drawGain(now);
     this.drawPop(now);
     this.drawFloats(now);
-    if (this.options.frameMeter && this.meterText) this.text(`帧追踪 ${this.meterText}`, 195, this.logicalH - Math.max(7, this.safeBottom / 2), 10, C.muted, 'center', 700);
+    if (this.options.frameMeter && this.meterText) this.text(`帧追踪 ${this.meterText}`, 195, this.logicalH - Math.max(7, this.safeBottom / 2), 10, C.muted, 'center', 800);
     if (now - this.toast.at < 2300 && this.state.status === 'playing' && !this.overlay) {
       c.save(); c.globalAlpha = Math.min(1, (2300 - (now - this.toast.at)) / 220);
       const tw = Math.min(350, this.toast.text.length * 13 + 40); const ty = this.board.y + this.board.h - 44;
-      if (!this.pageArt.nine(c, 'toast', (390 - tw) / 2, ty - 2, tw, 38)) this.panel({ x: (390 - tw) / 2, y: ty, w: tw, h: 34 }, '#fff1e2', 17, '#d9b59b');
-      this.text(this.toast.text, 195, ty + 17, 13, C.ink, 'center', 700, tw - 28); c.restore();
+      const drawn = this.pageArt.nine(c, 'toast', (390 - tw) / 2, ty - 2, tw, 38);
+      if (!drawn) this.panel({ x: (390 - tw) / 2, y: ty, w: tw, h: 34 }, '#fff1e2', 17, '#d9b59b');
+      this.text(this.toast.text, 195, drawn ? this.pageArt.faceMiddle('toast', ty - 2, tw, 38) : ty + 17, 13, C.ink, 'center', 800, tw - 28); c.restore();
     }
   }
   private starScores(): [number, number, number] {
@@ -1843,7 +1907,9 @@ export class GameApp {
     const n = Math.max(1, getLevelGoals(this.state).length), compact = this.headerScale < 1;
     const w = n === 1 ? 200 : n === 2 ? 292 : 362, h = compact ? 52 : 58;
     const plate = { x: 195 - w / 2, y: this.safeTop + 46, w, h }, cell = (w - 36) / n;
-    return { plate, cells: Array.from({ length: n }, (_, i) => ({ x: plate.x + 18 + cell * i, w: cell, cy: plate.y + h / 2 })) };
+    // Goals sit on the middle of the plate's face (above its lower lip).
+    const cy = this.pageArt.has('plate_goal') ? this.pageArt.faceMiddle('plate_goal', plate.y, w, h) : plate.y + h / 2;
+    return { plate, cells: Array.from({ length: n }, (_, i) => ({ x: plate.x + 18 + cell * i, w: cell, cy })) };
   }
   private drawHeader(now: number) {
     const c = this.ctx, top = this.safeTop, settings = this.settingsButton();
@@ -1854,14 +1920,14 @@ export class GameApp {
     const title = this.state.tutorial ? tx('初次体验') : this.levelDefinition ? tx('第 {0} 关', this.levelDefinition.number) : tx('无限挑战');
     c.font = `800 24px ${FONT}`;
     const titleW = Math.min(230, Math.max(150, (typeof c.measureText === 'function' ? c.measureText(title).width : title.length * 20) + 60));
-    this.pageArt.nine(c, 'plate_level', 195 - titleW / 2, top - 4, titleW, 44);
-    this.text(title, 195, top + 18, 24, C.ink, 'center', 800, titleW - 34);
+    const titleDrawn = this.pageArt.nine(c, 'plate_level', 195 - titleW / 2, top - 4, titleW, 44);
+    this.text(title, 195, titleDrawn ? this.pageArt.faceMiddle('plate_level', top - 4, titleW, 44) : top + 18, 24, C.ink, 'center', 800, titleW - 34);
     const { plate, cells } = this.goalLayout();
     // A goal that just moved glows warm for a moment.
     const pulse = Math.max(0, 1 - (now - this.goalPulseAt) / 700);
     if (pulse > 0 && this.pageArt.has('plate_goal')) { c.save(); c.globalAlpha = pulse; this.glowPlate('plate_goal', plate, '#ffd56a', 14); c.restore(); }
     if (!this.pageArt.nine(c, 'plate_goal', plate.x, plate.y, plate.w, plate.h)) this.skin(plate, 'ui_task_strip');
-    if (this.state.tutorial) { this.text(tx('填满整行或整列即可消除'), 195, plate.y + plate.h / 2, 15, C.ink, 'center', 700, plate.w - 30); return; }
+    if (this.state.tutorial) { this.text(tx('填满整行或整列即可消除'), 195, cells[0].cy, 15, C.ink, 'center', 800, plate.w - 30); return; }
     const goals = getLevelGoals(this.state), countSize = this.headerScale < 1 ? 22 : 25;
     goals.forEach((goal, i) => {
       const cell = cells[i], done = goal.current >= goal.target;
@@ -1879,7 +1945,7 @@ export class GameApp {
       else this.text(progress, left + iconWidth + gap, cy + 1, countSize, C.ink, 'left', 800);
       if (comboLabel) {
         const shield = !this.state.level?.comboMisses && this.pageArt.has('icon_combo_shield');
-        this.text(comboLabel, cell.x + cell.w / 2 + (shield ? 8 : 0), cell.cy + 17, 11, this.state.level?.comboMisses ? C.warn : C.muted, 'center', 700, cell.w - (shield ? 18 : 4));
+        this.text(comboLabel, cell.x + cell.w / 2 + (shield ? 8 : 0), cell.cy + 17, 11, this.state.level?.comboMisses ? C.warn : C.muted, 'center', 800, cell.w - (shield ? 18 : 4));
         if (shield) {
           const labelWidth = Math.min(cell.w - 22, typeof c.measureText === 'function' ? c.measureText(comboLabel).width : comboLabel.length * 11);
           this.pageArt.fit(c, 'icon_combo_shield', cell.x + cell.w / 2 + 8 - labelWidth / 2 - 10, cell.cy + 17, 14, 15);
@@ -1893,11 +1959,11 @@ export class GameApp {
     const score = { x: 122, y: top - 5, w: 146, h: 46 }, best = { x: 113, y: top + 50, w: 164, h: 40 };
     if (this.newBestShown && this.pageArt.has('plate_score_big')) this.glowPlate('plate_score_big', score, '#ffd56a', 10);
     else this.pageArt.nine(c, 'plate_score_big', score.x, score.y, score.w, score.h);
-    this.text(String(shown), score.x + score.w / 2, score.y + score.h / 2, rolling ? 32 : 30, C.ink, 'center', 800, score.w - 28);
+    const face = (name: PageSprite, r: Rect) => this.pageArt.has(name) ? this.pageArt.faceMiddle(name, r.y, r.w, r.h) : r.y + r.h / 2;
+    this.text(String(shown), score.x + score.w / 2, face('plate_score_big', score), rolling ? 32 : 30, C.ink, 'center', 800, score.w - 28);
     this.pageArt.nine(c, 'plate_level', best.x, best.y, best.w, best.h);
-    this.pageArt.fit(c, 'crown_small', best.x + 26, best.y + best.h / 2 - 1, 30, 24);
     const label = this.newBestShown ? tx('新纪录!') : tx('最高分 {0}', Math.max(this.bestScore, this.state.score));
-    this.text(label, best.x + 46, best.y + best.h / 2 + 1, 16, this.newBestShown ? C.warn : C.ink, 'left', 800, best.w - 58);
+    this.row(best.x + best.w / 2, face('plate_level', best), [{ icon: 'crown_small', w: 30, h: 24 }, { lines: [{ text: label, size: 16, color: this.newBestShown ? C.warn : C.ink }] }], best.w - 20, 6);
   }
   private coinIcon(x: number, y: number, r: number) {
     this.icon('icon_coin', x, y, r * 2.5);
@@ -2099,7 +2165,7 @@ export class GameApp {
     const labelY = this.board.y + this.board.h + 14;
     const hasBlocked = this.state.pieces.some((_, i) => this.blocked(i));
     const label = this.state.tutorial ? tx('选出能填满空位的一块') : this.rotationMode ? tx('点选试转 · 拖入放置') : hasBlocked ? tx('灰块暂不可放') : '';
-    if (label) this.text(label, 195, labelY, 11, this.state.tutorial || this.rotationMode ? C.good : C.muted, 'center', 700);
+    if (label) this.text(label, 195, labelY, 11, this.state.tutorial || this.rotationMode ? C.good : C.muted, 'center', 800);
     this.slots.forEach((originalSlot, i) => {
       const elapsed = now - this.rejected.at;
       const offset = this.rejected.index === i && elapsed < 280 ? Math.sin(elapsed / 23) * 3 * (1 - elapsed / 280) : 0;
@@ -2319,10 +2385,10 @@ export class GameApp {
       if (!this.pageArt.fit(c, on ? 'toggle_on' : 'toggle_off', rows.x + rows.w - 40, cy, 70, 36).w) this.icon(on ? 'ui_toggle_on' : 'ui_toggle_off', rows.x + rows.w - 40, cy, 50, 27);
     });
     const pressed = (r: Rect, i: number) => { c.save(); if (this.pendingButton === i) { const x = r.x + r.w / 2, y = r.y + r.h / 2; c.translate(x, y); c.scale(.95, .95); c.translate(-x, -y); } };
-    pressed(resume, 1); this.pageButton(null, 'btn_terracotta', resume, tx('继续'), 19); c.restore();
+    pressed(resume, 1); this.pageButton(null, 'btn_terracotta', resume, tx('继续'), 22); c.restore();
     pressed(restart, 2); this.pageButton(null, 'btn_mint', restart, tx('重来'), 19); c.restore();
     pressed(home, 3); this.pageButton(null, 'btn_cream', home, tx('主页'), 19); c.restore();
-    if (this.options.version) this.text(tx('版本 {0}', this.options.version), 195, b.y + b.h + 16, 12, C.cream, 'center', 700);
+    if (this.options.version) this.text(tx('版本 {0}', this.options.version), 195, b.y + b.h + 16, 12, C.cream, 'center', 800);
   }
   private drawLeaveConfirm() {
     const c = this.ctx, b = this.sheetRect(LEAVE_SHEET_H), [stay, leave, close] = this.settingsButtons();
@@ -2330,7 +2396,7 @@ export class GameApp {
     this.plaque(tx('返回主页？'), 195, b.y + 4, 210);
     this.closeButton(close);
     this.text(tx('这一关已经扣了 1 点体力'), 195, b.y + 60, 15, C.warn, 'center', 800, b.w - 40);
-    this.text(tx('进度会保留，回主页点「继续」就能接着玩'), 195, b.y + 86, 13, C.ink, 'center', 700, b.w - 40);
+    this.text(tx('进度会保留，回主页点「继续」就能接着玩'), 195, b.y + 86, 13, C.ink, 'center', 800, b.w - 40);
     const pressed = (r: Rect, i: number) => { c.save(); if (this.pendingButton === i) { const x = r.x + r.w / 2, y = r.y + r.h / 2; c.translate(x, y); c.scale(.95, .95); c.translate(-x, -y); } };
     pressed(stay, 0); this.pageButton(null, 'btn_terracotta', stay, tx('继续游戏'), 19); c.restore();
     pressed(leave, 1); this.pageButton(null, 'btn_mint', leave, tx('返回主页'), 19); c.restore();
@@ -2343,27 +2409,27 @@ export class GameApp {
     const [ad, coin, close] = this.acquireButtons(), enough = this.testConvenience || this.economy.coins >= TOOL_PRICES[kind];
     c.save(); c.globalAlpha = this.rewardBusy ? .4 : 1; this.closeButton(close); c.restore();
     if (!this.pageArt.fit(c, `icon_${kind}` as PageSprite, 195, b.y + 92, 84, 76).w) this.icon(`icon_${kind}`, 195, b.y + 92, 76, 76);
-    this.text(tx(TOOL_DETAILS[kind]), 195, b.y + 152, 14, C.ink, 'center', 700, b.w - 40);
+    this.text(tx(TOOL_DETAILS[kind]), 195, b.y + 152, 14, C.ink, 'center', 800, b.w - 40);
     this.coinLine(tx('持有 {0} 金币', this.economy.coins), 195, b.y + 182);
     if (this.adsOn) {
       const label = this.rewardBusy ? tx('正在领取…') : this.testConvenience ? tx('测试领取 · 获得 1 个') : this.noAds ? tx('免费 · 获得 1 个') : tx('观看广告 · 获得 1 个');
       this.pageButton(null, this.rewardBusy ? 'btn_disabled' : 'btn_orange', ad, label, 18, this.rewardBusy || this.noAds ? undefined : 'icon_video');
-      this.text(this.testConvenience ? tx('测试阶段，点击即可领取') : this.noAds ? tx('已去广告，直接领取') : tx('完整观看后领取'), 195, ad.y + ad.h + 13, 12, C.muted, 'center', 600);
+      this.text(this.testConvenience ? tx('测试阶段，点击即可领取') : this.noAds ? tx('已去广告，直接领取') : tx('完整观看后领取'), 195, ad.y + ad.h + 13, 12, C.muted, 'center', 800);
     }
     this.pageButton(null, enough && !this.rewardBusy ? 'btn_cream' : 'btn_disabled', coin,
       this.testConvenience ? tx('测试领取 · 不扣金币') : tx('{0} 金币购买 1 个', TOOL_PRICES[kind]), 18, 'icon_coin');
     if (this.acquireMessage) {
-      const parts = this.wrapLines(this.acquireMessage, b.w - 40, 12, 700);
-      parts.slice(0, 2).forEach((part, i) => this.text(part, 195, coin.y + coin.h + 16 + i * 15, 12, C.warn, 'center', 700));
+      const parts = this.wrapLines(this.acquireMessage, b.w - 40, 12, 800);
+      parts.slice(0, 2).forEach((part, i) => this.text(part, 195, coin.y + coin.h + 16 + i * 15, 12, C.warn, 'center', 800));
     }
   }
   /** "持有 1200 金币"-style line with the coin in front. */
   private coinLine(label: string, cx: number, cy: number, size = 14) {
     const c = this.ctx;
-    c.font = `700 ${size}px ${FONT}`;
+    c.font = `800 ${size}px ${FONT}`;
     const w = typeof c.measureText === 'function' ? c.measureText(label).width : label.length * size, icon = size * 1.5, left = cx - (icon + 5 + w) / 2;
     this.pageArt.fit(c, 'icon_coin', left + icon / 2, cy, icon, icon);
-    this.text(label, left + icon + 5, cy, size, C.ink, 'left', 700);
+    this.text(label, left + icon + 5, cy, size, C.ink, 'left', 800);
   }
   /** Terracotta round close button on a dialog's top-right corner (Q01). */
   private closeButton(r: Rect) {
@@ -2376,8 +2442,9 @@ export class GameApp {
     const width = Math.min(330, Math.max(w, (typeof c.measureText === 'function' ? c.measureText(label).width : label.length * size) + 70));
     this.pageArt.fit(c, 'plaque_leaf_l', cx - width / 2 - 8, cy + 3, 38, 40);
     this.pageArt.fit(c, 'plaque_leaf_r', cx + width / 2 + 8, cy + 3, 38, 40);
-    if (!this.pageArt.nine(c, `plaque_${tone}`, cx - width / 2, cy - h / 2, width, h)) this.panel({ x: cx - width / 2, y: cy - h / 2, w: width, h }, tone === 'mint' ? '#a9cfac' : '#c8583f', h / 2);
-    this.text(label, cx, cy - 1, size, tone === 'mint' ? C.ink : C.cream, 'center', 800, width - 46);
+    const drawn = this.pageArt.nine(c, `plaque_${tone}`, cx - width / 2, cy - h / 2, width, h);
+    if (!drawn) this.panel({ x: cx - width / 2, y: cy - h / 2, w: width, h }, tone === 'mint' ? '#a9cfac' : '#c8583f', h / 2);
+    this.text(label, cx, drawn ? this.pageArt.faceMiddle(`plaque_${tone}`, cy - h / 2, width, h) : cy - 1, size, tone === 'mint' ? C.ink : C.cream, 'center', 800, width - 46);
   }
   private destructiveIcon(kind: DestructivePower, x: number, y: number) {
     this.icon('icon_' + kind, x, y, 25);
@@ -2514,8 +2581,8 @@ export class GameApp {
       if (tagged) {
         // The tag in the middle below the disc, on its stand (user 2026-11-27).
         const boss = node.kind === 'boss', tagW = boss ? 108 : 100, tagH = boss ? 35 : 31, tagY = disc.y + disc.ry * 1.12;
-        this.pageArt.fit(c, boss ? 'tag_boss' : 'tag_hard', cx, tagY, tagW, tagH);
-        this.text(boss ? tx('超难') : tx('困难'), cx, tagY, 17, boss ? C.ink : C.cream, 'center', 800, tagW - 24);
+        const tagArt = boss ? 'tag_boss' : 'tag_hard', tag = this.pageArt.fit(c, tagArt, cx, tagY, tagW, tagH);
+        this.text(boss ? tx('超难') : tx('困难'), cx, tag.h ? this.pageArt.faceMiddle(tagArt, tagY - tag.h / 2, tag.w, tag.h, true) : tagY, 17, boss ? C.ink : C.cream, 'center', 800, tagW - 24);
         if (boss) this.pageArt.fit(c, 'crown', cx, r.y - 2, 44, 30);
       }
     });
@@ -2573,8 +2640,8 @@ export class GameApp {
     if (this.pageArt.has(art)) this.pageArt.fit(c, art, 195, (top + bottom) / 2, b.w - 50, bottom - top);
     else this.lessonPicture(level, (top + bottom) / 2);
     this.text(names[level.mechanic], 195, b.y + b.h - 128, 28, C.ink, 'center', 800, b.w - 40);
-    const description = this.wrapLines(lines[level.mechanic], b.w - 50, 15, 700);
-    description.slice(0, 2).forEach((line, i) => this.text(line, 195, b.y + b.h - 98 + i * 19 - (description.length > 1 ? 6 : 0), 15, C.ink, 'center', 700));
+    const description = this.wrapLines(lines[level.mechanic], b.w - 50, 15, 800);
+    description.slice(0, 2).forEach((line, i) => this.text(line, 195, b.y + b.h - 98 + i * 19 - (description.length > 1 ? 6 : 0), 15, C.ink, 'center', 800));
     const button = this.lessonButton();
     c.save(); if (this.pendingButton === 0) { const x = button.x + button.w / 2, y = button.y + button.h / 2; c.translate(x, y); c.scale(.95, .95); c.translate(-x, -y); }
     this.pageButton(null, 'btn_terracotta', button, tx('开始挑战'), 24); c.restore();
@@ -2645,13 +2712,13 @@ export class GameApp {
       const message = result?.message ? tx(result.message) : (result?.status === 'ready' ? tx('暂时还没有排名，通关后刷新最佳分数吧') : tx('排行榜尚未连接'));
       this.pageArt.fit(c, 'medal_1', 195, body.y + body.h / 2 - 60, 70, 70);
       this.outlined(title, 195, body.y + body.h / 2, 24);
-      this.wrapLines(message, 300, 13, 600).slice(0, 3).forEach((part, i) => this.text(part, 195, body.y + body.h / 2 + 32 + i * 22, 13, '#cfe0ff', 'center', 600));
+      this.wrapLines(message, 300, 13, 800).slice(0, 3).forEach((part, i) => this.text(part, 195, body.y + body.h / 2 + 32 + i * 22, 13, '#cfe0ff', 'center', 800));
     }
     const localScore = selected ? this.economy.levels[selected.id]?.bestScore ?? 0 : Object.values(this.economy.levels).reduce((sum, level) => sum + level.bestScore, 0);
     const self = result?.status === 'ready' ? result.entries.find(row => row.isSelf) : undefined;
     const me = { x: 8, y: bottom - 86, w: 374, h: 80 };
     if (!this.pageArt.nine(c, 'row_me', me.x, me.y, me.w, me.h)) this.panel(me, '#0b2a78', 20, '#4fb4ff');
-    this.text(self ? tx('我的名次') : tx('本机最佳'), me.x + 22, me.y + 18, 13, '#cfe0ff', 'left', 700);
+    this.text(self ? tx('我的名次') : tx('本机最佳'), me.x + 22, me.y + 18, 13, '#cfe0ff', 'left', 800);
     this.outlined(self ? String(self.rank) : '--', me.x + 40, me.y + 50, 24);
     this.pageArt.fit(c, 'avatar_frame', me.x + 92, me.y + 48, 40, 40);
     this.pageArt.fit(c, 'avatar_default', me.x + 92, me.y + 48, 33, 33);
@@ -2736,22 +2803,23 @@ export class GameApp {
     if (this.levelDefinition) { this.drawLevelResult(won); return; }
     const c = this.ctx, b = this.modalRect(); this.drawSheet(b);
     this.plaque(won ? tx('目标完成') : tx('本局挑战结束'), 195, b.y + 4, 230);
-    this.text(won ? tx('再挑战一次，刷新最佳成绩') : tx('剩余方块都无处可放'), 195, b.y + 46, 14, C.ink, 'center', 700, b.w - 40);
+    this.text(won ? tx('再挑战一次，刷新最佳成绩') : tx('剩余方块都无处可放'), 195, b.y + 46, 14, C.ink, 'center', 800, b.w - 40);
     const plate = { x: b.x + 40, y: b.y + 68, w: b.w - 80, h: 74 };
-    if (!this.pageArt.nine(c, 'plate_score', plate.x, plate.y, plate.w, plate.h)) this.panel(plate, '#fbe7d4', 30, '#d9b59b');
-    this.text(String(this.state.score), 195, plate.y + plate.h / 2, 44, C.ink, 'center', 800, plate.w - 40);
+    const plateDrawn = this.pageArt.nine(c, 'plate_score', plate.x, plate.y, plate.w, plate.h);
+    if (!plateDrawn) this.panel(plate, '#fbe7d4', 30, '#d9b59b');
+    this.text(String(this.state.score), 195, plateDrawn ? this.pageArt.faceMiddle('plate_score', plate.y, plate.w, plate.h) : plate.y + plate.h / 2, 44, C.ink, 'center', 800, plate.w - 40);
     if (this.newBestShown) {
       this.pageArt.fit(c, 'sticker_yellow', plate.x + plate.w - 4, plate.y + 2, 70, 54);
       this.text(tx('新纪录!'), plate.x + plate.w - 4, plate.y + 2, 12, C.ink, 'center', 800, 56);
     }
-    this.text(`${tx('消除行列')} ${this.state.lines} · ${tx('历史最高 {0} 分', this.bestScore)}`, 195, plate.y + plate.h + 18, 14, C.ink, 'center', 700, b.w - 40);
-    if (this.powerMessage) this.text(this.powerMessage, 195, plate.y + plate.h + 40, 12, C.warn, 'center', 700, b.w - 40);
+    this.text(`${tx('消除行列')} ${this.state.lines} · ${tx('历史最高 {0} 分', this.bestScore)}`, 195, plate.y + plate.h + 18, 14, C.ink, 'center', 800, b.w - 40);
+    if (this.powerMessage) this.text(this.powerMessage, 195, plate.y + plate.h + 40, 12, C.warn, 'center', 800, b.w - 40);
     const buttons = this.modalButtons(), canRevive = this.powerUses.revive < 1 && !!this.powerEffect('revive');
     if (won) this.pageButton(null, this.rewardBusy ? 'btn_disabled' : 'btn_terracotta', buttons[0], tx('再玩一次'), 22);
     else if (this.adsOn) {
       const live = canRevive && !this.rewardBusy;
       this.pageButton(null, live ? 'btn_orange' : 'btn_disabled', buttons[0], this.rewardBusy ? tx('正在打开视频…') : this.powerUses.revive >= 1 ? tx('复活已用完') : this.noAds ? tx('免费复活') : tx('观看广告复活'), 21, live && !this.noAds ? 'icon_video' : undefined);
-      this.text(tx('保留盘面继续 · 本局限1次'), 195, buttons[0].y - 10, 11, C.muted, 'center', 700);
+      this.text(tx('保留盘面继续 · 本局限1次'), 195, buttons[0].y - 10, 11, C.muted, 'center', 800);
     }
     this.pageButton(null, this.rewardBusy ? 'btn_disabled' : won ? 'btn_mint' : 'btn_terracotta', buttons[1], tx('免费重新挑战'), 20);
     this.pageButton(null, 'btn_mint', buttons[2], tx('关卡地图'), 19, 'icon_map');
@@ -2789,8 +2857,9 @@ export class GameApp {
     // Terracotta ribbon for a win, mint for a loss (P07, P08); the words are written on them.
     // The words on the middle of the ribbon's raised band (a third of the way down the art, b.y - 15 here; at b.y - 8
     // they sat 6 px low, user 2026-11-27).
-    const ribbon = this.pageArt.fit(c, won ? 'ribbon_win' : 'ribbon_lose', 195, b.y - 2, 300, 84);
-    this.text(won ? tx('过关啦') : tx('挑战失败'), 195, b.y - 15, 28, won ? C.cream : C.ink, 'center', 800, (ribbon.w || 300) * .62);
+    const ribbonArt = won ? 'ribbon_win' : 'ribbon_lose', ribbon = this.pageArt.fit(c, ribbonArt, 195, b.y - 2, 300, 84);
+    const ribbonY = ribbon.h ? this.pageArt.faceMiddle(ribbonArt, b.y - 2 - ribbon.h / 2, ribbon.w, ribbon.h, true) : b.y - 15;
+    this.text(won ? tx('过关啦') : tx('挑战失败'), 195, ribbonY, 28, won ? C.cream : C.ink, 'center', 800, (ribbon.w || 300) * .62);
     const pill = (i: number, sprite: ButtonArt, label: string, size: number, icon?: PageSprite, dim = false) => {
       const r = buttons[i]; c.save(); if (dim) c.globalAlpha = .6;
       if (this.pendingButton === i) { const x = r.x + r.w / 2, y = r.y + r.h / 2; c.translate(x, y); c.scale(.95, .95); c.translate(-x, -y); }
@@ -2831,16 +2900,17 @@ export class GameApp {
         this.pageArt.fit(c, i < stars ? 'star_on' : 'star_off', x, y, size * pop, size * pop);
       }
       const plate = { x: 89, y: b.y + 141, w: 213, h: 48 };
-      if (!this.pageArt.nine(c, 'plate_score', plate.x, plate.y, plate.w, plate.h)) this.panel(plate, '#fbe7d4', 24, '#d9b59b');
-      this.text(tx('{0} 分', this.state.score), 195, plate.y + plate.h / 2, 26, C.ink, 'center', 800, plate.w - 30);
+      const plateDrawn = this.pageArt.nine(c, 'plate_score', plate.x, plate.y, plate.w, plate.h);
+      if (!plateDrawn) this.panel(plate, '#fbe7d4', 24, '#d9b59b');
+      this.text(tx('{0} 分', this.state.score), 195, plateDrawn ? this.pageArt.faceMiddle('plate_score', plate.y, plate.w, plate.h) : plate.y + plate.h / 2, 26, C.ink, 'center', 800, plate.w - 30);
       // Mint reward pill (P07) right under the score: coins on top, the three-star chest below.
       const card = { x: b.x + 34, y: bottom - 280, w: 258, h: 66 }, coins = this.settlement?.coinsGranted ?? 0, chest = this.settlement?.chest;
       if (!this.pageArt.nine(c, 'card_reward', card.x, card.y, card.w, card.h)) this.panel(card, '#bfdcbf', 24, '#8fbf94');
       this.pageArt.fit(c, 'icon_coin', card.x + 34, card.y + 22, 28, 28);
       this.text(coins ? tx('+{0} 金币', coins) : tx('奖励已领取'), card.x + 56, card.y + 22, 19, C.ink, 'left', 800, card.w - 70);
       c.save(); if (!chest) c.globalAlpha = .55; this.pageArt.fit(c, 'icon_chest', card.x + 34, card.y + 47, 30, 24); c.restore();
-      this.text(chest ? tx('三星宝箱：{0} ×{1}', this.inventoryName(chest.kind), chest.count) : stars === 3 ? tx('三星宝箱已领取') : tx('达到三星，可获得关卡宝箱'), card.x + 56, card.y + 47, 13, C.ink, 'left', 700, card.w - 70);
-      if (this.powerMessage) this.text(this.powerMessage, 195, card.y + card.h + 10, 11, C.warn, 'center', 700);
+      this.text(chest ? tx('三星宝箱：{0} ×{1}', this.inventoryName(chest.kind), chest.count) : stars === 3 ? tx('三星宝箱已领取') : tx('达到三星，可获得关卡宝箱'), card.x + 56, card.y + 47, 13, C.ink, 'left', 800, card.w - 70);
+      if (this.powerMessage) this.text(this.powerMessage, 195, card.y + card.h + 10, 11, C.warn, 'center', 800);
       const doubled = this.economy.doubledRuns.includes(this.settlement?.runId ?? ''), canDouble = !!this.settlement?.canDouble && !doubled;
       if (canDouble && !this.rewardBusy && this.adsOn) pill(3, 'btn_orange', this.noAds ? tx('免费 金币翻倍') : tx('看视频 金币翻倍'), 20, this.noAds ? undefined : 'icon_video');
       else if (this.adsOn || doubled) pill(3, 'btn_disabled', this.rewardBusy ? tx('正在领取…') : doubled ? tx('双倍已领取') : tx('本关奖励已领取'), 19);
@@ -2853,7 +2923,7 @@ export class GameApp {
     this.drawNoRoom(b.y + 100);
     this.text(tx('剩余方块都没有可放位置'), 195, b.y + 168, 17, C.ink, 'center', 800, b.w - 30);
     goals.forEach((goal, i) => goalRow(goal, { x: b.x + 24, y: b.y + 190 + i * 40, w: 278, h: 36 }, goal.current >= goal.target));
-    this.text(this.powerMessage || tx('腾出空间，继续本关'), 195, bottom - 238, 14, this.powerMessage ? C.warn : C.ink, 'center', 700, b.w - 30);
+    this.text(this.powerMessage || tx('腾出空间，继续本关'), 195, bottom - 238, 14, this.powerMessage ? C.warn : C.ink, 'center', 800, b.w - 30);
     const canRevive = this.powerUses.revive < 1 && !!this.powerEffect('revive');
     if (canRevive && !this.rewardBusy && this.adsOn) pill(0, 'btn_orange', this.noAds ? tx('免费复活') : tx('看视频复活'), 24, this.noAds ? undefined : 'icon_video');
     else if (this.adsOn) pill(0, 'btn_disabled', this.rewardBusy ? tx('正在打开视频…') : this.powerUses.revive >= 1 ? tx('复活已用完') : tx('本关无法复活'), 20);
@@ -2861,11 +2931,9 @@ export class GameApp {
       const tool = kind as DestructivePower, r = buttons[i + 3], stock = this.economy.inventory[tool];
       const enabled = !this.rewardBusy && !!this.powerEffect(tool);
       pill(i + 3, 'btn_cream', '', 16, undefined, !enabled);
-      const cx = r.x + r.w / 2;
       c.save(); if (!enabled) c.globalAlpha = .6;
-      this.pageArt.fit(c, `icon_${tool}`, cx - 34, r.y + r.h / 2 - 3, 40, 38);
-      this.text(tx(TOOL_NAMES[tool]), cx + 18, r.y + r.h / 2 - 11, 15, C.ink, 'center', 800, r.w * .56);
-      this.text(stock > 0 ? tx('使用 ×{0}', stock) : tx('获取'), cx + 18, r.y + r.h / 2 + 8, 12, C.muted, 'center', 700, r.w * .56);
+      this.row(r.x + r.w / 2, this.pageArt.has('btn_cream') ? this.pageArt.faceMiddle('btn_cream', r.y, r.w, r.h) : r.y + r.h / 2,
+        [{ icon: `icon_${tool}` as PageSprite, w: 40, h: 36 }, { lines: [{ text: tx(TOOL_NAMES[tool]), size: 15, color: C.ink }, { text: stock > 0 ? tx('使用 ×{0}', stock) : tx('获取'), size: 12, color: C.muted }] }], r.w - 14, 6);
       c.restore();
     }
     pill(1, 'btn_terracotta', tx('免费重试'), 22, undefined, this.rewardBusy);
@@ -3135,9 +3203,9 @@ export class GameApp {
     const left = Math.max(0, midnight.getTime() - now), hh = Math.floor(left / 3600000), mm = Math.floor(left / 60000) % 60, ss = Math.floor(left / 1000) % 60;
     const timer = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
     const pill = { x: 105, y: top + 46, w: 180, h: 30 };
-    if (!this.pageArt.nine(c, 'pill_timer', pill.x, pill.y, pill.w, pill.h)) this.panel(pill, '#f6d6cd', 15);
-    this.pageArt.fit(c, 'icon_clock', pill.x + 20, pill.y + pill.h / 2, 18, 18);
-    this.text(tx('{0} 后刷新', timer), pill.x + pill.w / 2 + 10, pill.y + pill.h / 2, 14, C.ink, 'center', 800, pill.w - 46);
+    const pillDrawn = this.pageArt.nine(c, 'pill_timer', pill.x, pill.y, pill.w, pill.h);
+    if (!pillDrawn) this.panel(pill, '#f6d6cd', 15);
+    this.row(pill.x + pill.w / 2, pillDrawn ? this.pageArt.faceMiddle('pill_timer', pill.y, pill.w, pill.h) : pill.y + pill.h / 2, [{ icon: 'icon_clock', w: 18, h: 18 }, { lines: [{ text: tx('{0} 后刷新', timer), size: 14, color: C.ink }] }], pill.w - 20, 6);
     const sceneTop = top + 82, cardH = 86, gap = 8, bottom = this.logicalH - this.safeBottom;
     const cardsTop = Math.max(sceneTop + 8, bottom - defs.length * (cardH + gap));
     // The arch scene and today's count fill what the cards leave; on short screens only the count stays.
@@ -3145,8 +3213,9 @@ export class GameApp {
     const stageH = plate.y - sceneTop + 14;
     if (stageH >= 90) this.pageArt.fit(c, 'tasks_scene', 195, sceneTop + stageH / 2, 380, stageH);
     if (plate.y >= sceneTop) {
-      if (!this.pageArt.nine(c, 'chip', plate.x, plate.y, plate.w, plate.h)) this.panel(plate, '#fbe7d4', 20, '#d9b59b');
-      this.text(tx('今日已完成 {0}/{1}', done, defs.length), 195, plate.y + plate.h / 2, 17, C.ink, 'center', 800, plate.w - 24);
+      const plateDrawn = this.pageArt.nine(c, 'chip', plate.x, plate.y, plate.w, plate.h);
+      if (!plateDrawn) this.panel(plate, '#fbe7d4', 20, '#d9b59b');
+      this.text(tx('今日已完成 {0}/{1}', done, defs.length), 195, plateDrawn ? this.pageArt.faceMiddle('chip', plate.y, plate.w, plate.h) : plate.y + plate.h / 2, 17, C.ink, 'center', 800, plate.w - 24);
     }
     const icons: Record<TaskKind, PageSprite> = { games: 'icon_task_lines', place: 'icon_task_lines', lines: 'goal_lines', double: 'goal_lines', score: 'icon_crown', checkin: 'icon_checkin',
       wins: 'icon_task_win', stars3: 'goal_star', booster: 'icon_task_booster', combo: 'goal_combo', endless: 'icon_task_win' };
@@ -3160,7 +3229,8 @@ export class GameApp {
       // take the progress bar's row, so the name keeps to two lines. One line at 17, else two at 15, else three at 13
       // (long Russian and German names).
       const chip = { x: r.x + r.w - 96, y: r.y + 10, w: 86, h: 28 };
-      const offer = complete && !claimed && this.adsOn, most = offer ? 2 : 3, top = chip.y + chip.h / 2;
+      const chipFace = this.pageArt.has('chip') ? this.pageArt.faceMiddle('chip', chip.y, chip.w, chip.h) : chip.y + chip.h / 2;
+      const offer = complete && !claimed && this.adsOn, most = offer ? 2 : 3, top = chipFace;
       const mid = r.x + 196, label = tx(def.label, def.target);
       const [size, name] = ([17, 15, 13] as const).map(px => [px, this.wrapLines(label, 148, px, 800)] as const).find(([px, lines]) => lines.length <= Math.min(most, px === 17 ? 1 : px === 15 ? 2 : 3))
         ?? [13, this.wrapLines(label, 148, 13, 800).slice(0, most)];
@@ -3174,8 +3244,7 @@ export class GameApp {
       }
       // Coins on offer in a small cream chip, the button under it.
       if (!this.pageArt.nine(c, 'chip', chip.x, chip.y, chip.w, chip.h)) this.panel(chip, '#fbe7d4', 14);
-      this.pageArt.fit(c, 'icon_coin', chip.x + 16, chip.y + chip.h / 2, 22, 22);
-      this.text(`+${TASK_COINS}`, chip.x + 52, chip.y + chip.h / 2, 15, C.ink, 'center', 800);
+      this.row(chip.x + chip.w / 2, chipFace, [{ icon: 'icon_coin', w: 22, h: 22 }, { lines: [{ text: `+${TASK_COINS}`, size: 15, color: C.ink }] }], chip.w - 12, 5);
       const button = { x: r.x + r.w - 98, y: r.y + 42, w: 90, h: 38 };
       if (claimed) { this.pageArt.fit(c, 'stamp_check', button.x + button.w / 2, button.y + button.h / 2, 34, 34); return; }
       if (offer) {
@@ -3236,7 +3305,7 @@ export class GameApp {
     const c = this.ctx;
     c.save();
     const room = this.fitFont(text, 800, size, x, align, maxWidth);
-    c.textAlign = align; y = this.inkY(text, y);
+    c.textAlign = align; x = this.inkX(text, x, align, room); y = this.inkY(text, y);
     // Dark ink needs no shadow; cream words on clay buttons get a soft warm-brown one, baked once (pages scroll).
     const blur = Math.max(2, size * .1), drop = Math.max(1, size * .05);
     if (color !== C.ink && this.sprites.enabled && typeof c.measureText === 'function') {
@@ -3265,17 +3334,13 @@ export class GameApp {
     const c = this.ctx, ink = BUTTON_INK[sprite];
     if (id) this.hit(id, r);
     c.save(); if (id) this.pressScale(id, r);
-    if (!this.pageArt.nine(c, sprite, r.x, r.y, r.w, r.h)) this.panel(r, BUTTON_FILL[sprite], r.h / 2);
-    // Clay slabs carry a thicker lower lip, so the face centre sits a little above the box centre (labels are ink-centred).
-    const cy = r.y + r.h / 2 - r.h * .05;
-    if (icon) {
-      c.font = `800 ${size}px ${FONT}`;
-      const iw = size * 1.4, room = r.w - iw - 36;
-      const tw = Math.min(room, typeof c.measureText === 'function' ? c.measureText(label).width : label.length * size);
-      const left = r.x + (r.w - tw - iw - 8) / 2;
-      this.pageArt.fit(c, icon, left + iw / 2, cy, iw, iw);
-      this.outlined(label, left + iw + 8, cy, size, ink, 'left', room);
-    } else if (label) this.outlined(label, r.x + r.w / 2, cy, size, ink, 'center', r.w - 30);
+    const drawn = this.pageArt.nine(c, sprite, r.x, r.y, r.w, r.h);
+    if (!drawn) this.panel(r, BUTTON_FILL[sprite], r.h / 2);
+    // Clay slabs carry a thicker lower lip: the label sits on the middle of the face above it (src/ui/page-faces.ts).
+    const cy = drawn ? this.pageArt.faceMiddle(sprite, r.y, r.w, r.h) : r.y + r.h / 2;
+    // An icon as tall as the words' line at least (user 2026-11-27: icons too small), right beside them.
+    if (icon) this.row(r.x + r.w / 2, cy, [{ icon, w: size * 1.9, h: size * 1.45 }, { lines: [{ text: label, size, color: ink }] }], r.w - 20, size * .35);
+    else if (label) this.outlined(label, r.x + r.w / 2, cy, size, ink, 'center', r.w - 30);
     c.restore();
   }
   private roundIcon(id: string, cx: number, cy: number, icon: PageSprite, label: string, dot = false) {
@@ -3292,10 +3357,12 @@ export class GameApp {
     const c = this.ctx;
     this.hit(id, r);
     c.save(); this.pressScale(id, r);
-    if (!this.pageArt.nine(c, 'chip', r.x, r.y, r.w, r.h)) this.panel(r, '#fbe7d4', r.h / 2, '#d9b59b');
-    this.pageArt.fit(c, icon, r.x + 20, r.y + r.h / 2, 34, 30);
-    this.text(value, r.x + (r.w + 6) / 2, r.y + r.h / 2, 19, C.ink, 'center', 800, r.w - 76);
-    this.pageArt.fit(c, 'btn_plus', r.x + r.w - 19, r.y + r.h / 2, 28, 28);
+    const drawn = this.pageArt.nine(c, 'chip', r.x, r.y, r.w, r.h);
+    if (!drawn) this.panel(r, '#fbe7d4', r.h / 2, '#d9b59b');
+    // The icon and the count as one group in the room left of the plus button, on the chip's face.
+    const cy = drawn ? this.pageArt.faceMiddle('chip', r.y, r.w, r.h) : r.y + r.h / 2, room = r.w - 40;
+    this.row(r.x + 4 + room / 2, cy, [{ icon, w: 34, h: 30 }, { lines: [{ text: value, size: 19, color: C.ink }] }], room - 6, 6);
+    this.pageArt.fit(c, 'btn_plus', r.x + r.w - 19, cy, 28, 28);
     c.restore();
   }
   /**
@@ -3304,13 +3371,13 @@ export class GameApp {
    */
   private pageTitle(label: string, cy: number) {
     const c = this.ctx, plate = { x: 113, y: cy - 22, w: 164, h: 44 };
+    const face = (r: Rect) => this.pageArt.has('chip') ? this.pageArt.faceMiddle('chip', r.y, r.w, r.h) : r.y + r.h / 2;
     if (!this.pageArt.nine(c, 'chip', plate.x, plate.y, plate.w, plate.h)) this.panel(plate, '#fbe7d4', 22, '#d9b59b');
-    this.text(label, plate.x + plate.w / 2, cy, 24, C.ink, 'center', 800, plate.w - 28);
+    this.text(label, plate.x + plate.w / 2, face(plate), 24, C.ink, 'center', 800, plate.w - 28);
     if (this.nativeHeader) return;
     const coins = { x: 282, y: cy - 21, w: 98, h: 42 };
     if (!this.pageArt.nine(c, 'chip', coins.x, coins.y, coins.w, coins.h)) this.panel(coins, '#fbe7d4', 21, '#d9b59b');
-    this.pageArt.fit(c, 'icon_coin', coins.x + 19, cy, 28, 28);
-    this.text(String(this.economy.coins), coins.x + 64, cy, 20, C.ink, 'center', 800, 52);
+    this.row(coins.x + coins.w / 2, face(coins), [{ icon: 'icon_coin', w: 28, h: 28 }, { lines: [{ text: String(this.economy.coins), size: 20, color: C.ink }] }], coins.w - 14, 6);
   }
   private backButton() {
     const r = { x: 12, y: this.safeTop - 4, w: 44, h: 44 };
@@ -3324,8 +3391,9 @@ export class GameApp {
     c.save(); c.globalAlpha = Math.min(1, (2300 - (now - this.toast.at)) / 220);
     // On the home screen the bottom row holds the round shortcuts, so the toast sits under the resource chips.
     const tw = Math.min(350, this.toast.text.length * 14 + 40), ty = this.screen === 'home' && !this.overlay ? this.safeTop + 40 : this.logicalH - this.safeBottom - 64;
-    if (!this.pageArt.nine(c, 'toast', (390 - tw) / 2, ty - 2, tw, 40)) this.panel({ x: (390 - tw) / 2, y: ty, w: tw, h: 36 }, '#fff1e2', 18, '#d9b59b');
-    this.text(this.toast.text, 195, ty + 18, 14, C.ink, 'center', 700, tw - 30);
+    const drawn = this.pageArt.nine(c, 'toast', (390 - tw) / 2, ty - 2, tw, 40);
+    if (!drawn) this.panel({ x: (390 - tw) / 2, y: ty, w: tw, h: 36 }, '#fff1e2', 18, '#d9b59b');
+    this.text(this.toast.text, 195, drawn ? this.pageArt.faceMiddle('toast', ty - 2, tw, 40) : ty + 18, 14, C.ink, 'center', 800, tw - 30);
     c.restore();
   }
 
@@ -3349,17 +3417,15 @@ export class GameApp {
     const play = { x: 30, y: playY, w: 330, h: 90 }, endless = { x: 34, y: endlessY, w: 322, h: 76 };
     const heroTop = logoY + logoH / 2 - 16, heroBottom = playY + 6;
     this.pageArt.fit(c, 'hero_home', 195, (heroTop + heroBottom) / 2, 390, Math.max(120, heroBottom - heroTop));
+    // Each big button's icon and two lines as one group on the middle of its face.
+    const face = (sprite: ButtonArt, r: Rect) => this.pageArt.has(sprite) ? this.pageArt.faceMiddle(sprite, r.y, r.w, r.h) : r.y + r.h / 2;
     this.pageButton('play', 'btn_terracotta', play, '');
     c.save(); this.pressScale('play', play);
-    this.pageArt.fit(c, 'icon_play', 108, playY + 41, 36, 40);
-    this.outlined(tx('闯关'), 208, playY + 32, 36, C.cream, 'center', 170);
-    this.outlined(resume ? tx('继续第{0}关', resume) : tx('第{0}关', next + 1), 208, playY + 62, 17, C.cream, 'center', 170);
+    this.row(195, face('btn_terracotta', play), [{ icon: 'icon_play', w: 40, h: 46 }, { lines: [{ text: tx('闯关'), size: 36, color: C.cream }, { text: resume ? tx('继续第{0}关', resume) : tx('第{0}关', next + 1), size: 17, color: C.cream }] }], play.w - 60, 12);
     c.restore();
     this.pageButton('endless', 'btn_mint', endless, '');
     c.save(); this.pressScale('endless', endless);
-    this.outlined('∞', 104, endlessY + 34, 42, C.cream);
-    this.text(tx('无尽挑战'), 214, endlessY + 28, 28, C.ink, 'center', 800, 180);
-    this.text(tx('最高分 {0}', this.bestScore), 214, endlessY + 54, 16, C.ink, 'center', 700, 180);
+    this.row(195, face('btn_mint', endless), [{ lines: [{ text: '∞', size: 42, color: C.cream }] }, { lines: [{ text: tx('无尽挑战'), size: 28, color: C.ink }, { text: tx('最高分 {0}', this.bestScore), size: 16, color: C.ink }] }], endless.w - 60, 12);
     c.restore();
     // Daily, Shop, Tasks, (WeChat: Ranking,) Settings.
     const status = checkinStatus(this.meta, now), ranking = !this.options.leaderboard?.offline;
@@ -3418,13 +3484,13 @@ export class GameApp {
     c.save(); if (claimed7) c.globalAlpha = .55;
     this.pageArt.fit(c, 'icon_chest', big.x + 70, big.y + big.h / 2, 104, 76);
     this.text(tx('第{0}天', 7), big.x + big.w * .62, big.y + big.h * .36, 24, C.ink, 'center', 800, big.w * .5);
-    this.text(tx('大宝箱'), big.x + big.w * .62, big.y + big.h * .68, 16, C.ink, 'center', 700, big.w * .5);
+    this.text(tx('大宝箱'), big.x + big.w * .62, big.y + big.h * .68, 16, C.ink, 'center', 800, big.w * .5);
     c.restore();
     if (claimed7) this.pageArt.fit(c, 'stamp_check', big.x + big.w - 14, big.y + 14, 28, 28);
     y += 88 + 16;
     if (status.claimedToday) {
       this.pageButton(null, 'btn_disabled', { x: r.x + 30, y, w: r.w - 60, h: 54 }, tx('今日已签到'), 22);
-      this.text(tx('明天再来领下一天的奖励'), 195, y + 70, 14, C.ink, 'center', 700);
+      this.text(tx('明天再来领下一天的奖励'), 195, y + 70, 14, C.ink, 'center', 800);
     } else if (this.adsOn) {
       const half = (r.w - 48) / 2;
       this.pageButton('claim', 'btn_terracotta', { x: r.x + 18, y, w: half, h: 56 }, tx('领取'), 22);
@@ -3444,16 +3510,16 @@ export class GameApp {
     this.outlined(String(this.meta.stamina), 195, r.y + 96, 52, C.cream);
     this.text(`${this.meta.stamina}/${STAMINA_MAX}`, 195, r.y + 186, 30, C.ink, 'center', 800);
     const wait = staminaWaitMs(this.meta, now), mm = Math.floor(wait / 60000), ss = Math.floor(wait / 1000) % 60;
-    this.text(wait ? tx('下一点体力 {0} 后恢复', `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`) : tx('体力已满'), 195, r.y + 216, 17, C.ink, 'center', 700, r.w - 40);
-    this.text(tx('每10分钟恢复1点'), 195, r.y + 240, 14, C.muted, 'center', 700);
+    this.text(wait ? tx('下一点体力 {0} 后恢复', `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`) : tx('体力已满'), 195, r.y + 216, 17, C.ink, 'center', 800, r.w - 40);
+    this.text(tx('每10分钟恢复1点'), 195, r.y + 240, 14, C.muted, 'center', 800);
     const bx = r.x + 28, bw = r.w - 56;
     if (ads) this.pageButton('staminaAd', this.rewardBusy ? 'btn_disabled' : 'btn_orange', { x: bx, y: r.y + 266, w: bw, h: 60 }, this.noAds ? tx('免费 +1体力') : tx('看视频 +1体力'), 22, this.noAds || this.rewardBusy ? undefined : 'icon_video');
     const buy = { x: bx, y: r.y + (ads ? 336 : 266), w: bw, h: 58 }, full = this.meta.stamina >= STAMINA_MAX;
-    this.pageButton(full ? null : 'staminaBuy', full ? 'btn_disabled' : 'btn_cream', buy, '');
+    const buyArt: ButtonArt = full ? 'btn_disabled' : 'btn_cream', buyInk = full ? '#8f7d71' : C.ink;
+    this.pageButton(full ? null : 'staminaBuy', buyArt, buy, '');
     c.save(); this.pressScale('staminaBuy', buy);
-    this.text(tx('补满体力'), buy.x + buy.w * .36, buy.y + buy.h / 2 - 3, 22, full ? '#8f7d71' : C.ink, 'center', 800, buy.w * .5 - 20);
-    this.pageArt.fit(c, 'icon_coin', buy.x + buy.w * .66, buy.y + buy.h / 2 - 3, 30, 30);
-    this.text(String(STAMINA_REFILL_PRICE), buy.x + buy.w * .72, buy.y + buy.h / 2 - 3, 22, full ? '#8f7d71' : C.ink, 'left', 800);
+    this.row(buy.x + buy.w / 2, this.pageArt.has(buyArt) ? this.pageArt.faceMiddle(buyArt, buy.y, buy.w, buy.h) : buy.y + buy.h / 2,
+      [{ lines: [{ text: tx('补满体力'), size: 22, color: buyInk }] }, { icon: 'icon_coin', w: 30, h: 30 }, { lines: [{ text: String(STAMINA_REFILL_PRICE), size: 22, color: buyInk }] }], buy.w - 30, 8);
     c.restore();
   }
   /** Q05: one clay row per setting; toggles on the right, chevrons on rows that open something. */
@@ -3483,12 +3549,12 @@ export class GameApp {
       this.text(row.label, box.x + 62, cy, 19, C.ink, 'left', 800, row.on !== undefined ? box.w - 150 : row.value ? box.w - 170 : box.w - 100);
       if (row.on !== undefined) { if (!this.pageArt.fit(c, row.on ? 'toggle_on' : 'toggle_off', box.x + box.w - 42, cy, 64, 34).w) this.icon(row.on ? 'ui_toggle_on' : 'ui_toggle_off', box.x + box.w - 42, cy, 50, 27); }
       else {
-        if (row.value) this.text(row.value, box.x + box.w - 34, cy, 15, C.muted, 'right', 700, 100);
+        if (row.value) this.text(row.value, box.x + box.w - 34, cy, 15, C.muted, 'right', 800, 100);
         this.pageArt.fit(c, 'icon_chevron', box.x + box.w - 18, cy, 12, 18);
       }
       c.restore();
     });
-    if (this.options.version) this.text(tx('版本 {0}', this.options.version), 195, r.y + r.h - 24, 14, C.ink, 'center', 700);
+    if (this.options.version) this.text(tx('版本 {0}', this.options.version), 195, r.y + r.h - 24, 14, C.ink, 'center', 800);
   }
   /** Store test builds: UMP state, debug region, simulated failures and the consent / ad steps in order (no IDs). */
   private drawAdDiagnostics() {
@@ -3506,7 +3572,7 @@ export class GameApp {
     let y = top + 50;
     const box = { x: 12, y, w: 366, h: 74 };
     this.panel(box, '#fbe7d4', 14, '#d9b59b');
-    facts.forEach((line, i) => this.text(line, box.x + 12, box.y + 15 + i * 22, 12, C.ink, 'left', 700, box.w - 24));
+    facts.forEach((line, i) => this.text(line, box.x + 12, box.y + 15 + i * 22, 12, C.ink, 'left', 800, box.w - 24));
     y += box.h + 10;
     const choices = (label: string, items: [string, string, boolean][]) => {
       this.text(label, 14, y + 15, 13, C.ink, 'left', 800, 70);
@@ -3520,7 +3586,7 @@ export class GameApp {
     };
     choices('测试地区', [['diag:region:', '真实网络', debug.region === ''], ['diag:region:eea', 'EEA', debug.region === 'eea'], ['diag:region:other', '其他地区', debug.region === 'other'], ['diag:region:us_state', '美国受管州', debug.region === 'us_state']]);
     choices('模拟失败', [['diag:fail:', '无', debug.fail === ''], ['diag:fail:update', '更新失败', debug.fail === 'update'], ['diag:fail:form', '表单失败', debug.fail === 'form']]);
-    this.text('地区和模拟失败在下次检查时生效；换地区前先重置。', 195, y + 6, 11, C.muted, 'center', 700, 360);
+    this.text('地区和模拟失败在下次检查时生效；换地区前先重置。', 195, y + 6, 11, C.muted, 'center', 800, 360);
     y += 18;
     ([['diag:recheck', '按此设置重新检查', 'btn_mint'], ['diag:reset', '重置同意后检查', 'btn_cream'], ['diag:privacy', '打开隐私选项', 'btn_cream']] as const).forEach(([id, label, sprite], i) => {
       const r = { x: 12 + i * 124, y, w: 118, h: 36 };
@@ -3531,9 +3597,9 @@ export class GameApp {
     const log = { x: 12, y, w: 366, h: this.logicalH - this.safeBottom - 8 - y };
     this.panel(log, '#fff3e2', 14, '#d9b59b');
     // Newest steps last; long state lines wrap rather than shrink.
-    const rows = Math.max(1, Math.floor((log.h - 12) / 16)), lines = diag.lines().flatMap(line => this.wrapLines(line, log.w - 20, 11, 600)).slice(-rows);
-    if (!lines.length) this.text('还没有记录', 195, log.y + 20, 12, C.muted, 'center', 700);
-    lines.forEach((line, i) => this.text(line, log.x + 10, log.y + 14 + i * 16, 11, C.ink, 'left', 600, log.w - 20));
+    const rows = Math.max(1, Math.floor((log.h - 12) / 16)), lines = diag.lines().flatMap(line => this.wrapLines(line, log.w - 20, 11, 800)).slice(-rows);
+    if (!lines.length) this.text('还没有记录', 195, log.y + 20, 12, C.muted, 'center', 800);
+    lines.forEach((line, i) => this.text(line, log.x + 10, log.y + 14 + i * 16, 11, C.ink, 'left', 800, log.w - 20));
     // The log fills in from native callbacks; look again twice a second while the page is open.
     if (!this.diagTimer) this.diagTimer = setTimeout(() => { this.diagTimer = 0; if (this.overlay === 'adDiag') this.invalidate(); }, 500);
   }
@@ -3783,12 +3849,10 @@ export class GameApp {
     const coinButton = (id: string | null, r: Rect, price: number, enabled: boolean) => {
       if (id && enabled) hitIn(id, r);
       c.save(); if (id && enabled) this.pressScale(id, r);
-      this.pageButton(null, enabled ? 'btn_cream' : 'btn_disabled', r, '');
-      const size = Math.min(21, r.h * .5), label = String(price), iw = r.h * .72, cy = r.y + r.h / 2 - r.h * .05;
-      c.font = `800 ${size}px ${FONT}`;
-      const tw = typeof c.measureText === 'function' ? c.measureText(label).width : label.length * size * .6, left = r.x + (r.w - iw - 5 - tw) / 2;
-      this.pageArt.fit(c, 'icon_coin', left + iw / 2, cy, iw, iw);
-      this.text(label, left + iw + 5, cy, size, enabled ? C.ink : '#8f7d71', 'left', 800);
+      const art: ButtonArt = enabled ? 'btn_cream' : 'btn_disabled';
+      this.pageButton(null, art, r, '');
+      const size = Math.min(21, r.h * .5), cy = this.pageArt.has(art) ? this.pageArt.faceMiddle(art, r.y, r.w, r.h) : r.y + r.h / 2;
+      this.row(r.x + r.w / 2, cy, [{ icon: 'icon_coin', w: r.h * .72, h: r.h * .72 }, { lines: [{ text: String(price), size, color: enabled ? C.ink : '#8f7d71' }] }], r.w - 16, 5);
       c.restore();
     };
     if (this.shopTab === 'boosters') {
@@ -3812,10 +3876,10 @@ export class GameApp {
         this.pageArt.fit(c, `icon_${kind}` as PageSprite, row.x + 50, cy, 70, 62);
         this.line(row.x + 100, row.y + 14, row.x + 100, row.y + row.h - 14, C.rule, 2);
         this.text(tx(TOOL_NAMES[kind]), row.x + 114, cy - 13, 21, C.ink, 'left', 800, 140);
-        const lines = this.wrapLines(details[kind], 148, 12, 700);
-        lines.slice(0, 2).forEach((line, i) => this.text(line, row.x + 114, cy + 12 + i * 15 - (lines.length > 1 ? 4 : 0), 12, C.muted, 'left', 700));
+        const lines = this.wrapLines(details[kind], 148, 12, 800);
+        lines.slice(0, 2).forEach((line, i) => this.text(line, row.x + 114, cy + 12 + i * 15 - (lines.length > 1 ? 4 : 0), 12, C.muted, 'left', 800));
         coinButton(`buy:${kind}`, { x: row.x + row.w - 112, y: row.y + 12, w: 102, h: 42 }, TOOL_PRICES[kind], this.economy.coins >= TOOL_PRICES[kind]);
-        this.text(tx('持有 {0}', this.economy.inventory[kind]), row.x + row.w - 61, row.y + row.h - 17, 14, C.ink, 'center', 700, 100);
+        this.text(tx('持有 {0}', this.economy.inventory[kind]), row.x + row.w - 61, row.y + row.h - 17, 14, C.ink, 'center', 800, 100);
         y += row.h + 6;
       }
       // Short of coins: the other tab has free and store coins.
@@ -3824,7 +3888,9 @@ export class GameApp {
       this.pageArt.fit(c, 'icon_coin_pile', need.x + 54, need.y + need.h / 2, 76, 60);
       this.line(need.x + 104, need.y + 14, need.x + 104, need.y + need.h - 14, C.rule, 2);
       this.text(tx('金币不够？'), need.x + 120, need.y + 30, 20, C.ink, 'left', 800, 150);
-      this.text(tx('去「金币礼包」领免费金币'), need.x + 120, need.y + 58, 13, C.muted, 'left', 700, 150);
+      // The hint takes a second line when its language needs one.
+      const hint = this.wrapLines(tx('去「金币礼包」领免费金币'), 150, 13, 800).slice(0, 2);
+      hint.forEach((line, i) => this.text(line, need.x + 120, need.y + (hint.length > 1 ? 52 : 58) + i * 16, 13, C.muted, 'left', 800, 150));
       const go = { x: need.x + need.w - 100, y: need.y + 24, w: 90, h: 44 };
       hitIn('tab:coins', go);
       c.save(); this.pressScale('tab:coins', go); this.pageButton(null, 'btn_mint', go, tx('前往'), 19); c.restore();
@@ -3837,13 +3903,13 @@ export class GameApp {
           // In the preview: what it does, and the way back to the real save.
           // The note takes as many lines as its language needs (smaller type first); the card grows to hold them.
           const room = 374 - 128 - 34, note = tx('点商品免费到账，退出后恢复原来的进度');
-          let size = 13, lines = this.wrapLines(note, room, size, 700);
-          while (lines.length > 2 && size > 11) lines = this.wrapLines(note, room, --size, 700);
+          let size = 13, lines = this.wrapLines(note, room, size, 800);
+          while (lines.length > 2 && size > 11) lines = this.wrapLines(note, room, --size, 800);
           const card = { x: 8, y, w: 374, h: Math.max(96, 60 + lines.length * (size + 4)) }, button = { x: card.x + card.w - 128, y: card.y + (card.h - 48) / 2, w: 118, h: 48 };
           if (!this.pageArt.nine(c, 'card_offer', card.x, card.y, card.w, card.h)) this.panel(card, '#fbe7d4', 26, '#d9b59b');
           const top = card.y + (card.h - 26 - 6 - lines.length * (size + 4)) / 2;
           this.text(tx('付费商品预览中'), card.x + 22, top + 13, 19, C.warn, 'left', 800, room);
-          lines.forEach((line, i) => this.text(line, card.x + 22, top + 32 + (size + 4) * (i + .5), size, C.ink, 'left', 700, room));
+          lines.forEach((line, i) => this.text(line, card.x + 22, top + 32 + (size + 4) * (i + .5), size, C.ink, 'left', 800, room));
           hitIn('previewExit', button);
           c.save(); this.pressScale('previewExit', button); this.pageButton(null, 'btn_terracotta', button, tx('退出预览'), 18); c.restore();
           y += card.h + 12;
@@ -3858,12 +3924,13 @@ export class GameApp {
         // Daily free coins by video (burnt orange).
         const free = { x: 8, y, w: 374, h: 96 }, left = freeCoinsLeft(this.meta, now);
         if (!this.pageArt.nine(c, 'card_offer', free.x, free.y, free.w, free.h)) this.panel(free, '#fbe7d4', 26, '#d9b59b');
-        this.pageArt.fit(c, 'art_free_coins', free.x + 56, free.y + free.h / 2, 86, 70);
-        this.line(free.x + 108, free.y + 14, free.x + 108, free.y + free.h - 14, C.rule, 2);
-        this.text(tx('免费金币'), free.x + 122, free.y + 24, 19, C.ink, 'left', 800, 140);
-        this.text(tx('看视频领 {0} 金币', FREE_COINS), free.x + 122, free.y + 50, 15, C.warn, 'left', 800, 140);
-        this.text(tx('今日剩余 {0} 次', left), free.x + 122, free.y + 74, 13, C.ink, 'left', 700, 140);
-        const btn = { x: free.x + free.w - 104, y: free.y + 22, w: 94, h: 52 };
+        this.pageArt.fit(c, 'art_free_coins', free.x + 48, free.y + free.h / 2, 74, 62);
+        this.line(free.x + 92, free.y + 14, free.x + 92, free.y + free.h - 14, C.rule, 2);
+        this.text(tx('免费金币'), free.x + 104, free.y + 24, 19, C.ink, 'left', 800, 120);
+        this.text(tx('看视频领 {0} 金币', FREE_COINS), free.x + 104, free.y + 50, 15, C.warn, 'left', 800, 120);
+        this.text(tx('今日剩余 {0} 次', left), free.x + 104, free.y + 74, 13, C.ink, 'left', 800, 120);
+        // Wide enough for the video icon and the word side by side in every language.
+        const btn = { x: free.x + free.w - 142, y: free.y + 22, w: 132, h: 52 };
         if (left > 0 && !this.rewardBusy) { hitIn('free', btn); c.save(); this.pressScale('free', btn); this.pageButton(null, 'btn_orange', btn, tx('领取'), 17, this.noAds ? undefined : 'icon_video'); c.restore(); }
         else this.pageButton(null, 'btn_disabled', btn, left > 0 ? '…' : tx('明日再来'), 15);
         y += free.h + 12;
@@ -3887,9 +3954,9 @@ export class GameApp {
           this.text(tx('超值礼包'), card.x + 268, card.y + 26, 23, C.ink, 'center', 800, 190);
           const hh = Math.floor(left / 3600000), mm = Math.floor(left / 60000) % 60, ss = Math.floor(left / 1000) % 60;
           const pill = { x: card.x + 212, y: card.y + 42, w: 112, h: 24 };
-          if (!this.pageArt.nine(c, 'pill_timer', pill.x, pill.y, pill.w, pill.h)) this.panel(pill, '#f6d6cd', 12);
-          this.pageArt.fit(c, 'icon_clock', pill.x + 13, pill.y + pill.h / 2, 18, 18);
-          this.text(`${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`, pill.x + 64, pill.y + pill.h / 2, 13, C.ink, 'center', 800);
+          const pillDrawn = this.pageArt.nine(c, 'pill_timer', pill.x, pill.y, pill.w, pill.h);
+          if (!pillDrawn) this.panel(pill, '#f6d6cd', 12);
+          this.row(pill.x + pill.w / 2, pillDrawn ? this.pageArt.faceMiddle('pill_timer', pill.y, pill.w, pill.h) : pill.y + pill.h / 2, [{ icon: 'icon_clock', w: 18, h: 18 }, { lines: [{ text: `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`, size: 13, color: C.ink }] }], pill.w - 12, 5);
           const items = Object.values(productDef('super_pack')!.items ?? {}).reduce((sum, n) => sum + (n ?? 0), 0);
           this.text(tx('{0} 金币 + {1} 个道具', productDef('super_pack')!.coins, items), card.x + 268, card.y + 84, 15, C.ink, 'center', 800, 196);
           moss('super_pack', { x: card.x + 196, y: card.y + 98, w: 150, h: 36 });
@@ -3903,7 +3970,7 @@ export class GameApp {
           this.text(tx('去广告'), card.x + 268, card.y + 22, 22, C.ink, 'center', 800, 190);
           [tx('不再播放插屏广告'), tx('看视频的奖励直接领取')].forEach((line, i) => {
             this.pageArt.fit(c, 'icon_check', card.x + 186, card.y + 50 + i * 20, 16, 14);
-            this.text(line, card.x + 198, card.y + 50 + i * 20, 13, C.ink, 'left', 700, 170);
+            this.text(line, card.x + 198, card.y + 50 + i * 20, 13, C.ink, 'left', 800, 170);
           });
           moss('no_ads', { x: card.x + 196, y: card.y + 82, w: 150, h: 36 });
           y += card.h + 10;
@@ -3938,9 +4005,9 @@ export class GameApp {
       const r = { x: 12 + i * 184, y: top + 44, w: 182, h: 46 }, on = this.shopTab === tab, id = `tab:${tab}`;
       this.hit(id, r);
       c.save(); this.pressScale(id, r);
-      if (!this.pageArt.nine(c, on ? 'tab_on' : 'tab_off', r.x, r.y, r.w, r.h)) this.panel(r, on ? '#c8583f' : '#fbe7d4', 20);
-      this.pageArt.fit(c, icon, r.x + 30, r.y + r.h / 2 - 1, 30, 30);
-      this.text(label, r.x + 106, r.y + r.h / 2 - 1, 18, on ? C.cream : C.ink, 'center', 800, r.w - 70);
+      const art = on ? 'tab_on' : 'tab_off', drawn = this.pageArt.nine(c, art, r.x, r.y, r.w, r.h);
+      if (!drawn) this.panel(r, on ? '#c8583f' : '#fbe7d4', 20);
+      this.row(r.x + r.w / 2, drawn ? this.pageArt.faceMiddle(art, r.y, r.w, r.h) : r.y + r.h / 2, [{ icon, w: 30, h: 30 }, { lines: [{ text: label, size: 18, color: on ? C.cream : C.ink }] }], r.w - 24, 8);
       c.restore();
     });
     // A slim clay scroll bar while the list is longer than the view.

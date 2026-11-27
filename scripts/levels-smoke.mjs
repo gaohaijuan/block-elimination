@@ -321,7 +321,7 @@ try {
     assert.ok(Math.max(...layout.slots.map(r => r.y + r.h)) < Math.min(...layout.tools.map(r => r.y)));
     assert.ok(Math.max(...layout.tools.map(r => r.y + r.h)) <= layout.safeBottom, 'five tools clear the native bottom safe area');
     assert.ok(layout.actualBottom <= layout.viewportHeight + .01);
-    if (native) assert.ok(Math.abs(layout.titleCenter - 60) < .01);
+    if (native) assert.ok(Math.abs(layout.titleCenter - 60) <= 2, `title on its plate at the capsule centre (${layout.titleCenter}; words on the plate's face, 0.7.3)`);
     await page.screenshot({ path: `.local/qa/campaign-dual-320${native ? '-native' : ''}.png` });
   }
   await d.openMap(); await d.click('levelMenuButtons', 1);

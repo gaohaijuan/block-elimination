@@ -167,7 +167,8 @@ test('小程序发布bundle启动、真实绘制、落子、后台恢复和卸�
   assert.equal(h.canvas.height, 2532);
   h.tick();
   assert.ok(h.texts.includes('初次体验'));
-  assert.equal(h.textPositions.find(item => item.text === '初次体验')?.y, 64, 'title shares the capsule vertical center below the notch');
+  // The plate is centred on the capsule; its words sit on the plate's clay face, at most 2 px above (0.7.3).
+  assert.ok(Math.abs((h.textPositions.find(item => item.text === '初次体验')?.y ?? 0) - 64) <= 2, 'title shares the capsule vertical center below the notch');
   assert.ok(h.texts.includes('填满整行或整列即可消除'));
   assert.ok(!h.texts.some(text => /分数|金币|最高分/.test(text)));
   assert.ok(!h.texts.some(text => ['撤回', '重来'].includes(text)));
@@ -221,7 +222,8 @@ test('小游戏发布bundle无需DOM即可启动绘制，触摸落子及后台�
   for (let i = 0; i < 6; i++) await Promise.resolve();
   h.tick();
   assert.ok(h.texts.includes('初次体验'));
-  assert.equal(h.textPositions.find(item => item.text === '初次体验')?.y, 64, 'Mini Game title shares the capsule vertical center');
+  // The plate is centred on the capsule; its words sit on the plate's clay face, at most 2 px above (0.7.3).
+  assert.ok(Math.abs((h.textPositions.find(item => item.text === '初次体验')?.y ?? 0) - 64) <= 2, 'Mini Game title shares the capsule vertical center');
   assert.ok(h.texts.includes('填满整行或整列即可消除'));
   assert.ok(!h.texts.some(text => /分数|金币|最高分/.test(text)));
   assert.ok(!h.texts.some(text => ['撤回', '重来'].includes(text)));

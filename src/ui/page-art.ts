@@ -1,4 +1,5 @@
 import { PAGE_SPRITES, type PageSprite } from './pages-data.ts';
+import { PAGE_FACES } from './page-faces.ts';
 import { pagePack, type ArtPack } from './packs.ts';
 
 type ImageHandle = { src: string; onload: (() => void) | null; onerror: (() => void) | null };
@@ -86,6 +87,19 @@ export class PageArt {
     return { w, h };
   }
 
+  /**
+   * Height of the middle of a frame's clay face (src/ui/page-faces.ts: from its top to its darker lower lip) when the
+   * frame fills the w × h box at y: nine-sliced as nine() draws it, or `whole` when drawn by fit() or draw(). Words and
+   * label groups sit there, not on the middle of the box with its lip (user 2026-11-27: words not centred).
+   */
+  faceMiddle(name: PageSprite, y: number, w: number, h: number, whole = false) {
+    const shown = this.pick(name), face = PAGE_FACES[shown ?? name] ?? PAGE_FACES[name];
+    if (!shown || !face) return y + h / 2;
+    const s = PAGE_SPRITES[shown] as Sprite, middle = (face[0] + face[1]) / 2;
+    if (whole || !s.insets) return y + h * middle / s.h;
+    const [, t, , b] = s.insets, k = this.nineScale(name, w, h)!;
+    return y + (middle < t ? middle * k : middle > s.h - b ? h - (s.h - middle) * k : t * k + (middle - t) / (s.h - t - b) * (h - (t + b) * k));
+  }
   /** Page units per art pixel of the corners nine() draws `name` with in a w × h box; null without the art. */
   nineScale(name: PageSprite, w: number, h: number) {
     const shown = this.pick(name);

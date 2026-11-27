@@ -169,7 +169,8 @@ try {
   });
   const hintLabel = hintLabels.labels.find(label => label.text === '提示方块');
   assert.ok(hintLabel, 'the candidate tray explicitly identifies the hinted piece');
-  assert.equal(hintLabel.x, hintLabels.slot.x + hintLabels.slot.w / 2);
+  // Centred by its ink (0.7.3), so off the slot's middle by no more than the glyphs' side bearings.
+  assert.ok(Math.abs(hintLabel.x - (hintLabels.slot.x + hintLabels.slot.w / 2)) <= 1.5, `hint label centred on its slot (${hintLabel.x})`);
   assert.ok(hintLabels.labels.some(label => new RegExp(`第\\s*${hintLabels.index + 1}\\s*块`).test(label.text)), 'the hint message names the exact candidate slot');
   assert.ok(hintLabels.strokes.includes(hintLabel.color), 'the candidate label color is also used by the hint outlines');
   await page.screenshot({ path: '.local/qa/economy-hint-same-shape-colors.png' });

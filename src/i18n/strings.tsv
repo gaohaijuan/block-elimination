@@ -212,7 +212,7 @@ zh-Hans	en	zh-Hant	ja	ko	es	pt-BR	fr	de	it	ru	tr	id	th	vi
 下一关	Next level	下一關	次のステージ	다음 레벨	Siguiente nivel	Próxima fase	Niveau suivant	Nächstes Level	Livello successivo	Следующий	Sonraki bölüm	Level berikutnya	ด่านถัดไป	Màn tiếp theo
 剩余方块都没有可放位置	No room left for the pieces	剩餘方塊都沒有可放位置	残りのブロックを置く場所がありません	남은 블록을 놓을 곳이 없어요	No queda sitio para las piezas	Não há espaço para as peças	Plus de place pour les pièces	Kein Platz mehr für die Teile	Non c'è spazio per i pezzi	Фигурам больше некуда встать	Parçalar için yer kalmadı	Tidak ada tempat untuk balok	ไม่มีที่วางบล็อกที่เหลือ	Hết chỗ cho các khối
 腾出空间，继续本关	Make room and keep playing	騰出空間，繼續本關	スペースを空けて続行	공간을 비우고 계속하세요	Haz sitio y sigue jugando	Abra espaço e continue	Fais de la place et continue	Platz schaffen und weiterspielen	Fai spazio e continua	Освободите место и продолжайте	Yer aç ve devam et	Buat ruang dan lanjutkan	เคลียร์ที่ว่างแล้วเล่นต่อ	Dọn chỗ và chơi tiếp
-看视频复活	Watch video to revive	看影片復活	動画を見て復活	영상 보고 부활	Vídeo para revivir	Vídeo para reviver	Vidéo pour revivre	Video: wiederbeleben	Video per rinascere	Видео — ожить	Videoyla canlan	Video untuk hidup	ดูวิดีโอเพื่อชุบชีวิต	Xem video để hồi sinh
+看视频复活	Watch video to revive	看影片復活	動画を見て復活	영상 보고 부활	Vídeo para revivir	Vídeo para reviver	Vidéo pour revivre	Video: wiederbeleben	Video per rinascere	Видео — ожить	Videoyla canlan	Video untuk hidup	ดูวิดีโอชุบชีวิต	Xem video để hồi sinh
 本关无法复活	Can't revive here	本關無法復活	ここでは復活不可	여기선 부활 불가	No se puede revivir	Não dá para reviver	Pas de résurrection	Keine Wiederbelebung	Niente rinascita qui	Ожить нельзя	Burada canlanılamaz	Tak bisa hidup lagi	ชุบชีวิตไม่ได้	Không thể hồi sinh
 使用 ×{0}	Use ×{0}	使用 ×{0}	使う ×{0}	사용 ×{0}	Usar ×{0}	Usar ×{0}	Utiliser ×{0}	Nutzen ×{0}	Usa ×{0}	Исп. ×{0}	Kullan ×{0}	Pakai ×{0}	ใช้ ×{0}	Dùng ×{0}
 获取	Get	獲取	入手	받기	Obtener	Obter	Obtenir	Holen	Ottieni	Получить	Al	Dapatkan	รับ	Nhận
@@ -300,7 +300,7 @@ zh-Hans	en	zh-Hant	ja	ko	es	pt-BR	fr	de	it	ru	tr	id	th	vi
 领取	Claim	領取	受け取る	받기	Recoger	Pegar	Récupérer	Abholen	Riscuoti	Забрать	Al	Ambil	รับ	Nhận
 去完成	Go	去完成	挑戦	하러 가기	Ir	Ir	Aller	Los	Vai	Вперёд	Git	Ayo	ไปเลย	Đi
 任务	Tasks	任務	タスク	과제	Tareas	Tarefas	Tâches	Aufgaben	Compiti	Задания	Görevler	Tugas	ภารกิจ	Nhiệm vụ
-双倍领取	Claim ×2	雙倍領取	×2で受け取る	×2 받기	Recoger ×2	Pegar ×2	Récupérer ×2	×2 abholen	Riscuoti ×2	Забрать ×2	×2 al	Ambil ×2	รับ ×2	Nhận ×2
+双倍领取	Claim ×2	雙倍領取	2倍受取	×2 받기	Recoger ×2	Pegar ×2	Doubler	×2 abholen	Riscuoti ×2	Забрать ×2	×2 al	Ambil ×2	รับ ×2	Nhận ×2
 3倍领取	Claim ×3	3倍領取	×3で受け取る	×3 받기	Recoger ×3	Pegar ×3	Récupérer ×3	×3 abholen	Riscuoti ×3	Забрать ×3	×3 al	Ambil ×3	รับ ×3	Nhận ×3
 免费3倍	Free ×3	免費3倍	無料で×3	무료 ×3	Gratis ×3	Grátis ×3	Gratuit ×3	Gratis ×3	Gratis ×3	Бесплатно ×3	Ücretsiz ×3	Gratis ×3	ฟรี ×3	Miễn phí ×3
 恢复购买	Restore Purchases	恢復購買	購入を復元	구매 복원	Restaurar compras	Restaurar compras	Restaurer les achats	Käufe wiederherstellen	Ripristina acquisti	Восстановить покупки	Satın alımları geri yükle	Pulihkan pembelian	กู้คืนการซื้อ	Khôi phục giao dịch
