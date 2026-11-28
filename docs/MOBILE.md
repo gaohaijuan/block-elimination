@@ -39,7 +39,11 @@
   - 发放仍按订单令牌去重,取消(查不到订单)和待付款(状态 2)都不发;发放存档后才 consume/acknowledge,失败的下次查询再补。
 
   回归测试:`tests/billing-concurrency.test.ts` 和 `npm run test:store` 第 9 段。第 9 段覆盖五种情况:已付款但报取消(订单 1.5 秒后才列出)、回调丢失、真取消、待付款后批准、正常购买,外加重复回前台、两次恢复、切后台。去掉这次的改动,第 9 段会在等 +600 时超时。
-- **数据统计**:`src/services/analytics.ts` 已埋点(level_start / level_end / endless_end / tutorial_complete / ad_rewarded / ad_interstitial / shop_open / purchase_granted)。要真正上报:建 Firebase 项目(公司账号)→ 下载 `google-services.json` 放进 `android/app/` → `npm i @capacitor-firebase/analytics@7.5.0 firebase` → `npx cap sync android`。没装之前什么都不发。
+- **数据统计**(0.7.9 起):Firebase 项目 `block-spree-660c6`(独立于 Play 游戏服务的 Cloud 项目,删 Firebase 不会连带删云存档登录),登记了正式包 `com.tengdagames.blockspree` 和测试包 `dev.blockspree.debug` 两个应用;插件 `@capacitor-firebase/analytics` 7.5.0,统计库 23.2.0(`variables.gradle`)。
+  - 埋点(`src/services/analytics.ts`):level_start / level_end / endless_end / tutorial_complete / ad_rewarded / ad_interstitial / shop_open / purchase_granted;不带个人信息,不设用户 ID。AdMob 已关联 Firebase 并开了展示层级收入,广告 SDK 自动记 ad_impression(含估算收入)。
+  - **谁被统计**和广告同一规则:`adGate.eligibility().ads` 为真才开(年龄未知、未满 13、所在国没规则的青少年都不收集,事件直接丢弃不排队);回到前台国家变了立即跟着开关。清单里默认关收集、关 ADID、拒绝广告存储/广告用户数据/广告个性化,开启前再把三项广告同意设为拒绝,统计永不用于广告。
+  - **`google-services.json` 不进公开仓库**(`android/.gitignore`):放在 `android/app/`,备份在本机 `.local/`,丢了从 Firebase 控制台 › 项目设置 › 你的应用重新下载(含两个应用)。正式包缺它或里面没有正式包名会被 `checkStoreRelease` 拦下。
+  - 测试:`tests/analytics.test.ts`、`npm run test:analytics`(真实年龄屏+年龄判定+替身插件);核包检查两个包各带自己包名的 Firebase 应用。
 - **返回键**:`@capacitor/app` 的 backButton → `GameApp.back()`:先关弹窗/页面,游戏中打开暂停菜单,主页上才退出 App。
 - **目标版本**:compileSdk / targetSdk 36(Google Play 2026-08-31 起的要求),需要 SDK platform 36。target 35 起强制全面屏:`capacitor.config.json` 的 `adjustMarginsForEdgeToEdge: "force"` 让网页避开状态栏和导航栏,栏位显示页面杏色(`colors.xml` gameBackground #EBC5AF,0.5.0 起)。
 - **图标与启动图**(0.5.0 起):用户 2026-11-25 定 I07_3(赤陶纯色底、3×3 黏土方块、中间一横一竖五块十字炸开)。`store/icon_512.png` 是 Play 的 512 高清图标,`store/feature_graphic.png` 是 1024×500 置顶大图(L2 Logo)。`npm run mobile:icons` 由 icon_512 生成桌面图标:旧版满版、圆形版缩到 86% 再裁圆、自适应图标前景缩到 60%(圆形和圆角方形遮罩下四角方块都完整),底色 #D98060;启动图是 L2 Logo 放在杏色上。

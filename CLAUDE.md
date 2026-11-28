@@ -19,5 +19,5 @@
 - 简单的活新开 Windows 本机 Codex 窗口(gpt-6.2-astra,推理极高 xhigh)去做,我派活并验收;复杂的活我自己做(2026-11-28)。
 
 ## 验证
-- `npm test`(单测)+ 全部冒烟:`npm run test:<ui|powerups|tutorial|visual|destructive|economy|store|tasks|rewarded|frames|resume|layout|design-states|timer-vfx|rotation-icon|convenience|text|cloud|age|levels>`(Playwright 需 PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/google/chrome/chrome)。
+- `npm test`(单测)+ 全部冒烟:`npm run test:<ui|powerups|tutorial|visual|destructive|economy|store|tasks|rewarded|frames|resume|layout|design-states|timer-vfx|rotation-icon|convenience|text|cloud|age|analytics|levels>`(Playwright 需 PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/google/chrome/chrome)。
 - 出包:JAVA_HOME=/home/dev/toolchains/jdk-21.0.13.1+2、ANDROID_HOME=/home/dev/toolchains/android-sdk;`npm run mobile:apk`(测试 APK,Google 测试广告)、`npm run mobile:release`(未签名正式 AAB);`npm run mobile:check -- <apk> <aab>` 核包。

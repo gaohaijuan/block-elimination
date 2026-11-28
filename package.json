@@ -1,6 +1,6 @@
 {
   "name": "block-elimination",
-  "version": "0.7.8",
+  "version": "0.7.9",
   "private": true,
   "type": "module",
   "description": "8×8 纯 Canvas 2D 方块消除游戏，含无尽挑战与200关闯关模式",
@@ -32,6 +32,7 @@
     "test:text": "node scripts/text-audit.mjs",
     "test:cloud": "node scripts/cloud-smoke.mjs",
     "test:age": "node scripts/age-smoke.mjs",
+    "test:analytics": "node scripts/analytics-smoke.mjs",
     "store:shots": "node scripts/store-shots.mjs",
     "mobile:icons": "node scripts/mobile-icons.mjs",
     "mobile:sync": "npm run build && cap sync android",
@@ -52,9 +53,11 @@
   },
   "dependencies": {
     "@capacitor-community/admob": "^7.2.0",
+    "@capacitor-firebase/analytics": "7.5.0",
     "@capacitor/android": "^7.6.10",
     "@capacitor/app": "^7.1.2",
     "@capacitor/core": "^7.6.10",
-    "@capgo/native-purchases": "^7.19.3"
+    "@capgo/native-purchases": "^7.19.3",
+    "firebase": "11.10.0"
   }
 }

@@ -14,6 +14,13 @@
         <meta-data
             android:name="com.google.android.gms.games.APP_ID"
             android:value="@string/game_services_project_id" />
+        <!-- Firebase Analytics (docs/MOBILE.md「数据统计」): off until the age answer allows it (src/services/analytics.ts
+             turns it on); never used for ads, so no advertising ID, no ad storage or ad personalisation signals. -->
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+        <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_ad_storage" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_ad_user_data" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_ad_personalization_signals" android:value="false" />
         <!-- Google's published AdMob test app id: debug builds only ever request test ads (docs/MOBILE.md). -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"

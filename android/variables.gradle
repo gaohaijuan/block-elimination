@@ -19,4 +19,6 @@ ext {
     // the plugins compile with this Kotlin (the AdMob plugin and Capacitor read kotlin_version from here).
     kotlin_version = '2.3.21'
     umpVersion = '4.0.0'
+    // Firebase Analytics for @capacitor-firebase/analytics (its own default is 22.2.0; 23.x matches the ads SDK era).
+    firebaseAnalyticsVersion = '23.2.0'
 }

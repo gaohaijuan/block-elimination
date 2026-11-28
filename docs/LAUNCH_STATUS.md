@@ -7,13 +7,14 @@
 | 项 | 状态 |
 |---|---|
 | 正式包配置 | `store-release.json`:包名、AdMob 应用与两个广告位、Play 游戏服务项目(0.7.7 起) |
-| 最新候选 | 0.7.8(708):未签名 AAB + 同源测试 APK;设置里有「隐私政策」一行;核包 25 项全过(`npm run mobile:check`) |
+| 最新候选 | 0.7.9(709):未签名 AAB + 同源测试 APK;设置里有「隐私政策」;Firebase 统计;核包 27 项全过(`npm run mobile:check`) |
 | 分龄广告(#26) | 0.7.6 起,见 `docs/ADS_AGE.md` |
 | 云存档 | 0.7.4 起代码就绪,0.7.7 正式包带上 Play 游戏服务项目 |
 | 商店文字 | `store/listing.json`,15 种语言,已测 Play 长度限制 |
 | 商店截图 | `npm run store:shots`,每语种 5 张 1080×1920 |
 | 图标 / 置顶大图 | `store/icon_512.png`、`store/feature_graphic.png` |
-| 隐私政策 | **已上线**:https://tengda-games-studio.pages.dev/games/block-spree/privacy/en/ 和 `/zh/`(0.7.7,2026-11-28 生效)。源文件 `store/privacy/privacy-{en,zh}.html` |
+| 隐私政策 | **已上线**:https://tengda-games-studio.pages.dev/games/block-spree/privacy/en/ 和 `/zh/`(0.7.9 版,含使用统计一节,2026-11-29 生效)。源文件 `store/privacy/privacy-{en,zh}.html` |
+| 数据统计 | 0.7.9 起 Firebase(项目 block-spree-660c6),和广告同一年龄规则;AdMob 已关联、开了展示层级收入;GA 数据保留 2 个月、Google 信号关。见 `docs/MOBILE.md`「数据统计」 |
 
 ## 隐私页怎么更新
 
@@ -21,9 +22,9 @@
 
 ## 下一步
 
-1. ~~0.7.8:设置里接「隐私政策」~~ 已完成(0.7.8)。接着 0.7.9:Firebase 统计(含广告展示/收入),隐私政策补统计段落并重新部署。
+1. ~~0.7.8 隐私政策行、0.7.9 Firebase 统计 + 隐私政策重新部署~~ 已完成。
 2. 用上传密钥签名 AAB(Play 应用签名已开启,上传密钥只放在签名用的 Windows 机器上,不进仓库),核对签名证书指纹与后台登记的上传证书一致。
-3. Play 后台:上传到内部测试 → 看发布前报告;应用内容填隐私政策网址、数据安全(出生年月与国家只在本机判定)、广告、目标受众 13+、内容分级;主要商品详情按 `store/listing.json` 和截图逐语种填。
+3. Play 后台:上传到内部测试 → 看发布前报告;应用内容填隐私政策网址、数据安全(按 `docs/PLAY_CONSOLE.md` 第 4 节,含 Firebase 五行;出生年月与国家只在本机判定)、广告、目标受众 13+、内容分级;主要商品详情按 `store/listing.json` 和截图逐语种填。
 4. 云存档:Play 游戏服务里登记应用签名与上传证书 SHA-1、开 Saved Games、加测试员,用内测轨道包验同步/恢复/冲突。
 5. 真机:按 `docs/MOBILE_TEST.md` 第 7 节逐档看广告(年龄 × 国家),第 6.8 节看云存档。
 6. 正式轨道:国家/地区 = 海外全部 + 其他(除中国大陆),提交审核。
