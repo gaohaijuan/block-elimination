@@ -59,12 +59,14 @@
 | 应用活动 → 应用互动 | 是 | 是 | 必需 | 广告或营销、分析、防欺诈 | AdMob(启动、点击、视频播放);Firebase(页面、会话、我们埋的 level_start 等事件) |
 | 应用信息和性能 → 诊断信息 | 是 | 是 | 必需 | 广告或营销、分析、防欺诈 | AdMob(启动耗时、卡顿率、耗电) |
 | 设备或其他 ID | 是 | 是 | 必需 | 广告或营销、分析、防欺诈 | AdMob(广告 ID、应用集 ID);Firebase(应用实例 ID;清单已关 ADID 收集,不取广告 ID) |
-| 财务信息 → 购买记录 | 是 | 否 | 必需 | 分析 | 0.7.9 起要勾:Firebase 自动记内购事件,我们的 purchase_granted 也带商品 ID |
+| 财务信息 → 购买记录(后台叫「交易记录」) | 是 | 否 | 必需 | 应用功能、分析 | Firebase 自动记内购事件,我们的 purchase_granted 也带商品 ID;云存档里带内购到账记录 |
+| 个人信息 → 用户 ID | 是 | 否 | 可选 | 应用功能 | Play 游戏服务登录身份(云存档按玩家账号存取);不登录 Play 游戏就没有 |
+| 应用活动 → 其他操作 | 是 | 否 | 可选 | 应用功能 | 云存档的游戏进度(Play 游戏「已存游戏」,存在玩家 Google 账号下) |
 
 - “分享”按保守口径勾:AdMob 把数据用于 Google 自己的跨应用广告,不算“服务提供商代处理”。Firebase 只作为我们的统计服务商,本身不算分享。
 - **不勾**“财务信息 → 付款信息”:付款由 Google Play 直接向玩家收,游戏碰不到卡号。
-- **不勾**“个人信息”:没有姓名、邮箱、账号;Firebase 不设置用户 ID,Google 信号保持关闭。
-- 0.7.9 起正式包带 Firebase 统计(项目 block-spree-660c6),上面五行都要勾;Firebase 不用于广告(广告存储/广告用户数据/广告个性化都拒绝,Google 信号未开)。
+- 个人信息只勾“用户 ID”(Play 游戏登录,云存档用):没有姓名、邮箱,游戏自己不建账号;Firebase 不设置用户 ID,Google 信号保持关闭。依据 Play 游戏服务数据披露:https://developer.android.com/games/pgs/data-collection
+- 2026-11-29 已按上表在后台提交(七种数据类型)。0.7.9 起正式包带 Firebase 统计(项目 block-spree-660c6);Firebase 不用于广告(广告存储/广告用户数据/广告个性化都拒绝,Google 信号未开)。
 
 ## 5. 内购商品(Play 后台 → 一次性商品;id 一字不差,默认语言英文)
 名称 ≤ 55 字、描述 ≤ 200 字。超值礼包的描述必须写 **Once per save**:限购按本机存档,卸载重装、清除数据或换机后可以再买,不能写成每个账号一次。游戏里礼包卡上的小角标“限购1次 / Limit 1”保留。
@@ -124,7 +126,7 @@ Free preview of all 8 in-app products (no purchase, no account, repeatable):
 5. 把项目 ID 交给开发(配置页上的一串数字)。由开发填进 `store-release.json` 的 `playGamesProjectId`,出下一个候选。
 6. 正式发布时,在 Play 游戏服务里也点「发布」。
 - 测试只能用 Play 内测轨道下载的包。调试包的包名是 dev.blockspree.debug,和项目不符,登录不了。
-- 数据安全表:存档由 Google Play 游戏保存在玩家的 Google 账号下,我们的服务器不接收任何数据。具体怎么填由统筹按 Play 后台的说明确认。
+- 数据安全表:存档由 Google Play 游戏保存在玩家的 Google 账号下,我们的服务器不接收任何数据;按 §4 勾「用户 ID」和「其他操作」(收集、不分享、可选、应用功能)。
 
 ## 7b. 年龄与广告(0.7.6 起,docs/ADS_AGE.md)
 
