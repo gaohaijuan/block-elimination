@@ -76,6 +76,9 @@ try {
   line('no age or country test override', !releaseJs.includes('wood-blocks.age-test'));
   const dex = readdirSync(path.join(release, 'base/dex')).map(f => readFileSync(path.join(release, 'base/dex', f), 'latin1')).join('');
   line('ads SDK with the TEEN age treatment, set by the app', dex.includes('setAgeRestrictedTreatment') && dex.includes('AdConsentPlugin'));
+  // Cloud save (docs/MOBILE.md「云存档」): the release carries store-release.json's Play Games project (compared, not printed).
+  const games = JSON.parse(readFileSync(new URL('../store-release.json', import.meta.url), 'utf8')).playGamesProjectId;
+  line('Play Games project for the cloud save', !!games && readFileSync(path.join(release, 'base/resources.pb'), 'latin1').includes(String(games)));
   await page(releasePublic);
   rmSync(release, { recursive: true, force: true });
 
@@ -87,6 +90,9 @@ try {
   const debug = unpack(apk);
   const ids = publishers(readFileSync(path.join(debug, 'assets/public/app.js'), 'utf8') + (aapt ? execFileSync(aapt, ['dump', 'xmltree', '--file', 'AndroidManifest.xml', apk], { encoding: 'utf8' }) : ''));
   line('only Google test ad IDs in the page code and manifest', ids.size > 0 && [...ids].every(id => id === TEST_PUBLISHER), `${ids.size} publisher`);
+  // The QA app's package is not the Play Games project's: it carries no project, so its cloud save row stays hidden.
+  const gamesId = JSON.parse(readFileSync(new URL('../store-release.json', import.meta.url), 'utf8')).playGamesProjectId;
+  line('no Play Games project (debug package cannot sign in)', !gamesId || !readFileSync(apk, 'latin1').includes(String(gamesId)));
   line('QA test country and age reset (diagnostics page)', readFileSync(path.join(debug, 'assets/public/app.js'), 'utf8').includes('wood-blocks.age-test'));
   await page(path.join(debug, 'assets/public'));
   rmSync(debug, { recursive: true, force: true });

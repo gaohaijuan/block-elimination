@@ -21,7 +21,8 @@ const server = serve(0); await once(server, 'listening');
 const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}) });
 // 405×720 logical at 8/3 = 1080×1920, Play's usual phone size (9:16).
 const VIEW = { width: 405, height: 720 }, SCALE = 8 / 3;
-const done = 30, playLevel = LEVELS.find((level, i) => i >= done && level.mechanic === 'crates') ?? LEVELS[done];
+// A player some way in, now on the first crates level after level 30 (the next one to play, so it is open).
+const playIndex = Math.max(30, LEVELS.findIndex((level, i) => i >= 30 && level.mechanic === 'crates')), done = playIndex, playLevel = LEVELS[playIndex];
 let count = 0;
 try {
   for (const lang of langs) {
@@ -45,10 +46,10 @@ try {
       count++;
     };
     await shot('1-home.png', g => { g.goHome(); g.overlay = null; g.invalidate(); });
-    await shot('2-map.png', g => { g.overlay = null; g.openLevels(); g.scrollMapTo(28); g.invalidate(); });
+    await shot('2-map.png', g => { g.overlay = null; g.openLevels(); g.invalidate(); });
     // Real play: moves by the game's own rules, preferring ones that clear; stop right after a clear.
     await page.evaluate(id => {
-      const g = window.__game; g.overlay = null; g.startLevel(id); g.overlay = null;
+      const g = window.__game; g.overlay = null; g.startLevel(id); g.overlay = null; g.screen = 'game'; window.__playId = id;
       const fits = (board, piece, x, y) => piece.cells.every(c => x + c.x >= 0 && y + c.y >= 0 && x + c.x < 8 && y + c.y < 8 && board[y + c.y][x + c.x] === 0);
       const lines = (board, piece, x, y) => {
         const b = board.map(row => row.slice());
@@ -72,10 +73,11 @@ try {
         if (best.score >= 100 && ++cleared >= 2 && move >= 6) break;
       }
     }, playLevel.id);
-    await page.waitForTimeout(160);
+    // After the clear's effects settle: the board, goals and tray as the player sees them between moves.
+    await page.waitForTimeout(1400);
     await page.screenshot({ path: path.join(dir, '3-play.png') }); count++;
     await shot('4-win.png', g => {
-      g.overlay = null; g.startLevel(g.levelDefinition?.id ?? g.state.level?.id); g.overlay = null;
+      g.overlay = null; g.startLevel(window.__playId); g.overlay = null; g.screen = 'game';
       for (const goal of g.levelDefinition.goals) { if (goal.kind === 'lines') g.state.lines = goal.target; else if (goal.kind === 'crates') g.state.level.crates = goal.target; else if (goal.kind === 'gems') g.state.level.gems = goal.target; }
       g.economy = { ...g.economy, levels: { ...g.economy.levels, [g.levelDefinition.id]: undefined }, claimedRuns: [], doubledRuns: [], pendingDoubles: [] };
       g.state = { ...g.state, score: 4860, status: 'won' }; g.finishCampaignVictory(); g.resultAt = Date.now() - 4000; g.particles = [];
