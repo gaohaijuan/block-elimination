@@ -27,10 +27,14 @@ export function progressOf(saves: Saves): number {
   const best = Number(saves[BEST_SCORE_KEY]) || 0;
   return completed * 10_000_000 + Math.min(9_999, stars) * 1_000 + Math.min(999, Math.floor(best / 100));
 }
-/** Nothing worth keeping yet: a new install (no levels, stars, best, purchases or coins). */
+/**
+ * Nothing worth keeping yet: a new install (no levels, stars, best or coins, no super pack). "No ads" does not count: Play
+ * hands it back to every install of the account at launch, often before the cloud answers (Redmi, 709 reinstall), and a
+ * restore keeps it (the cloud has it, or the next check grants it again). Every other product adds coins.
+ */
 export function isFresh(saves: Saves): boolean {
   const economy = sanitizeEconomy(saves[ECONOMY_STORAGE_KEY] ?? null);
-  return progressOf(saves) === 0 && economy.coins === 0 && economy.purchases.tokens.length === 0 && !economy.purchases.noAds;
+  return progressOf(saves) === 0 && economy.coins === 0 && !economy.purchases.superPack;
 }
 /** A saved game's text, or null when it is empty or not ours. */
 export function readCopy(data: string): CloudCopy | null {

@@ -80,6 +80,14 @@ try {
   assert.equal(JSON.parse(after['wood-blocks.economy.v1']).coins, 300);
   await page.close();
 
+  // 1b. A reinstall where Play handed "no ads" back before the cloud answered (Redmi, 709): still restored by itself, no offer.
+  const empty = JSON.parse(saves(0, 0)['wood-blocks.economy.v1']);
+  page = await open({ local: { 'wood-blocks.economy.v1': JSON.stringify({ ...empty, purchases: { tokens: ['play-token'], noAds: true, superPack: false } }) }, cloud: saves(7, 300) });
+  await page.waitForFunction(() => window.__game.campaignProgress.completed.length === 7, null, { timeout: 8000 });
+  assert.deepEqual(await progress(page), { levels: 7, coins: 300 });
+  assert.ok(!(await page.evaluate(() => window.__game.hits.some(h => h.id === 'cloudRestore'))), 'no offer for a fresh install with "no ads"');
+  await page.close();
+
   // 2. Progress on the phone, an empty cloud: uploaded; several saves in a row make one upload.
   page = await open({ local: saves(3, 50) });
   await page.waitForFunction(() => window.__cloud.load().writes === 1);
@@ -146,7 +154,7 @@ try {
   await page.close();
 
   assert.deepEqual(errors, []);
-  console.log('Cloud smoke passed: a reinstall restored from the cloud, progress uploaded (several saves one upload, at once when leaving), a cloud further along offered (keep overwrites, restore replaces), settings row signs in and syncs, the free preview never uploaded, no row without Play Games.');
+  console.log('Cloud smoke passed: a reinstall restored from the cloud (also when Play gave "no ads" back first), progress uploaded (several saves one upload, at once when leaving), a cloud further along offered (keep overwrites, restore replaces), settings row signs in and syncs, the free preview never uploaded, no row without Play Games.');
 } finally {
   await browser?.close();
   server.close();

@@ -21,6 +21,14 @@ test('a save is worth its levels, then stars, then best score; a new install is 
   assert.deepEqual(readCopy(JSON.stringify({ v: 1, at: 5, saves: { [BEST_SCORE_KEY]: '10', other: 'x' } }))?.saves[BEST_SCORE_KEY], '10');
 });
 
+test('a new install Play already gave "no ads" back to is still fresh and restores without asking', () => {
+  const noAds = (coins: number, superPack = false): Saves => ({ [ECONOMY_STORAGE_KEY]: JSON.stringify({ ...sanitizeEconomy(null), coins, purchases: { tokens: ['play-token'], noAds: true, superPack } }) });
+  assert.ok(isFresh(noAds(0)));
+  assert.equal(decide(noAds(0), copy(saves(5))), 'restore');
+  assert.ok(!isFresh(noAds(600)), 'a coin pack bought before the cloud answered is kept: the player chooses');
+  assert.ok(!isFresh(noAds(0, true)), 'a super pack too');
+});
+
 test('restore a new install, offer a cloud that got further, upload a phone that is as far or further', () => {
   assert.equal(decide({}, copy(saves(5))), 'restore');
   assert.equal(decide(saves(2), copy(saves(5))), 'offer');
