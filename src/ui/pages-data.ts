@@ -81,6 +81,7 @@ export const PAGE_SPRITES = {
   icon_language: { file: 'icon_language.png', w: 96, h: 98 },
   icon_privacy: { file: 'icon_privacy.png', w: 96, h: 107 },
   icon_restore: { file: 'icon_restore.png', w: 101, h: 96 },
+  icon_cloud_save: { file: 'icon_cloud_save.png', w: 119, h: 96 },
   icon_chevron: { file: 'icon_chevron.png', w: 90, h: 147 },
   row_lang: { file: 'row_lang.png', w: 908, h: 180, insets: [90, 69, 90, 69] },
   row_lang_on: { file: 'row_lang_on.png', w: 727, h: 180, insets: [90, 69, 90, 69] },

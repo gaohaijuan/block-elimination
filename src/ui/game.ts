@@ -3691,7 +3691,7 @@ export class GameApp {
       ...(privacy ? [{ id: 'privacy', icon: 'icon_privacy' as PageSprite, label: tx('隐私选项') }] : []),
       ...(this.options.privacyPolicyUrl ? [{ id: 'policy', icon: 'icon_privacy' as PageSprite, label: tx('隐私政策') }] : []),
       ...(restore ? [{ id: 'restore', icon: 'icon_restore' as PageSprite, label: tx('恢复购买') }] : []),
-      ...(cloud?.available ? [{ id: 'cloud', icon: 'cloud_small' as PageSprite, label: tx('云存档'), value: cloud.busy ? tx('同步中…') : !cloud.signedIn ? tx('未登录')
+      ...(cloud?.available ? [{ id: 'cloud', icon: 'icon_cloud_save' as PageSprite, label: tx('云存档'), value: cloud.busy ? tx('同步中…') : !cloud.signedIn ? tx('未登录')
         : cloud.syncedAt ? tx('已同步 {0}', new Date(cloud.syncedAt).toTimeString().slice(0, 5)) : tx('已开启') }] : []),
       // A skipped birth-month question can be answered here; an answer stays as it is.
       ...(this.options.ageGate && this.ageState !== 'answered' ? [{ id: 'ageOpen', icon: 'icon_privacy' as PageSprite, label: tx('出生年月'), value: tx('未填写') }] : []),

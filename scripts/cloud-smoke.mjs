@@ -124,6 +124,17 @@ try {
   page = await open({ local: saves(2, 20), signedIn: false });
   await page.evaluate(() => { const g = window.__game; g.overlay = null; g.openPage('homeSettings'); g.draw(); });
   assert.ok((await page.evaluate(() => window.__game.hits.map(h => h.id))).includes('cloud'), 'a cloud save row');
+  // Every settings row draws its own settings icon; the cloud row's was a cream map cloud, lost on the cream row (Redmi, 709).
+  await page.waitForFunction(() => window.__game.pageArt.has?.('icon_cloud_save') ?? true);
+  const icons = await page.evaluate(() => {
+    const g = window.__game, art = g.pageArt, fit = art.fit, drawn = [];
+    art.fit = function (c, name, ...rest) { const out = fit.call(this, c, name, ...rest); drawn.push([name, out?.w ?? 0]); return out; };
+    try { g.draw(); } finally { art.fit = fit; }
+    return drawn.filter(([name]) => name !== 'icon_chevron' && !/^toggle_|^row_|^btn_|^title|^plaque|^dialog|^panel|^frame|^leaf/.test(name));
+  });
+  const cloudIcon = icons.find(([name]) => /cloud/.test(name));
+  assert.deepEqual(cloudIcon?.[0], 'icon_cloud_save', `settings icons: ${JSON.stringify(icons)}`);
+  assert.ok(cloudIcon[1] > 0, 'the cloud save icon is drawn');
   await tap(page, 'cloud');
   await page.waitForFunction(() => window.__cloud.load().signIns === 1 && window.__cloud.load().writes === 1);
   assert.match(await page.evaluate(() => window.__game.toast.text), /云存档已开启/);
