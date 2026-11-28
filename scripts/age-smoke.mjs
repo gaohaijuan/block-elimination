@@ -168,7 +168,9 @@ try {
     'wood-blocks.economy.v1': JSON.stringify({ version: 1, coins: 500, inventory: { hint: 1, rotate: 1, refresh: 1, bomb: 0, bulldozer: 0 }, levels: {}, claimedRuns: [], doubledRuns: [], pendingDoubles: [], purchases: { tokens: ['t1'], noAds: true, superPack: false } }),
   } });
   assert.ok((await ids(page)).includes('ageSkip'), 'an old save is asked once too');
-  await tap(page, 'ageSkip');
+  // Android back on the question skips it, like its skip button.
+  assert.equal(await page.evaluate(() => window.__game.back()), true);
+  assert.equal(await page.evaluate(() => window.__ads.gate.state()), 'skipped');
   assert.equal(await page.evaluate(() => window.__game.campaignProgress.completed.length), 10, 'the save is kept');
   assert.equal(await adsOn(page), true, 'No Ads entries stay (free)');
   assert.equal(await page.evaluate(() => window.__game.requestReward('doubleCoins')), 'completed', 'a No Ads reward needs no video');

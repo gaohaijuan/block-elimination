@@ -13,11 +13,14 @@ This policy explains how the mobile game **Block Spree** ("the game") handles in
 
 ## Summary
 - You do not need an account to play, and we do not ask for your name, email address or other contact details.
-- Your game progress, coins, items and purchase records are stored only on your device.
+- Your game progress, coins, items and purchase records are stored on your device and, if you use Google Play Games, in your Play Games saved game.
+- The game asks for your birth month once (you may skip it) and keeps the answer only on your device; it decides which ads, if any, may be shown.
 - The game shows ads from Google AdMob and sells optional items through Google Play. These Google services collect some device data, as described below.
 
 ## Information stored on your device
-Your level progress, scores, coins, items, settings and the record of purchases already delivered are saved locally on your device. We do not receive this data. It is deleted when you uninstall the game or clear its data. Because we do not hold a copy, we cannot restore it if it is lost.
+Your level progress, scores, coins, items, settings and the record of purchases already delivered are saved locally on your device. We do not receive this data. It is deleted when you uninstall the game or clear its data, unless you keep a copy in Google Play Games (below).
+
+**Birth month and country (for ads).** The first time you open the game it asks for the month and year you were born; you may skip it. The answer stays on your device (it is not sent to us, to Google or to anyone else and is not part of the cloud save). The game also reads the country of your SIM card and mobile network on the device. Both are used only on your device to decide whether ads may be shown and how: no ads for players under 13 or whose age is not known; for players under 18, only where local rules allow, and then only non-personalised ads with teen protections; every ad is limited to content suitable for teens.
 
 ## Information collected by third-party services
 
@@ -30,6 +33,8 @@ Your level progress, scores, coins, items, settings and the record of purchases 
 Google may use this information to show ads based on your interests, according to your choices. See how Google uses information from apps that use its services: https://policies.google.com/technologies/partner-sites and Google's Privacy Policy: https://policies.google.com/privacy
 
 **Consent (Google User Messaging Platform).** If you are in the European Economic Area, the United Kingdom, Switzerland or another region where consent or opt-out choices are required, the game asks for your choices before any ad is requested. You can change them at any time under **Settings → Privacy options** in the game. If you decline, you can still play; ads are limited or not shown as your choices require.
+
+**Google Play Games (cloud save).** If you are signed in to Google Play Games, the game keeps a copy of your progress, coins, items and purchase records in your Play Games saved game, so it can come back after a reinstall or on another phone. Google stores it under your Google account; we do not receive it. You can delete it in the Google Play Games settings.
 
 **Google Play billing (purchases).** Purchases are processed by Google Play under Google's terms. We never see your payment card or billing details. The game receives the purchase confirmation from Google Play only to deliver your coins, items or "No Ads", and keeps that record on your device.
 
@@ -57,7 +62,7 @@ Depending on where you live (for example under the GDPR or the CCPA), you may ha
 Personalized advertising and related use of device identifiers rely on your consent. Running the game, delivering purchases, limited non-personalized advertising, fraud prevention and analytics rely on our legitimate interests in providing and improving a free game.
 
 ## Children
-The game is not directed at children under 13, and we do not knowingly collect personal information from them. If you believe a child has provided us with personal information, contact us and we will help remove it.
+The game is not directed at children under 13, and we do not knowingly collect personal information from them. Players who say they are under 13, or whose age is not known, see no ads at all: the ad service is not even started. If you believe a child has provided us with personal information, contact us and we will help remove it.
 
 ## Data retention and transfers
 We do not store personal data on our own servers. Google retains data under its own policies. Google may process data in the United States and other countries.

@@ -51,7 +51,11 @@
 |---|---|---|
 | play-services-ads | **25.5.0**(原 24.7.0) | 25.3.0 起有 `RequestConfiguration.Builder.setAgeRestrictedTreatment(AgeRestrictedTreatment.TEEN)`;25.5.0 要求 minSdk 24(本游戏 0.7.4 起已是 24) |
 | user-messaging-platform(UMP) | **4.0.0**(原 3.2.0) | play-services-ads 25 带的版本;AdConsentPlugin 用到的接口在 4.0.0 不变 |
-| @capacitor-community/admob | 7.2.0(不变) | 用 `variables.gradle` 的 `playServicesAdsVersion` 按 25.5.0 编译;它用的接口(RewardedAd、InterstitialAd、RequestConfiguration 旧 setter)在 25.x 仍在,编译通过 |
+| @capacitor-community/admob | 7.2.0(不变) | 用 `variables.gradle` 的 `playServicesAdsVersion` 按 25.5.0 编译;它用的接口(RewardedAd、InterstitialAd、RequestConfiguration 旧 setter)在 25.x 仍在,编译通过(只有它没用到的横幅代码有弃用警告) |
+| Kotlin(编译插件用) | **2.3.21**(插件默认 2.1.20) | play-services-ads 25.x 的元数据是 Kotlin 2.3,2.1 读不了(25.3.0/25.4.0 同样);`variables.gradle` 的 `kotlin_version` 统一给 AdMob 插件和 Capacitor;运行时 kotlin-stdlib 统一到 2.3.21 |
+| Play Billing / Play Games | 8.3.0 / 22.1.0(不变) | — |
+
+核实方法:`cd android && ./gradlew :app:dependencies --configuration releaseRuntimeClasspath`(0.7.6 实际解析:play-services-ads 25.5.0、UMP 4.0.0、kotlin-stdlib 2.3.21)。正式包检查 `npm run mobile:check` 多三项:正式包有年龄问询、没有测试国家开关、dex 里有 `setAgeRestrictedTreatment` 与 AdConsentPlugin。
 
 ## 6. QA(测试包 = Google 测试广告位)
 

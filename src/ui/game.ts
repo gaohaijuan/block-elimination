@@ -479,6 +479,8 @@ export class GameApp {
   back(): boolean {
     if (this.disposed) return false;
     if (this.booting || this.rewardBusy || this.buying) return true;
+    // The birth-month question on top: back skips it (as its own skip button), not the page under it.
+    if (this.ageAsk && this.screen === 'home' && this.overlay !== 'levels') { this.ageAction('ageSkip'); return true; }
     const o = this.overlay;
     this.pointerCancel();
     if (o === 'shop' && this.previewAsk) this.previewAsk = false;

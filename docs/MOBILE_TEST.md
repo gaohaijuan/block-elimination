@@ -130,3 +130,16 @@
 
 ## 回传
 把这张表填好(可直接在本文件下面写)和截图/录屏发回总指挥;不通过的项写清步骤,我按编号修。
+
+## 7. 广告按年龄 × 国家(0.7.6 起,docs/ADS_AGE.md)
+
+7.1 新装或清除年龄后进主页:先弹「你的出生年月」,开始时什么都没选;「确定」灰着,选完年代→年份→月份才可点;「重选」清空;「跳过」直接关。页面上没有任何年龄门槛的字样,答完也不提示。
+7.2 跳过:所有看视频入口消失(签到只剩普通签到、商城无免费金币、失败无看视频复活、结算无金币翻倍、道具只剩金币买),游戏照玩;诊断页「年龄与国家」= 不请求(age skipped),日志里没有 ads.initialize。设置里出现「出生年月 · 未填写」,可补答;答过后这一行消失。
+7.3 诊断页 → 测试国家选 US,清除年龄,答「当年−14 年 1 月」:入口出现;日志依次 consent → ads.configure teen -> rating=T treatment=TEEN → ads.initialize teen → ads.configure teen;逐个激励入口看完各发一次奖、提前关不发。
+7.4 同一档把测试国家改成 DE(或回桌面再回来):入口立即消失;已加载的插屏不再出现(日志 interstitial: dropped, eligibility changed)。改回 US 恢复。
+7.5 DE 答「当年−17 年」:放行 teen;IN 同年龄:不放行;未知国家:不放行。
+7.6 答「当年−9 年」(未满 13):任何国家都不放行,入口全无,日志无 ads.initialize。
+7.7 答 1990 年:任何国家(含未知)放行 adult,日志 ads.configure adult -> rating=T treatment=UNSPECIFIED。
+7.8 旧档升级(装 0.7.5 有进度和去广告 → 覆盖装 0.7.6):进度、金币、去广告都在;先问年龄;跳过后去广告的入口仍在且免看直接领,日志无 ads.initialize。
+7.9 正式包(内测轨道):诊断页不存在;`npm run mobile:check` 显示 "no age or country test override: yes"。
+
