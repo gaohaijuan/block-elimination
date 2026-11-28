@@ -1,0 +1,29 @@
+# 上架进度(2026-11-28)
+
+2026-11-28 起上架由本项目独立完成(不再经统筹)。本文是公开仓库里的进度表;签名机器、后台标签页等操作细节记在本机 `.local/RESUME.md`(不进仓库)。
+
+## 已完成
+
+| 项 | 状态 |
+|---|---|
+| 正式包配置 | `store-release.json`:包名、AdMob 应用与两个广告位、Play 游戏服务项目(0.7.7 起) |
+| 最新候选 | 0.7.7(707):未签名 AAB + 同源测试 APK;核包 23 项全过(`npm run mobile:check`) |
+| 分龄广告(#26) | 0.7.6 起,见 `docs/ADS_AGE.md` |
+| 云存档 | 0.7.4 起代码就绪,0.7.7 正式包带上 Play 游戏服务项目 |
+| 商店文字 | `store/listing.json`,15 种语言,已测 Play 长度限制 |
+| 商店截图 | `npm run store:shots`,每语种 5 张 1080×1920 |
+| 图标 / 置顶大图 | `store/icon_512.png`、`store/feature_graphic.png` |
+| 隐私政策 | **已上线**:https://tengda-games-studio.pages.dev/games/block-spree/privacy/en/ 和 `/zh/`(0.7.7,2026-11-28 生效)。源文件 `store/privacy/privacy-{en,zh}.html` |
+
+## 隐私页怎么更新
+
+公司网站是 Cloudflare Pages「直接上传」项目 tengda-games-studio,每次部署整站替换。方块的两页已加进网站源码(`game-legal/block-spree/` + build.mjs 里 5 行),甜蜜三连的会话从同一份源码部署时也会带上。改政策:改 `store/privacy/` 两页 → 拷进网站源码 `game-legal/block-spree/` → `node build.mjs`、`node verify.mjs`、`node verify-block-spree.mjs` → `python package-site.py` → 后台 Create deployment(Production)上传 zip → 用 curl 核对两页和其它游戏页面都在。**部署前先确认网站其它页面与线上一致**(别的游戏可能刚部署过新版本)。
+
+## 下一步
+
+1. 0.7.8:`store-release.json` 填 `privacyPolicyUrl`(上面的英文地址),设置里出现「隐私政策」一行;测试、出包。
+2. 用上传密钥签名 AAB(Play 应用签名已开启,上传密钥只放在签名用的 Windows 机器上,不进仓库),核对签名证书指纹与后台登记的上传证书一致。
+3. Play 后台:上传到内部测试 → 看发布前报告;应用内容填隐私政策网址、数据安全(出生年月与国家只在本机判定)、广告、目标受众 13+、内容分级;主要商品详情按 `store/listing.json` 和截图逐语种填。
+4. 云存档:Play 游戏服务里登记应用签名与上传证书 SHA-1、开 Saved Games、加测试员,用内测轨道包验同步/恢复/冲突。
+5. 真机:按 `docs/MOBILE_TEST.md` 第 7 节逐档看广告(年龄 × 国家),第 6.8 节看云存档。
+6. 正式轨道:国家/地区 = 海外全部 + 其他(除中国大陆),提交审核。

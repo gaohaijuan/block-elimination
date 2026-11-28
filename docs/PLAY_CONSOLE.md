@@ -133,7 +133,7 @@ Free preview of all 8 in-app products (no purchase, no account, repeatable):
 - 广告素材上限:代码对所有请求设 T(和 AdMob 后台一致);青少年加 TEEN 待遇(不个性化)。
 
 ## 8. 还缺的(公司提供)
-1. 隐私政策公开网址(草稿已备,替换公司英文全称、生效日期后发布;可放公司官网 www.tengdagames.com 下的游戏专属页)。
+1. ~~隐私政策公开网址~~ 已上线(2026-11-28):https://tengda-games-studio.pages.dev/games/block-spree/privacy/en/ 与 /zh/,源文件 store/privacy/。
 2. 在公司现有 AdMob 账号下建方块消除 Android 应用、两个广告位、GDPR 和美国州法规消息。
 3. Firebase 项目和 `google-services.json`(之后补装统计插件,见 MOBILE.md)。
 4. 正式包名;Play 后台按 SYSTEMS.md §5 建 8 个一次性商品。

@@ -1,6 +1,6 @@
 # Google Play 商店资料(0.7.6 起)
 
-统筹在 Play 后台「主要商品详情」逐语言粘贴;本仓库只准备材料,不上传。
+在 Play 后台「主要商品详情」逐语言粘贴(上架由本项目自己做,见 docs/LAUNCH_STATUS.md)。
 
 ## 文字:store/listing.json
 
@@ -10,12 +10,12 @@
 
 ## 截图:npm run store:shots
 
-- `node scripts/store-shots.mjs` 生成每种语言 5 张 1080×1920 PNG 到 `.local/store-shots/<语言>/`:1 主页、2 选关地图(玩家已过 30 关)、3 关卡进行中(用游戏自己的落子规则真实走棋,刚消完一行的那一刻)、4 三星过关、5 商城。
+- `node scripts/store-shots.mjs` 生成每种语言 5 张 1080×1920 PNG 到 `.local/store-shots/<语言>/`:1 主页、2 选关地图(进度停在第 30 关之后的第一个木箱关)、3 关卡进行中(用游戏自己的落子规则真实走棋,刚消完一行的那一刻)、4 三星过关、5 商城。
 - 截图不进仓库(体积大);交付时拷到桌面「待验收-方块消除\商店截图-<版本>」。
 - 已有:store/icon_512.png(512×512 图标)、store/feature_graphic.png(1024×500 置顶大图)。
 
-## 统筹在后台还要做的
+## 后台还要做的(上架由本项目自己做)
 
 1. 主要商品详情:按语言粘贴 listing.json,上传图标、置顶大图、每种语言的截图(至少 2 张,建议 5 张)。
-2. 应用内容:隐私政策网址(还缺)、广告(有)、目标受众 13+(见 PLAY_CONSOLE.md 7b、docs/ADS_AGE.md)、数据安全、内容分级问卷。
+2. 应用内容:隐私政策网址 https://tengda-games-studio.pages.dev/games/block-spree/privacy/en/、广告(有)、目标受众 13+(见 PLAY_CONSOLE.md 7b、docs/ADS_AGE.md)、数据安全、内容分级问卷。
 3. 正式轨道国家/地区:海外全部 + 其他(除中国大陆)。
