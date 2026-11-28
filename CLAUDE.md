@@ -16,6 +16,7 @@
 - 界面文字不加黑色描边;字要粗(打包了 Noto Sans CJK Bold)、在框面上居中、图标挨着文字;改界面后跑 `npm run test:text`(全部页面 × 15 种语言)。
 - 方块配色不改;无尽模式显示得分/最高分,闯关局内不显示分数和金币。
 - 重复测试自己跑,不征求意见。
+- 简单的活新开 Windows 本机 Codex 窗口(gpt-6.2-astra,推理极高 xhigh)去做,我派活并验收;复杂的活我自己做(2026-11-28)。
 
 ## 验证
 - `npm test`(单测)+ 全部冒烟:`npm run test:<ui|powerups|tutorial|visual|destructive|economy|store|tasks|rewarded|frames|resume|layout|design-states|timer-vfx|rotation-icon|convenience|text|cloud|age|levels>`(Playwright 需 PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/google/chrome/chrome)。
