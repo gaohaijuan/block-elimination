@@ -60,6 +60,10 @@ const STATES = [
   }],
   ['shop-preview-ask', g => { g.openPage('shop'); g.shopTab = 'coins'; g.shopScroll = 0; g.previewAsk = true; }],
   ['shop-preview-on', g => { g.options.paidPreview = { ...g.options.paidPreview, active: () => true }; g.openPage('shop'); g.shopTab = 'coins'; g.shopScroll = 0; }],
+  ['age-decades', g => { g.options.ageGate = { state: () => 'ask', answer() {}, skip() {} }; g.goHome(); g.overlay = null; g.ageAsk = { decade: null, year: null, month: null }; }],
+  ['age-years', g => { g.options.ageGate = { state: () => 'ask', answer() {}, skip() {} }; g.goHome(); g.overlay = null; g.ageAsk = { decade: 2000, year: null, month: null }; }],
+  ['age-months', g => { g.options.ageGate = { state: () => 'ask', answer() {}, skip() {} }; g.goHome(); g.overlay = null; g.ageAsk = { decade: 2000, year: 2004, month: 9 }; }],
+  ['settings-age', g => { g.options.ageGate = { state: () => 'skipped', answer() {}, skip() {} }; g.goHome(); g.openPage('homeSettings'); }],
   ['tasks', g => { g.openPage('tasks'); }],
   ['map', g => { g.overlay = null; g.openLevels(); g.scrollMapTo(16); }],
   ['map-boss', g => { g.overlay = null; g.openLevels(); g.scrollMapTo(62); }],
@@ -164,7 +168,7 @@ try {
       const events = await page.evaluate(async ([setup, ids]) => {
         const g = window.__game;
         // eslint-disable-next-line no-new-func
-        delete g.options.cloudSave;
+        delete g.options.cloudSave; delete g.options.ageGate; g.ageAsk = null;
         g.keepToast = false;
         await new Function('g', 'ids', `return (${setup})(g, ids)`)(g, ids);
         if (!g.keepToast) g.toast.at = 0;

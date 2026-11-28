@@ -34,6 +34,8 @@ function fakeAdMob(options: { consent?: 'required' | 'none' | 'blocked' | 'error
       async showIfRequired() { calls.push('form'); return options.consent === 'blocked' ? state(true, 'REQUIRED', false) : options.consent === 'required' ? state(true, 'OBTAINED', true, true) : state(true, 'NOT_REQUIRED', true); },
       async showPrivacyOptions() { calls.push('privacy'); return state(true, 'OBTAINED', true, true); },
       async reset() { calls.push('reset'); return state(true, 'UNKNOWN', false); },
+      async region() { return { sim: 'us', network: 'us' }; },
+      async configure({ treatment }: { treatment: string }) { return { ok: true, rating: 'T', treatment: treatment === 'teen' ? 'TEEN' : 'UNSPECIFIED' }; },
     },
     plugin: {
       async initialize() { calls.push('init'); },

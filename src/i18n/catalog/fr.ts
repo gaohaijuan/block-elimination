@@ -350,5 +350,12 @@ const catalog: readonly string[] = [
   "Se connecter",
   "Synchro {0}",
   "Activée",
+  "Votre mois de naissance",
+  "Choisissez votre année et votre mois de naissance",
+  "Valider",
+  "Passer",
+  "Recommencer",
+  "Mois de naissance",
+  "Non renseigné",
 ];
 export default catalog;

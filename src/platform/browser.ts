@@ -12,6 +12,7 @@ import { PRODUCTS, type BillingGateway } from '../services/purchases';
 import { BEST_SCORE_KEY, createCloudSync, META_KEY, PROGRESS_SAVE_KEYS, RUN_KEY, TUTORIAL_SEEN_KEY, type CloudSync } from '../services/cloud-save';
 import { BUNDLED_FONTS, bundledFamily, detectLocale, hasBundledFont, isLocale, LOCALE_STORAGE_KEY, markBundledFont, setLocale, t, type Locale } from '../i18n';
 import { LEVELS } from '../core/levels';
+import { AGE_KEY, createAdGate } from '../services/ad-eligibility';
 
 /** Preview switches (?lang, ?debug, ?stamina=free, …) exist only outside the store app. */
 const SEARCH = STORE_BUILD ? '' : location.search;
@@ -55,6 +56,8 @@ declare const __APP_VERSION__: string;
 declare const __ADMOB_UNITS__: AdUnits | undefined;
 declare const __STORE_BUILD__: boolean | undefined;
 declare const __PRIVACY_POLICY_URL__: string | undefined;
+/** The QA app (Google's test units): age and country may be overridden for testing. A release build has no such code. */
+declare const __AD_TESTING__: boolean | undefined;
 const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
 const SOUND_KEY = 'wood-blocks.sound.v1';
 function readMeta() { try { return localStorage.getItem(META_KEY); } catch { return null; } }
@@ -201,14 +204,37 @@ function readConsentDebug(): ConsentDebug {
     return { region: (['eea', 'other', 'us_state'] as const).find(r => r === saved.region) ?? '', fail: saved.fail === 'update' || saved.fail === 'form' ? saved.fail : '' };
   } catch { return { region: '', fail: '' }; }
 }
-// Store app: consent first (UMP, every launch), then the SDK only if canRequestAds; an interstitial stays preloaded.
-const adSession = admob && AD_UNITS ? createAdMobSession(admob, nativeConsent(), AD_UNITS.testing, { log: adLog?.add, debug: readConsentDebug }) : null;
+/**
+ * Who may see ads, by age and country (docs/ADS_AGE.md, src/services/ad-eligibility.ts): the store app asks the birth
+ * month once (skippable); the country is the SIM's and the network's. Until the answer allows ads, the SDK is not
+ * started and nothing loads. Preview builds turn the question on with ?agegate=1, the country from a stand-in.
+ */
+const consentPlugin = admob ? nativeConsent() : null;
+const agePreview = typeof __STORE_BUILD__ === 'undefined' && previewParams.get('agegate') === '1';
+const AGE_TEST_KEY = 'wood-blocks.age-test.v1';
+const ageListeners: (() => void)[] = [];
+const adGate = admob || agePreview ? createAdGate({
+  read: () => { try { return localStorage.getItem(AGE_KEY); } catch { return null; } },
+  write: value => localStorage.setItem(AGE_KEY, value),
+  region: async () => admob ? (consentPlugin ? consentPlugin.region() : null) : (window as any).__regionStub ?? null,
+  ...(typeof __AD_TESTING__ !== 'undefined' && __AD_TESTING__ ? { regionOverride: () => { try { const v = localStorage.getItem(AGE_TEST_KEY); return v === null ? undefined : v; } catch { return undefined; } } } : {}),
+  onChange: () => { for (const listener of ageListeners) try { listener(); } catch { /* next */ } },
+}) : null;
+// Store app: age and country first, then consent (UMP, every launch), then the SDK only if canRequestAds; an
+// interstitial stays preloaded while ads are allowed.
+const adSession = admob && AD_UNITS ? createAdMobSession(admob, consentPlugin, AD_UNITS.testing, { log: adLog?.add, debug: readConsentDebug, ...(adGate ? { gate: adGate.eligibility } : {}) }) : null;
 const interstitial = admob && adSession && AD_UNITS ? createAdMobInterstitial(admob, AD_UNITS.interstitial, AD_UNITS.testing, adSession, adLog?.add) : undefined;
 const adDiagnostics: AdDiagnostics | undefined = adLog && adSession ? {
   lines: adLog.lines, state: adSession.state, allowed: adSession.allowed, blocked: adSession.blocked, debug: readConsentDebug,
   setDebug(debug) { try { localStorage.setItem(CONSENT_DEBUG_KEY, JSON.stringify(debug)); } catch { /* private mode */ } },
   recheck: reset => adSession.restart(reset).finally(() => interstitial?.preload()),
   privacyOptions: adSession.showPrivacyOptions,
+  ...(typeof __AD_TESTING__ !== 'undefined' && __AD_TESTING__ && adGate ? { age: {
+    summary: () => { const e = adGate.eligibility(); return `${adGate.state()} · ${e.band} · ${e.region ?? '—'} · ${e.ads ? `放行 ${e.treatment}` : '不请求'}（${e.reason}）`; },
+    region: () => { try { return localStorage.getItem(AGE_TEST_KEY) ?? undefined; } catch { return undefined; } },
+    setRegion(code: string | undefined) { try { if (code === undefined) localStorage.removeItem(AGE_TEST_KEY); else localStorage.setItem(AGE_TEST_KEY, code); } catch { /* private mode */ } void adGate.refreshRegion(); },
+    resetAge() { try { localStorage.removeItem(AGE_KEY); } catch { /* private mode */ } location.reload(); },
+  } } : {}),
 } : undefined;
 // Store app: Google Play Billing. Local preview: instant fake purchases, or (store smoke) the real gateway over a Play
 // stand-in placed before boot, as for an order redeemed in the Play Store while the game was closed. Plain web: coins-only shop.
@@ -265,12 +291,17 @@ function vibrate(kind: FeedbackKind) {
     navigator.vibrate?.(VIBRATE_MS[kind]);
   } catch { /* Vibration is optional. */ }
 }
-const app = new GameApp({ canvas, imageFactory: typeof Image === 'function' ? () => new Image() : undefined, assetBasePath: './assets/ui/', width: holder.clientWidth, height: holder.clientHeight, pixelRatio: window.devicePixelRatio || 1, ...PHONE, initialBest: readBest(), onBest: writeBest, tutorialSeen: readTutorialSeen(), onTutorialSeen: writeTutorialSeen, initialCampaign: readCampaign(), onCampaignChange: writeCampaign, initialEconomy: readEconomy(), onEconomyChange: writeEconomy, leaderboard: createUnavailableLeaderboard(), testUnlockAll: isBrowserTestUnlock(LOCAL_HOST, SEARCH), testConvenience: isBrowserTestConvenience(LOCAL_HOST, SEARCH), rewarded: admob && adSession && AD_UNITS ? createAdMobRewarded(admob, AD_UNITS.rewarded, AD_UNITS.testing, adSession, adLog?.add) : createUnavailableRewarded(), billing, ...(billing ? { paidPreview } : {}), ...(cloudSave ? { cloudSave } : {}), interstitial, adDiagnostics, analytics: STORE_BUILD ? nativeAnalytics() ?? undefined : undefined, ...(adSession ? { privacy: { required: adSession.privacyRequired, show: adSession.showPrivacyOptions } } : {}), ...(STORE_BUILD && POLICY_URL ? { privacyPolicyUrl: POLICY_URL, openUrl } : {}), ...(STORE_BUILD ? { adsAvailable: () => admob !== null && !adSession?.blocked() } : {}), ...(previewParams.get('ads') === 'off' ? { adsAvailable: () => false } : {}), audioFactory: browserAudio, initialSound: readSound(), onSoundChange: writeSound, initialVibration: readVibration(), onVibrationChange: writeVibration, initialRun: readRun(), onRunChange: writeRun, version: APP_VERSION, locale: LOCALE, onLocaleChange: writeLocale, initialMeta: readMeta(), onMetaChange: writeMeta, initialTuner: readTuner(), onTunerChange: writeTuner, startScreen: previewParams.get('home') === '0' ? 'game' : 'home', staminaFree: previewParams.get('stamina') === 'free', onFeedback: vibrate, createLayer: STORE_BUILD || previewParams.get('layers') !== 'off' ? (width, height) => Object.assign(document.createElement('canvas'), { width, height }) : undefined, frameMeter: !!AD_UNITS?.testing || (!STORE_BUILD && previewParams.get('frames') === '1'), onFrames: line => console.info(`[frames] ${line}`), requestFrame: cb => requestAnimationFrame(cb), cancelFrame: id => cancelAnimationFrame(id), onStatus: announceStatus });
+const app = new GameApp({ canvas, imageFactory: typeof Image === 'function' ? () => new Image() : undefined, assetBasePath: './assets/ui/', width: holder.clientWidth, height: holder.clientHeight, pixelRatio: window.devicePixelRatio || 1, ...PHONE, initialBest: readBest(), onBest: writeBest, tutorialSeen: readTutorialSeen(), onTutorialSeen: writeTutorialSeen, initialCampaign: readCampaign(), onCampaignChange: writeCampaign, initialEconomy: readEconomy(), onEconomyChange: writeEconomy, leaderboard: createUnavailableLeaderboard(), testUnlockAll: isBrowserTestUnlock(LOCAL_HOST, SEARCH), testConvenience: isBrowserTestConvenience(LOCAL_HOST, SEARCH), rewarded: admob && adSession && AD_UNITS ? createAdMobRewarded(admob, AD_UNITS.rewarded, AD_UNITS.testing, adSession, adLog?.add) : createUnavailableRewarded(), billing, ...(billing ? { paidPreview } : {}), ...(cloudSave ? { cloudSave } : {}), interstitial, adDiagnostics, analytics: STORE_BUILD ? nativeAnalytics() ?? undefined : undefined, ...(adSession ? { privacy: { required: adSession.privacyRequired, show: adSession.showPrivacyOptions } } : {}), ...(STORE_BUILD && POLICY_URL ? { privacyPolicyUrl: POLICY_URL, openUrl } : {}), ...(STORE_BUILD ? { adsAvailable: () => admob !== null && !adSession?.blocked() && (adGate?.eligibility().ads ?? true) } : {}), ...(agePreview && adGate ? { adsAvailable: () => adGate.eligibility().ads } : {}), ...(adGate ? { ageGate: adGate } : {}), ...(previewParams.get('ads') === 'off' ? { adsAvailable: () => false } : {}), audioFactory: browserAudio, initialSound: readSound(), onSoundChange: writeSound, initialVibration: readVibration(), onVibrationChange: writeVibration, initialRun: readRun(), onRunChange: writeRun, version: APP_VERSION, locale: LOCALE, onLocaleChange: writeLocale, initialMeta: readMeta(), onMetaChange: writeMeta, initialTuner: readTuner(), onTunerChange: writeTuner, startScreen: previewParams.get('home') === '0' ? 'game' : 'home', staminaFree: previewParams.get('stamina') === 'free', onFeedback: vibrate, createLayer: STORE_BUILD || previewParams.get('layers') !== 'off' ? (width, height) => Object.assign(document.createElement('canvas'), { width, height }) : undefined, frameMeter: !!AD_UNITS?.testing || (!STORE_BUILD && previewParams.get('frames') === '1'), onFrames: line => console.info(`[frames] ${line}`), requestFrame: cb => requestAnimationFrame(cb), cancelFrame: id => cancelAnimationFrame(id), onStatus: announceStatus });
 (window as any).__blockFontLoaded = () => app.fontsChanged();
 void cloudSync?.start();
-// Consent runs at every launch without holding up play (the tutorial works offline); a refusal hides the ad entries.
-if (adSession) void adSession.start().catch(() => undefined).finally(() => app.adsChanged());
-interstitial?.preload();
+// A changed age answer or country: the session redoes its setting and drops what loaded before; entries follow.
+ageListeners.push(() => { adSession?.refresh(); interstitial?.preload(); app.ageChanged(); });
+// The country first (a moment), then consent at every launch without holding up play (the tutorial works offline);
+// a refusal or an age that may not see ads hides the ad entries.
+void (adGate?.refreshRegion() ?? Promise.resolve()).catch(() => undefined).finally(() => {
+  if (adSession) void adSession.start().catch(() => undefined).finally(() => app.adsChanged());
+  interstitial?.preload();
+});
 const point = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 let activePointer: number | null = null;
 canvas.addEventListener('pointerdown', e => { if (e.button !== 0 || activePointer !== null) return; e.preventDefault(); activePointer = e.pointerId; canvas.focus(); canvas.setPointerCapture(e.pointerId); const p = point(e); app.pointerDown(p.x, p.y, e.pointerType === 'touch'); });
@@ -288,11 +319,12 @@ try { nativeApp?.addListener('backButton', () => { if (!app.back()) void nativeA
 // Play's purchase screen covers the activity without hiding the page: its pause and resume tell the store when the
 // game is in front again (owned purchases are checked then).
 try { nativeApp?.addListener('pause', () => { app.foreground(false); void cloudSync?.flush(); }); nativeApp?.addListener('resume', () => app.foreground(true)); } catch { /* Optional plugin. */ }
-document.addEventListener('visibilitychange', () => { if (document.hidden) { activePointer = null; app.pause(); void cloudSync?.flush(); } else app.resume(); });
+// Back in front: the SIM or network may have changed while away (the gate redoes the setting if who-may-see-ads did).
+document.addEventListener('visibilitychange', () => { if (document.hidden) { activePointer = null; app.pause(); void cloudSync?.flush(); } else { app.resume(); void adGate?.refreshRegion(); } });
 window.addEventListener('pagehide', e => { activePointer = null; if (e.persisted) app.pause(); else { observer.disconnect(); app.destroy(); } });
 window.addEventListener('pageshow', e => { if (e.persisted) app.resume(); });
 // Preview diagnostics are opt-in and excluded from the WeChat entry points.
 if (previewParams.has('debug')) (window as any).__game = app;
 // Store and rewarded smokes: the real Play and AdMob gateways over stand-in plugins. Preview builds only: the store build's constant drops them.
-if (typeof __STORE_BUILD__ === 'undefined' && previewParams.has('debug')) Object.assign(window as any, { __createPlayBilling: createPlayBilling, __createAdMob: { createAdMobRewarded, createAdMobSession } });
+if (typeof __STORE_BUILD__ === 'undefined' && previewParams.has('debug')) Object.assign(window as any, { __createPlayBilling: createPlayBilling, __createAdMob: { createAdMobRewarded, createAdMobSession, createAdMobInterstitial }, __adGate: adGate && { gate: adGate, listen: (fn: () => void) => ageListeners.push(fn) } });
 if (previewParams.get('play') === 'levels') app.keyDown('l');

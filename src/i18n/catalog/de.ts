@@ -350,5 +350,12 @@ const catalog: readonly string[] = [
   "Anmelden",
   "Synchron. {0}",
   "An",
+  "Dein Geburtsmonat",
+  "Wähle dein Geburtsjahr und deinen Geburtsmonat",
+  "OK",
+  "Überspringen",
+  "Neu wählen",
+  "Geburtsmonat",
+  "Nicht angegeben",
 ];
 export default catalog;

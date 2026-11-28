@@ -13,4 +13,7 @@ ext {
     androidxJunitVersion = '1.2.1'
     androidxEspressoCoreVersion = '3.6.1'
     cordovaAndroidVersion = '10.1.1'
+    // Google Mobile Ads: 25.3.0 added the TEEN age treatment (docs/ADS_AGE.md); the AdMob plugin builds against this too.
+    playServicesAdsVersion = '25.5.0'
+    umpVersion = '4.0.0'
 }

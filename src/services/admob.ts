@@ -6,6 +6,7 @@
  */
 import type { RewardedGateway, RewardPlacement, RewardResult } from './rewarded';
 import type { InterstitialGateway } from './interstitial';
+import type { AdTreatment, Eligibility } from './ad-eligibility';
 
 const LOAD_TIMEOUT_MS = 30_000;
 /** A reward an ad network reports just after the dismissal still counts within this long. */
@@ -13,7 +14,7 @@ const LATE_REWARD_MS = 400;
 
 type Handle = { remove(): Promise<void> | void };
 type AdMobPlugin = {
-  initialize(options?: { initializeForTesting?: boolean }): Promise<void>;
+  initialize(options?: { initializeForTesting?: boolean; maxAdContentRating?: 'General' | 'ParentalGuidance' | 'Teen' | 'MatureAudience'; tagForUnderAgeOfConsent?: boolean }): Promise<void>;
   prepareInterstitial(options: { adId: string; isTesting?: boolean }): Promise<unknown>;
   showInterstitial(): Promise<void>;
   prepareRewardVideoAd(options: { adId: string; isTesting?: boolean }): Promise<unknown>;
@@ -43,6 +44,13 @@ export type ConsentPlugin = {
   showIfRequired(): Promise<ConsentState>;
   showPrivacyOptions(): Promise<ConsentState>;
   reset(): Promise<ConsentState>;
+  /** The phone's SIM and mobile-network country codes ('' when there is none). */
+  region(): Promise<{ sim: string; network: string }>;
+  /**
+   * The SDK's request setting for every later request: content rating T, and the TEEN treatment for a teen (keeps
+   * what else is set). Answers what the SDK now holds.
+   */
+  configure(options: { treatment: AdTreatment }): Promise<{ ok: boolean; rating: string; treatment: string }>;
 };
 export function nativeConsent(): ConsentPlugin | null {
   const cap = (globalThis as any).Capacitor;
@@ -70,10 +78,34 @@ export type AdMobSession = {
   restart(reset?: boolean): Promise<void>;
   /** Last known UMP state, for the test build's diagnostics page. */
   state(): ConsentState | null;
+  /**
+   * The age or country may have changed (an answer, the app back from the background): when who-may-see-ads changed,
+   * the SDK setting is redone before the next request and what was loaded under the old answer is dropped.
+   */
+  refresh(): void;
+  /** Bumps on each such change: an ad loaded under an older generation is never shown. */
+  generation(): number;
 };
-export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin | null, testing: boolean, options: { log?: (step: string) => void; debug?: () => ConsentDebug } = {}): AdMobSession {
+export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin | null, testing: boolean, options: { log?: (step: string) => void; debug?: () => ConsentDebug; gate?: () => Eligibility } = {}): AdMobSession {
   const log = options.log ?? (() => undefined);
+  /** Who may see ads now (src/services/ad-eligibility.ts); without a gate (older tests) everyone, as an adult. */
+  const gate = (): Eligibility => { try { return options.gate?.() ?? { ads: true, treatment: 'adult', band: 'adult', region: null, reason: 'no gate' }; } catch { return { ads: false, band: 'unknown', region: null, reason: 'gate failed' }; } };
   let ready: Promise<void> | null = null, initialized: Promise<void> | null = null, last: ConsentState | null = null, refused = false;
+  /** The treatment the SDK holds (null: not set yet); the answer last seen; the generation of loaded ads. */
+  let configured: AdTreatment | null = null, seen = gate(), generation = 0;
+  const configure = async (treatment: AdTreatment) => {
+    if (!consent) return;
+    const done = await consent.configure({ treatment }).catch(() => null);
+    if (!done?.ok) throw new Error('configure');
+    configured = treatment;
+    log(`ads.configure ${treatment} -> rating=${done.rating} treatment=${done.treatment}`);
+  };
+  /** Before every request: still allowed, and the SDK set for this player. */
+  const fit = async () => {
+    const now = gate();
+    if (!now.ads) { log(`ads blocked: ${now.reason}`); throw new Error('age'); }
+    if (configured !== now.treatment) await configure(now.treatment);
+  };
   const describe = (s: ConsentState) => `${s.ok ? 'ok' : `failed${s.error !== undefined ? ` error=${s.error}` : ''}`} status=${s.status} canRequestAds=${s.canRequestAds} privacyOptions=${s.privacyOptions}`;
   /** The SDK's stored state; null when even that can't be read. */
   const stored = async (): Promise<ConsentState | null> => {
@@ -86,6 +118,9 @@ export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin |
     return s;
   };
   const begin = async () => {
+    // Age and country first: a player who may not see ads never reaches consent or the SDK.
+    const allowedNow = gate();
+    if (!allowedNow.ads) { log(`ads blocked: ${allowedNow.reason}`); throw new Error('age'); }
     if (!consent) { log('consent unavailable -> no ad requests'); throw new Error('consent'); }
     const debug = testing ? options.debug?.() : undefined;
     const region = debug?.region ?? '';
@@ -102,13 +137,19 @@ export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin |
   };
   const sdk = () => {
     if (!initialized) {
-      log('ads.initialize');
-      initialized = plugin.initialize({ initializeForTesting: testing }).catch(error => { initialized = null; throw error; });
+      // The setting goes in before the SDK starts, again with its start (the AdMob plugin's initialize replaces the
+      // whole setting) and once more after it, before any ad is requested.
+      const treatment = gate().ads ? (gate() as { treatment: AdTreatment }).treatment : 'teen';
+      log(`ads.initialize ${treatment}`);
+      initialized = configure(treatment)
+        .then(() => plugin.initialize({ initializeForTesting: testing, maxAdContentRating: 'Teen', ...(treatment === 'teen' ? { tagForUnderAgeOfConsent: true } : {}) }))
+        .then(() => { configured = null; return configure(treatment); })
+        .catch(error => { initialized = null; configured = null; throw error; });
     }
     return initialized;
   };
   // A refusal after a successful update stays until privacy options change it; a failure retries on the next ad.
-  const start = () => ready ??= begin().catch(error => { if (!refused) ready = null; throw error; });
+  const start = () => (ready ??= begin().catch(error => { if (!refused) ready = null; throw error; })).then(fit);
   /** Privacy options just answered with the SDK's fresh state: follow it without another update. */
   const after = (s: ConsentState | null) => {
     if (!s) return;
@@ -118,7 +159,7 @@ export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin |
   };
   return {
     start,
-    allowed: () => !!last?.canRequestAds && !refused,
+    allowed: () => !!last?.canRequestAds && !refused && gate().ads,
     blocked: () => refused,
     privacyRequired: () => !!last?.privacyOptions,
     async showPrivacyOptions() {
@@ -132,6 +173,15 @@ export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin |
       await start().catch(() => undefined);
     },
     state: () => last,
+    refresh() {
+      const now = gate();
+      if (now.ads === seen.ads && (!now.ads || !seen.ads || now.treatment === seen.treatment)) return;
+      log(`ads eligibility: ${seen.reason} -> ${now.reason}`);
+      seen = now; generation++;
+      // Not allowed now: the next request starts from the gate again. Allowed with another treatment: set before it.
+      if (!now.ads) ready = null;
+    },
+    generation: () => generation,
   };
 }
 
@@ -160,11 +210,14 @@ export function createAdMobRewarded(plugin: AdMobPlugin, unitId: string, testing
         }),
         listen(plugin, handles, 'onRewardedVideoAdFailedToShow', () => settle('error')),
       ]);
+      const generation = session.generation();
       const loaded = await Promise.race([
         plugin.prepareRewardVideoAd({ adId: unitId, isTesting: testing }).then(() => true, () => false),
         new Promise<boolean>(resolve => setTimeout(() => resolve(false), LOAD_TIMEOUT_MS)),
       ]);
       if (!loaded || disposed) { log(`rewarded ${placement}: no fill`); return 'unavailable'; }
+      // The age or country answer changed while it loaded: not shown.
+      if (generation !== session.generation() || !session.allowed()) { log(`rewarded ${placement}: dropped, eligibility changed`); return 'unavailable'; }
       log(`rewarded ${placement}: show`);
       // The show promise resolves on the reward and rejects when the ad cannot open; dismissal settles a shown ad.
       plugin.showRewardVideoAd().then(reward, () => settle('error'));
@@ -184,18 +237,24 @@ export function createAdMobRewarded(plugin: AdMobPlugin, unitId: string, testing
 
 /** Kept loaded in the background; show() never waits for a network load (no ad ready = the game just continues). */
 export function createAdMobInterstitial(plugin: AdMobPlugin, unitId: string, testing: boolean, session: AdMobSession, log: (step: string) => void = () => undefined): InterstitialGateway & { preload(): void } {
-  let loaded = false, loading: Promise<void> | null = null, active = false;
+  let loaded = false, loading: Promise<void> | null = null, active = false, loadedIn = -1;
   const preload = () => {
     if (loaded || loading) return;
+    const asked = session.generation();
     loading = session.start().then(() => {
+      // The answer changed while starting: this load is not made (the change itself preloads again).
+      if (asked !== session.generation() || !session.allowed()) { log('interstitial: skipped, eligibility changed'); return; }
       log('interstitial: load');
-      return plugin.prepareInterstitial({ adId: unitId, isTesting: testing }).then(() => { loaded = true; log('interstitial: loaded'); }, () => log('interstitial: no fill'));
+      const generation = session.generation();
+      return plugin.prepareInterstitial({ adId: unitId, isTesting: testing }).then(() => { loaded = true; loadedIn = generation; log('interstitial: loaded'); }, () => log('interstitial: no fill'));
     }, () => log('interstitial: skipped, ads not allowed')).finally(() => { loading = null; });
   };
   async function show(): Promise<boolean> {
     if (active) return false;
+    // Loaded before the age or country answer changed: dropped, never shown.
+    if (loaded && loadedIn !== session.generation()) { loaded = false; log('interstitial: dropped, eligibility changed'); }
     if (!loaded) { preload(); return false; }
-    // Privacy options may have withdrawn eligibility since the ad loaded.
+    // Privacy options, the age or the country may have withdrawn eligibility since the ad loaded.
     if (!session.allowed()) { log('interstitial: not shown, ads not allowed'); return false; }
     active = true; loaded = false;
     log('interstitial: show');
@@ -240,4 +299,6 @@ export type AdDiagnostics = {
   setDebug(debug: ConsentDebug): void;
   recheck(reset: boolean): Promise<void>;
   privacyOptions(): Promise<void>;
+  /** QA app only (docs/ADS_AGE.md): who may see ads and why, a fixed test country, and asking the age again. */
+  age?: { summary(): string; region(): string | undefined; setRegion(code: string | undefined): void; resetAge(): void };
 };

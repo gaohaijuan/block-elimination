@@ -1,0 +1,63 @@
+# 广告按年龄 × 地区分档(统筹 #26,0.7.6 起)
+
+依据:Google Play 家庭政策 https://support.google.com/googleplay/android-developer/answer/9867159 ;Google 移动广告 SDK 版本说明 https://developers.google.com/admob/android/rel-notes (25.3.0 新增 `setAgeRestrictedTreatment`)。拟定受众 13–15、16–17、18+;首发 Play 海外全部 + 其他国家/地区(中国大陆除外)。代码:`src/services/ad-eligibility.ts`(规则)、`src/services/admob.ts`(会话)、`android/.../AdConsentPlugin.java`(国家、请求设置)、`src/ui/game.ts` `drawAgeAsk`(年龄屏)。
+
+## 1. 年龄怎么问
+
+- **中立、可跳过**:商店版首次进主页(新装,或升级上来的旧档)弹一次「你的出生年月」。开始时什么都没选;先选年代(1920–29 … 2020–26),再选年份,再选月份,「确定」才可点;「跳过」随时可点;「重选」清空。页面上不写任何年龄门槛,答完不提示结果。
+- **只问一次**:答过就不再问、不能改(防止反复改年龄);跳过的可以在设置里「出生年月 · 未填写」补答。存 `wood-blocks.age.v1`,只在本机,不进云存档。
+- **出生月当月算小一岁**(只知道月份,生日按该月最后一天算)。
+- **旧档**:没有年龄记录 = 未知;存档、去广告、已购全部保留(去广告的入口照样免看直接领)。
+
+## 2. 国家怎么定
+
+- SIM 卡国家 + 移动网络国家(Android `TelephonyManager`,不需要权限)。两个一致,或只有一个 → 用它;**不一致(漫游)或都没有(只连 Wi-Fi 的平板)→ 未知**。
+- 不看商店语言、币种、Play 账号国家、IP。中国大陆或不认识的代码按"没有规则"处理。
+- 每次启动读一次,**从后台回到前台再读一次**;变了就重判(见第 4 节)。
+
+## 3. 谁能看广告
+
+| 年龄 | 国家 | 结果 | SDK 设置 |
+|---|---|---|---|
+| 未知(跳过 / 没问过 / 记录坏了) | 任意 | **不初始化、不预加载、不展示**;广告入口隐藏,游戏和基础领取照常 | — |
+| 未满 13 | 任意 | 同上 | — |
+| 13–17 | 未知 | 同上 | — |
+| 13–17 | 不在下表 | 同上 | — |
+| 13–17 | 在下表,但未到该国门槛 | 同上 | — |
+| 13–17 | 在下表且到门槛 | 放行,仍要 UMP 同意(canRequestAds) | 素材上限 T + **TEEN 待遇**(不个性化)+ TFUA |
+| 18+ | 任意(含未知) | 按 UMP 同意 | 素材上限 T,待遇不指定 |
+
+**下表(`TEEN_MIN_AGE`)= 青少年可看广告的最低年龄**。只放有明确依据的国家,其他一律不开(包括未知):
+
+| 国家 | 门槛 | 依据 |
+|---|---|---|
+| 美国 US | 13 | COPPA 只管 13 岁以下;各州针对未成年定向广告的限制由 TEEN(不个性化)满足 |
+| 英国 GB | 13 | Data Protection Act 2018 第 9 条:13;儿童适龄设计规范要求未成年默认不画像,TEEN 满足 |
+| 欧盟 27 国 + 冰岛 IS、列支敦士登 LI、挪威 NO | 16 | GDPR 第 8 条:各国自定 13–16;取上限 16,所以 16–17 在全部 EEA 都可开;13–15 在 EEA 一律不开(没有逐国核实) |
+| 瑞士 CH、加拿大 CA、日本 JP、韩国 KR | 16 | 瑞士无固定年龄(判断能力);加拿大魁北克 Law 25 未满 14 需父母同意;日本 APPI 指引约 15 岁以下需父母;韩国 PIPA 未满 14 需父母 —— 16 高于各自门槛 |
+
+结果:**13–15 只在美国、英国开;16–17 在上表全部国家开;其余国家青少年都不开;成人全部按同意开**。要多开某个国家或某个年龄,只改 `TEEN_MIN_AGE` 一行并在本表写上依据(单元测试会检查表内国家 16–17 放行、表外不放行)。
+
+## 4. 执行顺序(资格先于一切)
+
+1. 启动:读国家 → 判资格。**不放行就到此为止**:不做 UMP、不初始化 SDK、不预加载插屏,所有激励入口隐藏(去广告的仍免看可领)。
+2. 放行:UMP 更新 → 需要时弹同意表单 → `canRequestAds` 才继续。
+3. 初始化前 `configure`(素材 T + 待遇),AdMob 插件 `initialize` 时再带 `maxAdContentRating: Teen`(青少年加 `tagForUnderAgeOfConsent`),初始化后再 `configure` 一次(插件的 initialize 会整份覆盖设置)。之后**每次请求前**核对设置与当前资格一致,不一致先重设。
+4. 资格变化(补答年龄、过生日、回前台国家变了):代数 +1;**之前加载好的插屏、加载中的激励视频一律丢弃不展示**;不再放行就回到第 1 步状态。
+
+## 5. 依赖(0.7.6 实际)
+
+| 组件 | 版本 | 说明 |
+|---|---|---|
+| play-services-ads | **25.5.0**(原 24.7.0) | 25.3.0 起有 `RequestConfiguration.Builder.setAgeRestrictedTreatment(AgeRestrictedTreatment.TEEN)`;25.5.0 要求 minSdk 24(本游戏 0.7.4 起已是 24) |
+| user-messaging-platform(UMP) | **4.0.0**(原 3.2.0) | play-services-ads 25 带的版本;AdConsentPlugin 用到的接口在 4.0.0 不变 |
+| @capacitor-community/admob | 7.2.0(不变) | 用 `variables.gradle` 的 `playServicesAdsVersion` 按 25.5.0 编译;它用的接口(RewardedAd、InterstitialAd、RequestConfiguration 旧 setter)在 25.x 仍在,编译通过 |
+
+## 6. QA(测试包 = Google 测试广告位)
+
+- 设置 →「广告同意诊断」:新增一行「年龄与国家」(状态 · 年龄档 · 国家 · 放行 teen/adult 或不请求 + 原因);「测试国家」本机 / US / GB / DE / IN / 未知(下次判定立即生效,不用重启);「清除年龄，重新询问」(清掉年龄记录并重启页面,马上再问)。日志里能看到 `ads blocked: …`、`ads.configure teen -> rating=T treatment=TEEN`、`ads eligibility: … -> …`、`interstitial: dropped, eligibility changed`。
+- **正式包没有这些**:测试国家、清除年龄的代码在构建时去掉(`__AD_TESTING__`);`npm run mobile:check` 检查正式包里没有 `wood-blocks.age-test`。
+- 逐档准备:清除年龄 → 选测试国家 → 按下面出生年月作答:
+  - 未满 13:当年 −9 年;13–15:当年 −14 年;16–17:当年 −17 年(月份选 1 月);成人:1990 年。
+  - 组合:US 13–15(放行 teen)、DE 13–15(不放行)、DE 16–17(放行 teen)、IN 16–17(不放行)、未知 16–17(不放行)、未知 成人(放行 adult)、任意 未满 13(不放行)、跳过(不放行)。
+- 进度准备沿用 MOBILE_TEST(测试全解锁、付费商品预览、去广告);去广告 + 年龄未知:入口在且免看直接领,诊断日志里没有任何 ads.initialize。

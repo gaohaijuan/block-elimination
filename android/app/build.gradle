@@ -82,7 +82,9 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     // Google UMP for AdConsentPlugin (the AdMob plugin keeps it internal); the same version play-services-ads resolves.
-    implementation "com.google.android.ump:user-messaging-platform:3.2.0"
+    implementation "com.google.android.ump:user-messaging-platform:$umpVersion"
+    // AdConsentPlugin sets the request configuration (content rating T, TEEN treatment) on the same SDK the plugin uses.
+    implementation "com.google.android.gms:play-services-ads:$playServicesAdsVersion"
     // Play Games Services v2 for the cloud save (CloudSavePlugin, docs/MOBILE.md「云存档」).
     implementation "com.google.android.gms:play-services-games-v2:22.1.0"
     testImplementation "junit:junit:$junitVersion"
