@@ -24,7 +24,7 @@ if (!apk || !aab) { console.error('usage: node scripts/package-check.mjs <debug.
 const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const code = String(version.split('.').reduce((sum, n, i) => sum + Number(n) * [10000, 100, 1][i], 0));
 const TEST_PUBLISHER = 'ca-app-pub-3940256099942544';
-const HOOKS = ['__createPlayBilling', '__createAdMob', '__playPlugin'];
+const HOOKS = ['__createPlayBilling', '__createAdMob', '__playPlugin', '__cloudPlugin'];
 let failed = 0;
 const line = (label, ok, note = '') => { if (!ok) failed++; console.log(`  ${ok ? 'yes' : 'NO '}  ${label}${note ? ` (${note})` : ''}`); };
 const unpack = file => { const dir = mkdtempSync(path.join(tmpdir(), 'pkg-')); execFileSync('unzip', ['-q', '-o', file, '-d', dir]); return dir; };
