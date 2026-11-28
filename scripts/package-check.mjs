@@ -30,6 +30,7 @@ const line = (label, ok, note = '') => { if (!ok) failed++; console.log(`  ${ok 
 const unpack = file => { const dir = mkdtempSync(path.join(tmpdir(), 'pkg-')); execFileSync('unzip', ['-q', '-o', file, '-d', dir]); return dir; };
 const files = dir => readdirSync(dir, { recursive: true }).map(name => path.join(dir, name)).filter(f => statSync(f).isFile());
 const publishers = text => new Set(text.match(/ca-app-pub-\d{16}/g) ?? []);
+const POLICY = JSON.parse(readFileSync(new URL('../store-release.json', import.meta.url), 'utf8')).privacyPolicyUrl;
 const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}) });
 
 /** The packaged page: what its screen reader text says once the game has started, in two languages. */
@@ -79,6 +80,8 @@ try {
   // Cloud save (docs/MOBILE.md「云存档」): the release carries store-release.json's Play Games project (compared, not printed).
   const games = JSON.parse(readFileSync(new URL('../store-release.json', import.meta.url), 'utf8')).playGamesProjectId;
   line('Play Games project for the cloud save', !!games && readFileSync(path.join(release, 'base/resources.pb'), 'latin1').includes(String(games)));
+  // Privacy policy (Play 应用内容 requires it): the settings row links to store-release.json's page.
+  line('settings links the privacy policy page', !!POLICY && releaseJs.includes(JSON.stringify(POLICY)));
   await page(releasePublic);
   rmSync(release, { recursive: true, force: true });
 
@@ -94,6 +97,7 @@ try {
   const gamesId = JSON.parse(readFileSync(new URL('../store-release.json', import.meta.url), 'utf8')).playGamesProjectId;
   line('no Play Games project (debug package cannot sign in)', !gamesId || !readFileSync(apk, 'latin1').includes(String(gamesId)));
   line('QA test country and age reset (diagnostics page)', readFileSync(path.join(debug, 'assets/public/app.js'), 'utf8').includes('wood-blocks.age-test'));
+  line('settings links the privacy policy page', !!POLICY && readFileSync(path.join(debug, 'assets/public/app.js'), 'utf8').includes(JSON.stringify(POLICY)));
   await page(path.join(debug, 'assets/public'));
   rmSync(debug, { recursive: true, force: true });
 } finally { await browser.close(); }
