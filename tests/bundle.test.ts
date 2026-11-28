@@ -193,7 +193,7 @@ test('小程序发布bundle启动、真实绘制、落子、后台恢复和卸�
   assert.equal(game.state.lines, 2);
   assert.equal(game.state.tutorial, false);
   assert.equal(game.state.pieces.filter(Boolean).length, 3);
-  assert.equal(h.feedback.at(-1), 'medium', 'the clear ends with a medium buzz');
+  assert.equal(h.feedback.at(-1), 'heavy', 'the two-line clear ends with a heavy buzz (2+ lines are a big clear)');
   assert.ok(h.feedback.length <= 2, 'at most one light snap tick before the clear');
   h.clearText(); h.tick();
   assert.equal(h.storage.get('wood-blocks.best.v1'), 50, 'real scoring still persists the endless best');
@@ -237,7 +237,7 @@ test('小游戏发布bundle无需DOM即可启动绘制，触摸落子及后台�
   assert.equal(h.storage.get('wood-blocks.best.v1'), 50, 'Mini Game scoring still persists the endless best');
   assert.ok(h.texts.some(text => /^\d+$/.test(text)) && h.texts.some(text => text.startsWith('最高分 ')), `after the lesson the endless header shows score and best: ${h.texts.slice(0, 12).join(' | ')}`);
   assert.ok(h.praiseDraws.includes('praise_tutorial.png'), 'the lesson clear shows the "两行消除!" word art');
-  assert.equal(h.feedback.at(-1), 'medium', 'the clear ends with a medium buzz');
+  assert.equal(h.feedback.at(-1), 'heavy', 'the two-line clear ends with a heavy buzz (2+ lines are a big clear)');
   assert.ok(h.feedback.length <= 2, 'at most one light snap tick before the clear');
   h.emit('TouchCancel');
   h.emit('Hide');

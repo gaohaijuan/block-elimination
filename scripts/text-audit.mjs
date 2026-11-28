@@ -7,7 +7,9 @@
  *   a group) is centred on its face, the clay top without the darker lower lip (src/ui/page-faces.ts); fits inside it;
  *   words are not squeezed narrower or shrunk to a small line; an icon beside words is near them, level with them and
  *   not smaller than they are;
- * - a word or icon level with the icon beside it on any row.
+ * - a word or icon level with the icon beside it on any row;
+ * - nothing runs into what it does not belong to: words partly under a glow or over an effect picture (the three-star
+ *   rays covered "Level 17"), or loose words over a button's face (the doubled-coins line ran under "Next level").
  *   node scripts/text-audit.mjs [--lang zh-Hans,en] [--state shop] [--json out.json]
  * Exits 1 when anything is found.
  */
@@ -74,6 +76,15 @@ const STATES = [
     g.economy = { ...g.economy, levels: {}, claimedRuns: [], doubledRuns: [], pendingDoubles: [] };
     g.state = { ...g.state, score: 99999, status: 'won' }; g.finishCampaignVictory(); g.resultAt = Date.now() - 4000; g.particles = [];
   }],
+  ['win-doubled', async (g, ids) => {
+    g.overlay = null; g.startLevel(ids.crates); g.overlay = null;
+    for (const goal of g.levelDefinition.goals) { if (goal.kind === 'lines') g.state.lines = goal.target; else if (goal.kind === 'crates') g.state.level.crates = goal.target; }
+    g.economy = { ...g.economy, levels: {}, claimedRuns: [], doubledRuns: [], pendingDoubles: [] };
+    g.state = { ...g.state, score: 99999, status: 'won' }; g.finishCampaignVictory(); g.resultAt = Date.now() - 4000; g.particles = [];
+    g.requestReward = async () => 'completed'; g.overlay = null;
+    await g.doubleCoins();
+    g.keepToast = true;
+  }],
   ['loss', (g, ids) => {
     g.overlay = null; g.startLevel(ids.crates); g.overlay = null;
     g.state = { ...g.state, status: 'lost', board: Array.from({ length: 8 }, (_, y) => Array.from({ length: 8 }, (_, x) => (x + y) % 2)) };
@@ -87,13 +98,19 @@ function instrument() {
   const A = window.__audit = { on: false, events: [] };
   const g = window.__game, screen = g.ctx.canvas, P = CanvasRenderingContext2D.prototype, fill = P.fillText;
   const box = (ctx, x, y, w, h) => { const m = ctx.getTransform(); return { x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f, w: m.a * w, h: m.d * h }; };
+  // The clip window (scrolling lists), kept across save/restore.
+  const rect = P.rect, clip = P.clip, save = P.save, restore = P.restore;
+  P.rect = function (x, y, w, h) { if (this.canvas === screen) this.__rect = box(this, x, y, w, h); return rect.apply(this, arguments); };
+  P.clip = function () { if (this.canvas === screen && this.__rect) this.__clip = this.__rect; return clip.apply(this, arguments); };
+  P.save = function () { if (this.canvas === screen) (this.__clips ??= []).push(this.__clip); return save.apply(this, arguments); };
+  P.restore = function () { if (this.canvas === screen) this.__clip = (this.__clips ?? []).pop(); return restore.apply(this, arguments); };
   P.fillText = function (text, x, y, maxWidth) {
     if (A.on && this.canvas === screen && String(text).trim()) {
       const t = this.measureText(text), squeeze = maxWidth !== undefined && t.width > maxWidth ? maxWidth / t.width : 1;
       const left = (t.actualBoundingBoxLeft) * squeeze, right = t.actualBoundingBoxRight * squeeze;
       const font = /(\d{3}|bold|normal)?\s*([\d.]+)px/.exec(this.font) ?? [];
       const weight = font[1] === 'bold' ? 700 : font[1] && font[1] !== 'normal' ? Number(font[1]) : 400;
-      A.events.push({ kind: 'text', text: String(text), weight, size: Number(font[2]) * this.getTransform().d, squeeze, alpha: this.globalAlpha, ink: box(this, x - left, y - t.actualBoundingBoxAscent, left + right, t.actualBoundingBoxAscent + t.actualBoundingBoxDescent) });
+      A.events.push({ kind: 'text', clip: this.__clip, text: String(text), weight, size: Number(font[2]) * this.getTransform().d, squeeze, alpha: this.globalAlpha, ink: box(this, x - left, y - t.actualBoundingBoxAscent, left + right, t.actualBoundingBoxAscent + t.actualBoundingBoxDescent) });
     }
     return fill.apply(this, arguments);
   };
@@ -102,18 +119,26 @@ function instrument() {
     const own = g[name];
     if (typeof own === 'function') g[name] = function (...args) { if (A.on) A.events.length = 0; return own.apply(this, args); };
   }
+  // Glows: a radial gradient filled over a circle, as the box of its outer circle on the screen.
+  const radial = P.createRadialGradient, fillShape = P.fill;
+  P.createRadialGradient = function (x0, y0, r0, x1, y1, r1) { const g = radial.apply(this, arguments); g.__glow = { x1, y1, r1 }; return g; };
+  P.fill = function () {
+    const glow = this.fillStyle?.__glow;
+    if (A.on && this.canvas === screen && glow) A.events.push({ kind: 'glow', rect: box(this, glow.x1 - glow.r1, glow.y1 - glow.r1, glow.r1 * 2, glow.r1 * 2) });
+    return fillShape.apply(this, arguments);
+  };
   const art = g.pageArt, nine = art.nine, fit = art.fit;
   let depth = 0;
   art.nine = function (ctx, name, x, y, w, h) {
     const drawn = nine.apply(this, arguments);
-    if (A.on && ctx.canvas === screen && drawn) A.events.push({ kind: 'frame', name, nine: true, rect: box(ctx, x, y, w, h), w, h, k: this.nineScale(name, w, h) });
+    if (A.on && ctx.canvas === screen && drawn) A.events.push({ kind: 'frame', clip: ctx.__clip, name, nine: true, rect: box(ctx, x, y, w, h), w, h, k: this.nineScale(name, w, h) });
     return drawn;
   };
   art.fit = function (ctx, name, cx, cy, maxW, maxH) {
     depth++;
     try {
       const drawn = fit.apply(this, arguments);
-      if (A.on && ctx.canvas === screen && drawn.w && depth === 1) A.events.push({ kind: 'fit', name, rect: box(ctx, cx - drawn.w / 2, cy - drawn.h / 2, drawn.w, drawn.h) });
+      if (A.on && ctx.canvas === screen && drawn.w && depth === 1) A.events.push({ kind: 'fit', clip: ctx.__clip, name, rect: box(ctx, cx - drawn.w / 2, cy - drawn.h / 2, drawn.w, drawn.h) });
       return drawn;
     } finally { depth--; }
   };
@@ -136,12 +161,14 @@ try {
     // Some progress, so the map shows played, current and locked levels.
     await page.evaluate(ids => { const g = window.__game; g.saveCampaign({ ...g.campaignProgress, completed: ids }); g.economy = { ...g.economy, levels: Object.fromEntries(ids.map((id, i) => [id, { stars: 1 + i % 3 }])) }; }, LEVELS.slice(0, 16).map(l => l.id));
     for (const [state, setup] of STATES) {
-      const events = await page.evaluate(([setup, ids]) => {
+      const events = await page.evaluate(async ([setup, ids]) => {
         const g = window.__game;
         // eslint-disable-next-line no-new-func
         delete g.options.cloudSave;
-        new Function('g', 'ids', `(${setup})(g, ids)`)(g, ids);
-        g.toast.at = 0; g.particles = [];
+        g.keepToast = false;
+        await new Function('g', 'ids', `return (${setup})(g, ids)`)(g, ids);
+        if (!g.keepToast) g.toast.at = 0;
+        g.particles = [];
         window.__audit.events = []; window.__audit.on = true;
         try { g.draw(); } finally { window.__audit.on = false; }
         return { events: window.__audit.events, scale: g.scale };
@@ -163,6 +190,21 @@ function faceY(frame) {
   return frame.rect.y + y * sy;
 }
 
+/** A frame's clay face (top to lip) on the screen. */
+function faceBox(frame) {
+  const s = PAGE_SPRITES[frame.name], f = PAGE_FACES[frame.name];
+  if (!s || !f) return frame.rect;
+  const at = v => {
+    const sy = frame.rect.h / (frame.h ?? frame.rect.h);
+    if (!frame.nine || !s.insets) return frame.rect.y + frame.rect.h * v / s.h;
+    const [, t, , b] = s.insets, k = frame.k;
+    return frame.rect.y + sy * (v < t ? v * k : v > s.h - b ? frame.h - (s.h - v) * k : t * k + (v - t) / (s.h - t - b) * (frame.h - (t + b) * k));
+  };
+  const top = at(f[0]), lip = at(f[1]);
+  return { x: frame.rect.x, y: top, w: frame.rect.w, h: lip - top };
+}
+function overlap(a, b) { return Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)); }
+
 function check(lang, state, events, scale) {
   const add = (rule, detail, where) => findings.push({ lang, state, rule, detail, where });
   const texts = events.filter(e => e.kind === 'text');
@@ -174,6 +216,30 @@ function check(lang, state, events, scale) {
   const frames = events.map((e, i) => ({ ...e, i })).filter(e => (e.kind === 'frame' || e.kind === 'fit') && FRAME.test(e.name));
   const inside = (r, p) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
   const centre = r => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+  // Running into things: a glow reaching part of a word (a word in a glow's middle is what it lights), an effect
+  // picture under words, loose words over a button's face.
+  const indexed = events.map((e, i) => ({ ...e, i }));
+  for (const t of indexed.filter(e => e.kind === 'text')) {
+    // Only what shows: words in a scrolling list are cut to its window.
+    const clip = t.clip ?? { x: -1e5, y: -1e5, w: 2e5, h: 2e5 }, cx = Math.max(t.ink.x, clip.x), cy = Math.max(t.ink.y, clip.y);
+    const ink = { x: cx, y: cy, w: Math.min(t.ink.x + t.ink.w, clip.x + clip.w) - cx, h: Math.min(t.ink.y + t.ink.h, clip.y + clip.h) - cy };
+    if (ink.w <= 0 || ink.h <= 0) continue;
+    const mid = centre(ink), area = ink.w * ink.h;
+    for (const glow of indexed.filter(e => e.kind === 'glow' && e.i < t.i)) {
+      // The glow is round (or oval): what of the word lies inside the ellipse, sampled.
+      const rx = glow.rect.w / 2, ry = glow.rect.h / 2, gx = glow.rect.x + rx, gy = glow.rect.y + ry;
+      const within = (x, y) => ((x - gx) / rx) ** 2 + ((y - gy) / ry) ** 2 < .8;
+      let hit = 0; for (let a = 0; a < 5; a++) for (let b = 0; b < 3; b++) if (within(ink.x + ink.w * (a + .5) / 5, ink.y + ink.h * (b + .5) / 3)) hit++;
+      // The three-star light on a win lights the stars only: no word at all may sit in it.
+      if (hit && (state.startsWith('win') || !within(mid.x, mid.y))) add('words under a glow', `"${t.text}" ${hit}/15 of it in the glow`);
+    }
+    for (const fx of indexed.filter(e => e.kind === 'fit' && /^fx_/.test(e.name) && e.i < t.i)) if (overlap(ink, fx.rect) > area * .2) add('words over an effect picture', `"${t.text}" on ${fx.name}`);
+    // Words on a frame lie within its face (a picture's box also holds its shadow and margins); words partly on one
+    // run into it.
+    // A fixed control drawn over a scrolling list (the map under its start button) covers it on purpose.
+    const fixedOver = f => f.i > t.i && t.clip && JSON.stringify(f.clip) !== JSON.stringify(t.clip);
+    if (!frames.some(f => overlap(ink, faceBox(f)) > area * .8)) for (const f of frames) if (!fixedOver(f) && overlap(ink, faceBox(f)) > area * .1) add('words run into a frame', `"${t.text}" onto ${f.name}`);
+  }
   for (const f of frames) {
     // What sits on the frame: later words and icons whose middle is on it, unless a later frame holds them.
     const later = frames.filter(o => o.i > f.i && o.rect.w * o.rect.h < f.rect.w * f.rect.h && inside(f.rect, centre(o.rect)));

@@ -47,7 +47,7 @@ type PowerPlacement = Exclude<RewardPlacement, 'stamina' | 'checkinDouble' | 'fr
 type Options = {
   canvas: any; width: number; height: number; pixelRatio: number; safeTop?: number; safeBottom?: number; headerCenterY?: number;
   requestFrame: (callback: (time: number) => void) => number; cancelFrame: (id: number) => void;
-  onFeedback?: (kind: 'place' | 'clear' | 'win' | 'tick') => void; onStatus?: (text: string) => void;
+  onFeedback?: (kind: FeedbackKind) => void; onStatus?: (text: string) => void;
   /** Loading screen finished (art loaded or timed out); `ms` since the app was created. */
   onBooted?: (ms: number) => void;
   audioFactory?: () => AudioContext | null; initialSound?: boolean; onSoundChange?: (on: boolean) => void; version?: string;
@@ -164,6 +164,12 @@ const TOOL_NAMES: Record<InventoryKind, string> = { hint: N('提示'), rotate: N
 const TOOL_DETAILS: Record<InventoryKind, string> = { hint: N('标出一块方块和它的可放位置'), rotate: N('试转候选方块，放入后消耗一次'), refresh: N('将剩余候选变成容易放入的单格'), bomb: N('清除一片 3×3 区域，腾出新空间'), bulldozer: N('清空底部三排，让棋盘重新舒展') };
 let appSequence = 0;
 /** Feel tuning: lift, landing, clear stagger and shake. Times in ms, distances in cells. */
+/** The light behind three stars: half-width and half-height in logical units (see starGlow). */
+const STAR_GLOW = { rx: 150, ry: 50 };
+/** How hard a clear knocks the tray: one line a little, each more line and each combo step harder. */
+export const shakePower = (lines: number, combo: number) => lines <= 0 ? 0 : Math.min(10, 2.6 + (lines - 1) * 2 + Math.max(0, combo - 1) * .8);
+/** Phone vibration kinds: a drag tick, a block set down, a clear, a big clear (2+ lines, combo 3+, a blast), a win. */
+export type FeedbackKind = 'tick' | 'place' | 'clear' | 'big' | 'win';
 const FEEL = { liftMs: 110, touchLift: 1.25, mouseLift: .35, snapReach2: .72, landMs: 260, nudgeMs: 170, clearDelay: 40, clearStagger: 22, clearFlash: 70, clearShrink: 260, shakeMs: 300 };
 const PRAISE = ['', N('漂亮!'), N('太棒了!'), N('完美!'), N('无敌了!')];
 /**
@@ -313,6 +319,8 @@ export class GameApp {
   private testUnlockAll = false;
   private economy: EconomyState;
   private settlement: CompletionReward | null = null;
+  /** Coins the doubling added to this win (shown in the reward card). */
+  private doubledBonus = 0;
   private levelRunId = '';
   private leaderboard: LeaderboardGateway;
   private rankingScope: LeaderboardScope = 'users';
@@ -545,7 +553,7 @@ export class GameApp {
     try { this.options.onRunChange?.(run); } catch { /* Storage must not interrupt play. */ }
   }
   private notify(text: string) { this.toast = { text, at: Date.now() }; this.announce(text); this.invalidate(); }
-  private feedback(kind: 'place' | 'clear' | 'win' | 'tick') { if (this.feedbackEnabled) this.options.onFeedback?.(kind); }
+  private feedback(kind: FeedbackKind) { if (this.feedbackEnabled) this.options.onFeedback?.(kind); }
   private blocked(index: number) { const piece = this.state.pieces[index]; return !!piece && !this.state.tutorial && !hasPlacement(this.state.board, piece); }
   private rejectPiece(index: number) {
     this.rejected = { index, at: Date.now() }; this.selected = -1; this.ghost = null;
@@ -597,7 +605,7 @@ export class GameApp {
     this.saveCampaign(markLevelComplete(this.campaignProgress, this.levelDefinition.id, undefined, this.testUnlockAll));
     if (this.settlement?.runId === this.levelRunId) return;
     const reward = completeLevel(this.economy, this.levelDefinition.id, this.state.score, this.levelRunId);
-    if (reward) { this.settlement = reward; this.saveEconomy(reward.state); }
+    if (reward) { this.settlement = reward; this.doubledBonus = 0; this.saveEconomy(reward.state); }
     try { void this.leaderboard.submit({ levelId: this.levelDefinition.id, score: this.state.score, stars: reward?.stars ?? 1 }).catch(() => {}); } catch { /* Cloud availability never blocks settlement. */ }
   }
   private modeButton(): Rect { return { x: -1000, y: -1000, w: 0, h: 0 }; }
@@ -1116,7 +1124,8 @@ export class GameApp {
     if (lines) {
       this.clearFx = { at: now, cells: cleared, rows: result.rows, columns: result.columns, combo: this.state.combo, tone, cx, cy };
       this.sound.clear(lines, this.state.combo);
-      if (lines >= 2 || this.state.combo >= 3) this.shake = { at: now, power: Math.min(9, 1.5 + lines * 1.6 + this.state.combo * .5) };
+      // Every clear knocks the tray: one line a little, more lines and a longer combo harder (user 2026-11-28: no shake).
+      this.shake = { at: now, power: shakePower(lines, this.state.combo) };
       const mx = cleared.reduce((sum, p) => sum + p.x, 0) / cleared.length, my = cleared.reduce((sum, p) => sum + p.y, 0) / cleared.length;
       // "+N" rises from the cleared lines, but steps below the praise words when they would overlap.
       const praiseY = this.board.y + this.board.h * .45;
@@ -1150,7 +1159,7 @@ export class GameApp {
       this.sound.boom();
       this.shake = { at: now, power: Math.min(12, 6 + result.blasts.length * 1.5) };
     }
-    this.feedback(lines ? 'clear' : 'place');
+    this.feedback(result.blasts?.length || lines >= 2 || this.state.combo >= 3 ? 'big' : lines ? 'clear' : 'place');
     this.stopMeter(lines);
     const ending = this.state.status === 'won' ? tx('挑战成功！') : this.state.status !== 'lost' ? '' : this.levelDefinition ? tx('挑战结束，可以重试本关或选择其他玩法。') : tx('没有可放位置，可看广告复活或重新挑战。');
     this.announce(this.progressSummary() + ending);
@@ -1188,7 +1197,7 @@ export class GameApp {
     this.stopLevelClock(); this.levelClockStarted = false; this.pendingDestruction = null;
     this.rotationGuideAt = 0;
     this.sessionVersion++; this.powerUses = { refresh: 0, rotate: 0, revive: 0 }; this.powerGrants = { refresh: 3, rotate: 3 }; this.rewardBusy = false; this.powerMessage = ''; this.rotationMode = false; this.rotationOriginals = null;
-    this.levelRunId = `${this.runPrefix}-${this.sessionVersion}`; this.settlement = null; this.taskRunNoted = false;
+    this.levelRunId = `${this.runPrefix}-${this.sessionVersion}`; this.settlement = null; this.doubledBonus = 0; this.taskRunNoted = false;
     this.state = nextState; this.layoutSlots(); this.selected = -1; this.ghost = null; this.hint = null; this.drag = null; this.overlay = null; this.acquireKind = null; this.acquireMessage = ''; this.particles = []; this.floats = []; this.shake = { at: 0, power: 0 }; this.newBestShown = false; this.bestAtRun = this.bestScore; this.displayScore = nextState.score; this.lastStatus = nextState.status; this.flash = []; this.clearFx = null; this.blastFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; this.rejected.at = 0; this.flashAt = 0; this.pop.at = 0; this.toast.at = 0; this.resultAt = 0; this.keyboardCell = { x: 0, y: 0 }; this.pendingButton = -1; this.pendingBoard = false; this.postponeGuide();
     this.resize(this.width, this.height, this.ratio, this.resizeMetrics.safeTop, this.resizeMetrics.safeBottom, this.resizeMetrics.headerCenterY);
     if (this.needsLesson()) this.overlay = 'lesson';
@@ -1366,15 +1375,16 @@ export class GameApp {
     const reward = this.settlement;
     if (this.rewardBusy || this.disposed || this.overlay || this.state.status !== 'won' || !reward?.canDouble) return;
     const state = this.state, version = this.sessionVersion;
-    this.rewardBusy = true; this.powerMessage = tx('正在打开广告，请稍候'); this.invalidate();
+    this.rewardBusy = true; this.invalidate();
     let result: RewardResult;
     try { result = await this.requestReward('doubleCoins'); } catch { result = 'error'; }
     if (this.disposed || version !== this.sessionVersion) return;
     this.rewardBusy = false;
     if (this.state !== state || this.settlement?.runId !== reward.runId) return;
-    if (result !== 'completed') { this.powerMessage = result === 'cancelled' ? tx('未看完广告，金币未变化') : tx('广告暂不可用，金币未变化'); this.invalidate(); return; }
+    // What happened is a toast over the sheet (a line under the reward card ran into the next-level button).
+    if (result !== 'completed') { this.notify(result === 'cancelled' ? tx('未看完广告，金币未变化') : tx('广告暂不可用，金币未变化')); return; }
     const doubled = doubleReward(this.economy, reward.runId);
-    if (doubled) { this.saveEconomy(doubled.state); this.settlement = { ...reward, canDouble: false }; this.powerMessage = tx('双倍已领取，额外 +{0} 金币', doubled.coinsGranted); }
+    if (doubled) { this.saveEconomy(doubled.state); this.settlement = { ...reward, canDouble: false }; this.doubledBonus = doubled.coinsGranted; this.notify(tx('双倍已领取，额外 +{0} 金币', doubled.coinsGranted)); }
     this.invalidate();
   }
 
@@ -1402,7 +1412,7 @@ export class GameApp {
       effect = pending.effect; cleared = effect.cleared;
     }
     if (effect) {
-      if (pending.kind === 'bomb' || cleared.length) { this.sound.boom(); this.shake = { at: now, power: pending.kind === 'bomb' ? 7 : 3 }; this.feedback('clear'); }
+      if (pending.kind === 'bomb' || cleared.length) { this.sound.boom(); this.shake = { at: now, power: pending.kind === 'bomb' ? 8 : 4 }; this.feedback(pending.kind === 'bomb' ? 'big' : 'clear'); }
       const remaining = this.state.level?.timeRemainingMs;
       this.state = effect.state;
       if (this.state.level && remaining !== undefined) this.state = { ...this.state, level: { ...this.state.level, timeRemainingMs: remaining } };
@@ -1839,7 +1849,11 @@ export class GameApp {
     else if (this.overlay === 'language') this.drawLanguage();
     else if (this.overlay === 'tuner') { if (this.tunerView === 'grid') this.drawTunerGrid(); else this.drawTunerPage(); }
     else if (this.overlay === 'adDiag') this.drawAdDiagnostics();
-    else if (this.screen === 'game' && this.state.status !== 'playing' && now - this.resultAt > 520) this.drawModal();
+    else if (this.screen === 'game' && this.state.status !== 'playing' && now - this.resultAt > 520) {
+      this.drawModal();
+      // A win's toasts (doubling the coins) sit at the top, over the dimmed board, clear of the sheet.
+      if (this.state.status === 'won') this.drawPageToast(now, true);
+    }
     if (this.overlay === 'checkin' || this.overlay === 'stamina' || this.overlay === 'shop' || this.overlay === 'tasks' || this.overlay === 'homeSettings' || this.overlay === 'language' || this.overlay === 'tuner' || this.overlay === 'adDiag') this.drawPageToast(now);
     // A cloud save further along comes first on the home screen, over the daily pages that open there by themselves.
     if (this.screen === 'home' && this.overlay !== 'levels' && this.cloudOffer) this.drawCloudOffer();
@@ -1992,7 +2006,23 @@ export class GameApp {
     else if (kind === 'combo') this.text(tx('连'), x, y + 1, 19, C.warn, 'center', 900);
     else this.icon(kind === 'bombs' ? 'icon_bomb' : kind === 'lines' ? 'goal_lines' : 'goal_star_outline', x, y, 26);
   }
-  /** Board shake after big clears, plus the small downward nudge of a landing (logical units). */
+  /**
+   * The soft gold light behind three stars (user 2026-11-28: light, not a fan of lines; clear of the level label above):
+   * an oval radial glow across the three stars, faded in by k and breathing a little. Its top stays below the label.
+   */
+  private starGlow(cy: number, k: number) {
+    const c = this.ctx;
+    if (k <= 0 || typeof c.createRadialGradient !== 'function') return;
+    const r = STAR_GLOW.rx * (1 + Math.sin(Date.now() / 520) * .03);
+    c.save();
+    c.globalAlpha = k;
+    c.translate(195, cy); c.scale(1, STAR_GLOW.ry / STAR_GLOW.rx);
+    const glow = c.createRadialGradient(0, 0, 0, 0, 0, r);
+    glow.addColorStop(0, 'rgba(255, 214, 84, 1)'); glow.addColorStop(.4, 'rgba(255, 200, 70, .7)'); glow.addColorStop(.75, 'rgba(255, 190, 70, .25)'); glow.addColorStop(1, 'rgba(255, 186, 70, 0)');
+    c.fillStyle = glow; c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.fill();
+    c.restore();
+  }
+  /** Board shake after clears, plus the small downward nudge of a landing (logical units). */
   private boardShift(now: number) {
     const impact = now - this.shake.at;
     let x = 0, y = 0;
@@ -2903,7 +2933,7 @@ export class GameApp {
       const all = this.campaignProgress.completed.length === LEVELS.length, stars = this.settlement?.stars ?? 1;
       // Stars pop in one after another once the sheet appears; a full house gets the gold burst behind them.
       const age = Date.now() - this.resultAt - 520;
-      if (stars === 3) { c.save(); c.globalAlpha = Math.max(0, Math.min(1, (age - 360) / 300)) * .85; this.pageArt.fit(c, 'fx_star_rays', 195, b.y + 92, 130, 130); c.restore(); }
+      if (stars === 3) this.starGlow(b.y + 105, Math.max(0, Math.min(1, (age - 360) / 300)));
       this.text(all ? tx('{0} 关全部完成', LEVELS.length) : tx('第 {0} 关', level.number), 195, b.y + 46, 16, C.muted, 'center', 800);
       for (let i = 0; i < 3; i++) {
         const t = Math.max(0, Math.min(1, (age - i * 140) / 260)), pop = t < 1 ? 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2 : 1;
@@ -2916,13 +2946,12 @@ export class GameApp {
       if (!plateDrawn) this.panel(plate, '#fbe7d4', 24, '#d9b59b');
       this.text(tx('{0} 分', this.state.score), 195, plateDrawn ? this.pageArt.faceMiddle('plate_score', plate.y, plate.w, plate.h) : plate.y + plate.h / 2, 26, C.ink, 'center', 800, plate.w - 30);
       // Mint reward pill (P07) right under the score: coins on top, the three-star chest below.
-      const card = { x: b.x + 34, y: bottom - 280, w: 258, h: 66 }, coins = this.settlement?.coinsGranted ?? 0, chest = this.settlement?.chest;
+      const card = { x: b.x + 34, y: bottom - 280, w: 258, h: 66 }, coins = (this.settlement?.coinsGranted ?? 0) + this.doubledBonus, chest = this.settlement?.chest;
       if (!this.pageArt.nine(c, 'card_reward', card.x, card.y, card.w, card.h)) this.panel(card, '#bfdcbf', 24, '#8fbf94');
       this.pageArt.fit(c, 'icon_coin', card.x + 34, card.y + 22, 28, 28);
       this.text(coins ? tx('+{0} 金币', coins) : tx('奖励已领取'), card.x + 56, card.y + 22, 19, C.ink, 'left', 800, card.w - 70);
       c.save(); if (!chest) c.globalAlpha = .55; this.pageArt.fit(c, 'icon_chest', card.x + 34, card.y + 47, 30, 24); c.restore();
       this.text(chest ? tx('三星宝箱：{0} ×{1}', this.inventoryName(chest.kind), chest.count) : stars === 3 ? tx('三星宝箱已领取') : tx('达到三星，可获得关卡宝箱'), card.x + 56, card.y + 47, 13, C.ink, 'left', 800, card.w - 70);
-      if (this.powerMessage) this.text(this.powerMessage, 195, card.y + card.h + 10, 11, C.warn, 'center', 800);
       const doubled = this.economy.doubledRuns.includes(this.settlement?.runId ?? ''), canDouble = !!this.settlement?.canDouble && !doubled;
       if (canDouble && !this.rewardBusy && this.adsOn) pill(3, 'btn_orange', this.noAds ? tx('免费 金币翻倍') : tx('看视频 金币翻倍'), 20, this.noAds ? undefined : 'icon_video');
       else if (this.adsOn || doubled) pill(3, 'btn_disabled', this.rewardBusy ? tx('正在领取…') : doubled ? tx('双倍已领取') : tx('本关奖励已领取'), 19);
@@ -3426,12 +3455,12 @@ export class GameApp {
     const c = this.ctx; c.save(); this.pressScale('close', r);
     this.pageArt.fit(c, 'btn_back', r.x + r.w / 2, r.y + r.h / 2, 44, 44); c.restore();
   }
-  private drawPageToast(now: number) {
+  private drawPageToast(now: number, top = false) {
     if (now - this.toast.at > 2300 || !this.toast.text) return;
     const c = this.ctx;
     c.save(); c.globalAlpha = Math.min(1, (2300 - (now - this.toast.at)) / 220);
     // On the home screen the bottom row holds the round shortcuts, so the toast sits under the resource chips.
-    const tw = Math.min(350, this.toast.text.length * 14 + 40), ty = this.screen === 'home' && !this.overlay ? this.safeTop + 40 : this.logicalH - this.safeBottom - 64;
+    const tw = Math.min(350, this.toast.text.length * 14 + 40), ty = top || (this.screen === 'home' && !this.overlay) ? this.safeTop + 40 : this.logicalH - this.safeBottom - 64;
     const drawn = this.pageArt.nine(c, 'toast', (390 - tw) / 2, ty - 2, tw, 40);
     if (!drawn) this.panel({ x: (390 - tw) / 2, y: ty, w: tw, h: 36 }, '#fff1e2', 18, '#d9b59b');
     this.text(this.toast.text, 195, drawn ? this.pageArt.faceMiddle('toast', ty - 2, tw, 40) : ty + 18, 14, C.ink, 'center', 800, tw - 30);

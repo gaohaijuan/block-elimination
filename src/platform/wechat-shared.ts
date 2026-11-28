@@ -10,7 +10,7 @@ declare const __APP_VERSION__: string;
 export const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
 const SOUND_KEY = 'wood-blocks.sound.v1';
 
-export function wechatFeedback(kind: 'place' | 'clear' | 'win' | 'tick') {
+export function wechatFeedback(kind: 'tick' | 'place' | 'clear' | 'big' | 'win') {
   try {
     if (wx.vibrateShort) wx.vibrateShort({ type: kind === 'place' || kind === 'tick' ? 'light' : kind === 'clear' ? 'medium' : 'heavy', fail() {} });
   } catch { /* Haptics are optional. */ }
