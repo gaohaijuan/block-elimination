@@ -350,5 +350,12 @@ const catalog: readonly string[] = [
   "Giriş yap",
   "Eşitlendi {0}",
   "Açık",
+  "Doğum ayın",
+  "Doğduğun yılı ve ayı seç",
+  "Tamam",
+  "Atla",
+  "Baştan seç",
+  "Doğum ayı",
+  "Belirtilmedi",
 ];
 export default catalog;

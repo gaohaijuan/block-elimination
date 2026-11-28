@@ -2,12 +2,17 @@ package dev.blockspree.debug;
 
 import android.app.Activity;
 import android.content.pm.ApplicationInfo;
+import android.content.Context;
 import android.provider.Settings;
+import android.telephony.TelephonyManager;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.android.gms.ads.AgeRestrictedTreatment;
+import com.google.android.gms.ads.MobileAds;
+import com.google.android.gms.ads.RequestConfiguration;
 import com.google.android.ump.ConsentDebugSettings;
 import com.google.android.ump.ConsentInformation;
 import com.google.android.ump.ConsentRequestParameters;
@@ -21,6 +26,8 @@ import java.security.MessageDigest;
  * with the SDK's own state, including after a failed update or form, so the game can fall back to the eligibility the
  * SDK has stored (canRequestAds) and never to a guess. Debug overrides (test region, reset) work only in a debuggable
  * build; a release ignores them. Nothing here returns or logs a device or ad ID.
+ * Also the age side of ads (docs/ADS_AGE.md): the phone's country from SIM and network, and the SDK's request setting
+ * (content rating T; the TEEN treatment for teens), applied before any ad request.
  */
 @CapacitorPlugin(name = "AdConsent")
 public class AdConsentPlugin extends Plugin {
@@ -107,6 +114,52 @@ public class AdConsentPlugin extends Plugin {
         Activity activity = getActivity();
         if (activity == null) { call.resolve(state(false, null)); return; }
         activity.runOnUiThread(() -> UserMessagingPlatform.showPrivacyOptionsForm(activity, error -> call.resolve(state(error == null, error))));
+    }
+
+    /** The SIM's and the mobile network's country codes (lower-case ISO, '' when absent); no permission needed. */
+    @PluginMethod
+    public void region(PluginCall call) {
+        JSObject out = new JSObject();
+        String sim = "", network = "";
+        try {
+            TelephonyManager phone = (TelephonyManager) getContext().getSystemService(Context.TELEPHONY_SERVICE);
+            if (phone != null) {
+                sim = phone.getSimCountryIso();
+                // A network country only counts on a GSM-type network (on CDMA it may be wrong).
+                if (phone.getPhoneType() != TelephonyManager.PHONE_TYPE_CDMA) network = phone.getNetworkCountryIso();
+            }
+        } catch (RuntimeException e) {
+            sim = ""; network = "";
+        }
+        out.put("sim", sim == null ? "" : sim);
+        out.put("network", network == null ? "" : network);
+        call.resolve(out);
+    }
+
+    /**
+     * { treatment: "teen" | "adult" }: content rating T for every request, and the TEEN treatment for a teen
+     * (UNSPECIFIED for an adult); everything else the SDK holds stays. Answers what the SDK now holds.
+     */
+    @PluginMethod
+    public void configure(PluginCall call) {
+        boolean teen = !"adult".equals(call.getString("treatment", "teen"));
+        JSObject out = new JSObject();
+        try {
+            RequestConfiguration next = MobileAds.getRequestConfiguration().toBuilder()
+                .setMaxAdContentRating(RequestConfiguration.MAX_AD_CONTENT_RATING_T)
+                .setAgeRestrictedTreatment(teen ? AgeRestrictedTreatment.TEEN : AgeRestrictedTreatment.UNSPECIFIED)
+                .build();
+            MobileAds.setRequestConfiguration(next);
+            RequestConfiguration now = MobileAds.getRequestConfiguration();
+            out.put("ok", true);
+            out.put("rating", now.getMaxAdContentRating());
+            out.put("treatment", now.getAgeRestrictedTreatment() == null ? "" : now.getAgeRestrictedTreatment().name());
+        } catch (RuntimeException e) {
+            out.put("ok", false);
+            out.put("rating", "");
+            out.put("treatment", "");
+        }
+        call.resolve(out);
     }
 
     /** Debug builds only: forget the stored choice so a test can start over. */

@@ -70,6 +70,12 @@ try {
   line('no preview hooks', HOOKS.every(h => !releaseJs.includes(h)));
   line(`all ${PRODUCTS.length} products`, PRODUCTS.every(p => releaseJs.includes(`"${p.id}"`)));
   line(`version ${version}`, releaseJs.includes(`"${version}"`));
+  // Ads by age and country (docs/ADS_AGE.md): the birth-month gate is in; the QA app's test country is not; the ads
+  // SDK carries the TEEN treatment (play-services-ads 25.3.0 or later) and the app sets it.
+  line('birth-month gate before any ad', releaseJs.includes('wood-blocks.age.v1'));
+  line('no age or country test override', !releaseJs.includes('wood-blocks.age-test'));
+  const dex = readdirSync(path.join(release, 'base/dex')).map(f => readFileSync(path.join(release, 'base/dex', f), 'latin1')).join('');
+  line('ads SDK with the TEEN age treatment, set by the app', dex.includes('setAgeRestrictedTreatment') && dex.includes('AdConsentPlugin'));
   await page(releasePublic);
   rmSync(release, { recursive: true, force: true });
 
@@ -81,6 +87,7 @@ try {
   const debug = unpack(apk);
   const ids = publishers(readFileSync(path.join(debug, 'assets/public/app.js'), 'utf8') + (aapt ? execFileSync(aapt, ['dump', 'xmltree', '--file', 'AndroidManifest.xml', apk], { encoding: 'utf8' }) : ''));
   line('only Google test ad IDs in the page code and manifest', ids.size > 0 && [...ids].every(id => id === TEST_PUBLISHER), `${ids.size} publisher`);
+  line('QA test country and age reset (diagnostics page)', readFileSync(path.join(debug, 'assets/public/app.js'), 'utf8').includes('wood-blocks.age-test'));
   await page(path.join(debug, 'assets/public'));
   rmSync(debug, { recursive: true, force: true });
 } finally { await browser.close(); }

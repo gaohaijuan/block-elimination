@@ -86,7 +86,8 @@ async function storePolicyUrl() {
 }
 
 export async function buildAll(watch = false) {
-  const storeDefine = { __ADMOB_UNITS__: JSON.stringify(await storeAdUnits()), __PRIVACY_POLICY_URL__: JSON.stringify(await storePolicyUrl()) };
+  // __AD_TESTING__: the QA app (Google's test units) may override age and country for testing; a release has no such code.
+  const storeDefine = { __ADMOB_UNITS__: JSON.stringify(await storeAdUnits()), __PRIVACY_POLICY_URL__: JSON.stringify(await storePolicyUrl()), __AD_TESTING__: JSON.stringify(!release) };
   for (const dir of ['dist/web', 'dist/mobile']) {
     await mkdir(path.join(root, dir), { recursive: true });
     await copyFile(path.join(root, 'web/index.html'), path.join(root, dir, 'index.html'));

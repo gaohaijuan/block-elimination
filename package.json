@@ -31,6 +31,7 @@
     "test:convenience": "node scripts/test-convenience-smoke.mjs",
     "test:text": "node scripts/text-audit.mjs",
     "test:cloud": "node scripts/cloud-smoke.mjs",
+    "test:age": "node scripts/age-smoke.mjs",
     "mobile:icons": "node scripts/mobile-icons.mjs",
     "mobile:sync": "npm run build && cap sync android",
     "mobile:apk": "npm run mobile:sync && cd android && ./gradlew assembleDebug",

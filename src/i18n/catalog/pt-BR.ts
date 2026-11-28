@@ -350,5 +350,12 @@ const catalog: readonly string[] = [
   "Entrar",
   "Sincronizado {0}",
   "Ativado",
+  "Seu mês de nascimento",
+  "Escolha o ano e o mês em que você nasceu",
+  "OK",
+  "Pular",
+  "Recomeçar",
+  "Mês de nascimento",
+  "Não informado",
 ];
 export default catalog;

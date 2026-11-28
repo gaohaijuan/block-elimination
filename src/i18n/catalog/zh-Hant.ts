@@ -350,5 +350,12 @@ const catalog: readonly string[] = [
   "未登入",
   "已同步 {0}",
   "已開啟",
+  "你的出生年月",
+  "選擇你出生的年份和月份",
+  "確定",
+  "跳過",
+  "重選",
+  "出生年月",
+  "未填寫",
 ];
 export default catalog;

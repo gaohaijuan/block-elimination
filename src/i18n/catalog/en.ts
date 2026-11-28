@@ -350,5 +350,12 @@ const catalog: readonly string[] = [
   "Sign in",
   "Synced {0}",
   "On",
+  "Your birth month",
+  "Pick the year and month you were born",
+  "OK",
+  "Skip",
+  "Start over",
+  "Birth month",
+  "Not set",
 ];
 export default catalog;

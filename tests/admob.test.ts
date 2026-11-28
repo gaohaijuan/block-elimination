@@ -58,6 +58,8 @@ function fakeConsent(script: { update?: ConsentState | 'throw'; form?: ConsentSt
     async showIfRequired() { calls.push('form'); return script.form ?? state(true, 'NOT_REQUIRED', true); },
     async showPrivacyOptions() { calls.push('privacy'); return script.privacy ?? state(true, 'OBTAINED', true, true); },
     async reset() { calls.push('reset'); return state(true, 'UNKNOWN', false); },
+    async region() { return { sim: 'us', network: 'us' }; },
+    async configure({ treatment }) { return { ok: true, rating: 'T', treatment: treatment === 'teen' ? 'TEEN' : 'UNSPECIFIED' }; },
   };
   return { calls, consent };
 }
@@ -118,7 +120,7 @@ test('real network: update, form only if required, then the SDK, then the ad, lo
   assert.deepEqual(steps, [
     'consent.update', 'consent.update -> ok status=NOT_REQUIRED canRequestAds=true privacyOptions=false',
     'consent.form', 'consent.form -> ok status=NOT_REQUIRED canRequestAds=true privacyOptions=false',
-    'ads.initialize', 'rewarded revive: load', 'rewarded revive: show', 'rewarded revive: completed',
+    'ads.initialize adult', 'ads.configure adult -> rating=T treatment=UNSPECIFIED', 'ads.configure adult -> rating=T treatment=UNSPECIFIED', 'rewarded revive: load', 'rewarded revive: show', 'rewarded revive: completed',
   ]);
   assert.ok(!log.lines().some(line => /ca-app-pub|unit/.test(line)), 'no ad unit or device ID in the log');
 });
