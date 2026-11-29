@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COIN_PACKS, PRODUCTS, coinBonus, grantPurchase, productDef, type Purchase } from '../src/services/purchases.ts';
+import { COIN_PACKS, PRODUCTS, closePurchase, coinBonus, grantPurchase, hasPurchase, productDef, type Purchase } from '../src/services/purchases.ts';
 import { createPlayBilling, createPreviewBilling } from '../src/services/billing.ts';
 import { sanitizeEconomy } from '../src/services/economy.ts';
 
@@ -32,9 +32,26 @@ test('Super Pack grants coins and tools and marks itself; No Ads only flips the 
 test('the ledger survives a save round trip and drops junk', () => {
   const granted = grantPurchase(sanitizeEconomy(null), bought('no_ads'))!;
   const back = sanitizeEconomy(JSON.parse(JSON.stringify(granted)));
-  assert.deepEqual(back.purchases, { tokens: ['t-no_ads'], noAds: true, superPack: false });
+  assert.deepEqual(back.purchases, { tokens: ['t-no_ads'], open: ['t-no_ads'], noAds: true, superPack: false }, 'granted, not finished yet');
+  assert.deepEqual(closePurchase(back, 't-no_ads')!.purchases, { tokens: ['t-no_ads'], noAds: true, superPack: false });
   assert.deepEqual(sanitizeEconomy({ ...granted, purchases: { tokens: [3, '', 't'], noAds: 'yes' } }).purchases, { tokens: ['t'], noAds: false, superPack: false });
   assert.deepEqual(sanitizeEconomy({ ...granted, purchases: undefined }).purchases, { tokens: [], noAds: false, superPack: false });
+});
+
+test('an order granted but never finished keeps its place in the ledger however many orders follow (Codex review of 0.8.8)', () => {
+  const order = (token: string): Purchase => ({ productId: 'coins_600', token, state: 'purchased', acknowledged: false });
+  let economy = grantPurchase(sanitizeEconomy(null), order('stuck'))!;
+  for (let i = 0; i < 150; i++) economy = closePurchase(grantPurchase(economy, order(`later-${i}`))!, `later-${i}`)!;
+  economy = sanitizeEconomy(JSON.parse(JSON.stringify(economy)));
+  assert.ok(economy.purchases.tokens.includes('stuck'), 'still recorded');
+  assert.equal(economy.purchases.tokens.length, 101, 'the newest 100 finished ones and the open one');
+  assert.equal(grantPurchase(economy, order('stuck')), null, 'Play reporting it again pays nothing');
+  assert.equal(economy.coins, 600 * 151);
+  assert.ok(hasPurchase(economy, 'stuck'), 'so the game finishes it');
+  const done = closePurchase(economy, 'stuck')!;
+  assert.deepEqual(done.purchases.open, undefined);
+  assert.equal(grantPurchase(done, order('newer'))!.purchases.tokens.includes('stuck'), false, 'once finished it ages out like the rest');
+  assert.equal(closePurchase(done, 'stuck'), null, 'closing twice does nothing');
 });
 
 test('bonus labels follow the real prices and never round up', () => {

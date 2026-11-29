@@ -13,7 +13,12 @@ export type EconomyState = {
   /** Store purchases (src/services/purchases.ts): tokens already granted, and the one-time unlocks. */
   purchases: PurchaseLedger;
 };
-export type PurchaseLedger = { tokens: string[]; noAds: boolean; superPack: boolean };
+/**
+ * `tokens`: orders granted, the last HISTORY_LIMIT finished ones plus every one still `open` (granted, not yet consumed or
+ * acknowledged: Play may report it again however many orders come after, so it never leaves the ledger). `open` is left
+ * out when empty.
+ */
+export type PurchaseLedger = { tokens: string[]; open?: string[]; noAds: boolean; superPack: boolean };
 export type CompletionReward = {
   state: EconomyState;
   stars: number;
@@ -34,6 +39,17 @@ const validToken = (value: unknown): value is string => typeof value === 'string
 const nonnegative = (value: unknown, fallback = 0): number => Number.isSafeInteger(value) && (value as number) >= 0 ? value as number : fallback;
 const isKind = (kind: unknown): kind is InventoryKind => INVENTORY_KINDS.includes(kind as InventoryKind);
 const add = (value: number, increment: number) => Math.min(Number.MAX_SAFE_INTEGER, value + increment);
+const OPEN_LIMIT = 500;
+/** The ledger's tokens: every open one, and the newest HISTORY_LIMIT of the rest, in order. */
+export function trimLedger(tokens: readonly string[], open: readonly string[]): string[] {
+  const keep = new Set(open), out: string[] = [];
+  let room = HISTORY_LIMIT;
+  for (let i = tokens.length - 1; i >= 0; i--) {
+    if (keep.has(tokens[i])) out.push(tokens[i]);
+    else if (room > 0) { room--; out.push(tokens[i]); }
+  }
+  return out.reverse();
+}
 
 function initialEconomy(): EconomyState {
   return { version: 1, coins: 0, inventory: { hint: 3, rotate: 3, refresh: 3, bomb: 0, bulldozer: 0 }, levels: {}, claimedRuns: [], doubledRuns: [], pendingDoubles: [], purchases: { tokens: [], noAds: false, superPack: false } };
@@ -65,8 +81,10 @@ export function sanitizeEconomy(value: unknown): EconomyState {
       pending.set(item.runId, item.coins);
     }
     const bought = source.purchases && typeof source.purchases === 'object' ? source.purchases : {};
-    const purchases = { tokens: [...new Set(Array.isArray(bought.tokens) ? bought.tokens.filter(validToken) : [])].slice(-HISTORY_LIMIT) as string[],
-      noAds: bought.noAds === true, superPack: bought.superPack === true };
+    const all = [...new Set(Array.isArray(bought.tokens) ? bought.tokens.filter(validToken) : [])] as string[];
+    const open = [...new Set(Array.isArray(bought.open) ? bought.open.filter(validToken) : [])].slice(-OPEN_LIMIT) as string[];
+    for (const token of open) if (!all.includes(token)) all.push(token);
+    const purchases: PurchaseLedger = { tokens: trimLedger(all, open), ...(open.length ? { open } : {}), noAds: bought.noAds === true, superPack: bought.superPack === true };
     return { version: 1, coins: nonnegative(source.coins), inventory, levels, claimedRuns, doubledRuns,
       pendingDoubles: [...pending].slice(-HISTORY_LIMIT).map(([runId, coins]) => ({ runId, coins })), purchases };
   } catch { return initialEconomy(); }

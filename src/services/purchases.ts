@@ -4,7 +4,7 @@
  * Grants are pure and keyed by purchase token, so a purchase that is reported twice (the buy call, then the
  * startup reconcile before it was consumed) is granted once.
  */
-import { sanitizeEconomy, type EconomyState, type InventoryKind } from './economy.ts';
+import { sanitizeEconomy, trimLedger, type EconomyState, type InventoryKind } from './economy.ts';
 
 export type ProductId = 'coins_600' | 'coins_3400' | 'coins_7500' | 'coins_15500' | 'coins_41500' | 'coins_89000' | 'super_pack' | 'no_ads';
 export type ProductDef = {
@@ -69,7 +69,18 @@ export function grantPurchase(economy: EconomyState, purchase: Purchase): Econom
     state.inventory[kind] = Math.min(Number.MAX_SAFE_INTEGER, state.inventory[kind] + count);
   if (def.id === 'no_ads') state.purchases.noAds = true;
   if (def.id === 'super_pack') state.purchases.superPack = true;
-  state.purchases.tokens = [...state.purchases.tokens, purchase.token].slice(-100);
+  const open = [...(state.purchases.open ?? []), purchase.token];
+  state.purchases.open = open;
+  state.purchases.tokens = trimLedger([...state.purchases.tokens, purchase.token], open);
+  return state;
+}
+
+/** The order was consumed or acknowledged: no longer open, it may age out of the ledger. Null when it was not open. */
+export function closePurchase(economy: EconomyState, token: string): EconomyState | null {
+  const state = sanitizeEconomy(economy), open = state.purchases.open ?? [];
+  if (!open.includes(token)) return null;
+  const rest = open.filter(t => t !== token);
+  state.purchases = { tokens: trimLedger(state.purchases.tokens, rest), ...(rest.length ? { open: rest } : {}), noAds: state.purchases.noAds, superPack: state.purchases.superPack };
   return state;
 }
 

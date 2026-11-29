@@ -12,7 +12,7 @@ import type { AnalyticsGateway, AnalyticsParams } from '../services/analytics';
 import { claimTask, recordTask, sanitizeTasks, taskOrder, tasksBadge, tasksFor, TASK_COINS, TASK_VIDEO_TIMES, type TaskKind } from '../services/tasks';
 import { adShown, countBreak, interstitialDue, startPacing, type AdPacing, type InterstitialGateway } from '../services/interstitial';
 import type { CloudState } from '../services/cloud-save';
-import { coinBonus, COIN_PACKS, grantPurchase, hasPurchase, productDef, PRODUCTS, superPackLeft, type BillingGateway, type ProductId, type Purchase, type StorePrice } from '../services/purchases';
+import { closePurchase, coinBonus, COIN_PACKS, grantPurchase, hasPurchase, productDef, PRODUCTS, superPackLeft, type BillingGateway, type ProductId, type Purchase, type StorePrice } from '../services/purchases';
 import type { AdDiagnostics, ConsentDebug } from '../services/admob';
 import { sanitizeRun, type SavedRun } from '../services/run';
 import { createUnavailableLeaderboard, type LeaderboardGateway, type LeaderboardResult, type LeaderboardScope } from '../services/leaderboard';
@@ -3119,7 +3119,7 @@ export class GameApp {
         for (const purchase of owned) {
           if (purchase.state !== 'purchased' || this.disposed) continue;
           // Finish only after the grant is saved; a failure leaves it for the next check (the token guards a re-grant).
-          if (this.deliver(purchase)) await billing.finish(purchase).catch(() => undefined);
+          if (this.deliver(purchase)) await this.finishPurchase(billing, purchase);
         }
       } while (this.reconcileAgain && !this.disposed);
     } finally { this.reconciling = false; }
@@ -3157,6 +3157,12 @@ export class GameApp {
     } catch { /* Sound or speech unavailable. */ }
     return true;
   }
+  /** Consumes or acknowledges a granted order; done, it is closed in the ledger. A failure keeps it open for the next check. */
+  private async finishPurchase(billing: BillingGateway, purchase: Purchase) {
+    if (!(await billing.finish(purchase).then(() => true, () => false)) || this.disposed) return;
+    const closed = closePurchase(this.economy, purchase.token);
+    if (closed) this.saveEconomy(closed);
+  }
   private async buyProduct(id: ProductId) {
     const billing = this.options.billing;
     const free = this.previewing;
@@ -3166,7 +3172,7 @@ export class GameApp {
     try {
       const result = await billing.buy(id);
       if (result.status === 'purchased') {
-        if (this.deliver(result.purchase, true)) await billing.finish(result.purchase).catch(() => undefined);
+        if (this.deliver(result.purchase, true)) await this.finishPurchase(billing, result.purchase);
       } else {
         if (result.status === 'pending') this.notify(tx('付款处理中,完成后自动到账'));
         else if (result.status === 'unavailable') this.notify(tx('暂不可购买,请稍后再试'));
