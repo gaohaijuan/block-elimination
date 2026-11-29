@@ -333,8 +333,8 @@ test('restoring an old copy whose ledger was never full: an order bought after i
   const phone: Saves = { ...saves(2), [ECONOMY_STORAGE_KEY]: JSON.stringify({ ...JSON.parse(saves(2, 600)[ECONOMY_STORAGE_KEY]!), purchases: { tokens: ['finished-here', later], open: [later], noAds: false, superPack: false } }) };
   const ledger = (tokens: string[], open?: string[]) => ({ ...saves(8, 50), [ECONOMY_STORAGE_KEY]: JSON.stringify({ ...JSON.parse(saves(8, 50)[ECONOMY_STORAGE_KEY]!), purchases: { tokens, ...(open ? { open } : {}), noAds: false, superPack: false } }) });
   const restore = (backup: Saves, ledger2 = false) => sanitizeEconomy(withLedger({ ...copy(backup), ...(ledger2 ? { ledger: 2 as const } : {}) }, phone)[ECONOMY_STORAGE_KEY]!);
-  // 0.8.1 to 0.9.8 copies: empty, a few orders, 99 finished plus open ones (0.9.2 on keeps open ones beside the 100).
-  for (const backup of [ledger([]), ledger(['bought-before']), ledger([...Array.from({ length: 99 }, (_, i) => `f-${i}`), 'o-1'], ['o-1'])]) {
+  // 0.8.1 to 0.9.8 copies that never held 100 orders: empty, a few, 98 finished plus an open one.
+  for (const backup of [ledger([]), ledger(['bought-before']), ledger([...Array.from({ length: 98 }, (_, i) => `f-${i}`), 'o-1'], ['o-1'])]) {
     const wallet = restore(backup);
     assert.equal(wallet.coins, 50, 'the backup\'s wallet');
     assert.equal(wallet.purchases.tokens.includes(later), false, 'left off: the backup never had it');
@@ -348,6 +348,9 @@ test('restoring an old copy whose ledger was never full: an order bought after i
   // A full old ledger may have cut it with its coins inside: kept on record (Codex retest of 0.9.6).
   const full = restore(ledger(Array.from({ length: 100 }, (_, i) => `f-${i}`)));
   assert.equal(paid(full), null);
+  // Trimmed, then one of its orders reopened (Codex retest of 1.0.1): 99 finished and 1 open is still 100 on record.
+  const reopened = restore(ledger([...Array.from({ length: 99 }, (_, i) => `f-${i}`), 'o-1'], ['o-1']));
+  assert.equal(paid(reopened), null);
   // A 0.9.9 copy: the same as a never-full one, even when full.
   assert.equal(paid(restore(ledger(Array.from({ length: 100 }, (_, i) => `f-${i}`)), true))?.coins, 650);
 });

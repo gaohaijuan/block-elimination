@@ -52,7 +52,7 @@ export function isFresh(saves: Saves): boolean {
  * - Every order this phone finished stays on record (Play never reports it again; the record costs nothing).
  * - An order still open on this phone that the copy lacks: the copy's wallet holds its coins only if the copy once had
  *   its token and dropped it (a grant saves both together). A copy that can have dropped none — marked `ledger: 2`
- *   (0.9.9 on, open orders are never cut), or whose ledger never reached the trim limit (economy.ts mayHaveTrimmed) —
+ *   (0.9.9 on, open orders are never cut), or whose ledger never held as many as the trim limit (economy.ts mayHaveTrimmed) —
  *   never had it: the order is left off, and Play's next report pays it onto the restored wallet (its coins were in the
  *   wallet the restore replaced). Otherwise (an old copy with a full ledger) the coins may be in it: kept on record, so
  *   it is not paid twice.
