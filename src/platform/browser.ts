@@ -289,7 +289,7 @@ const cloudSave = cloudSync && { state: cloudSync.state, signIn: cloudSync.signI
  * the vibrator with a length and a strength per kind; elsewhere navigator.vibrate, with lengths long enough to feel.
  */
 const hapticsPlugin = STORE_BUILD ? (globalThis as any).Capacitor?.Plugins?.GameHaptics ?? null : null;
-const VIBRATE_MS: Record<FeedbackKind, number | number[]> = { tick: 12, place: 20, clear: 35, big: 55, win: [45, 70, 70] };
+const VIBRATE_MS: Record<FeedbackKind, number | number[]> = { tick: 20, place: 40, clear: 60, big: 90, win: [70, 80, 120] };
 function vibrate(kind: FeedbackKind) {
   try {
     if (hapticsPlugin) { void Promise.resolve(hapticsPlugin.play({ kind })).catch(() => {}); return; }

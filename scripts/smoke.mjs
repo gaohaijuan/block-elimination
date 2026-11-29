@@ -316,7 +316,7 @@ try {
   // A single line knocks the tray too, and the phone buzzes long enough to feel (user 2026-11-28: no vibration).
   assert.ok(await page.evaluate(() => window.__game.shake.power) >= 2.5, 'one line shakes the board');
   assert.ok(await page.evaluate(() => { const g = window.__game, s = g.boardShift(g.shake.at + 40); return Math.hypot(s.x, s.y); }) > 1, 'the shake moves the board');
-  assert.equal(await page.evaluate(() => window.__buzz.at(-1)), 35, 'a clear buzzes 35 ms');
+  assert.equal(await page.evaluate(() => window.__buzz.at(-1)), 60, 'a clear buzzes 60 ms (long enough for a plain phone motor)');
   await page.waitForTimeout(70);
   await page.screenshot({ path: '.local/qa/unblocked-after-clear.png' });
   await page.mouse.move(gray.x, gray.y); await page.mouse.down();
