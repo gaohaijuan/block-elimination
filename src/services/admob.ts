@@ -140,14 +140,22 @@ export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin |
     refused = false;
     await sdk();
   };
+  /** Still allowed (consent can take a while, the answer or country can change meanwhile): the SDK starts only then. */
+  const still = () => {
+    const now = gate();
+    if (!now.ads) { log(`ads blocked: ${now.reason}`); throw new Error('age'); }
+    return now.treatment;
+  };
   const sdk = () => {
     if (!initialized) {
       // The setting goes in before the SDK starts, again with its start (the AdMob plugin's initialize replaces the
       // whole setting) and once more after it, before any ad is requested.
-      const treatment = gate().ads ? (gate() as { treatment: AdTreatment }).treatment : 'teen';
+      let treatment: AdTreatment;
+      try { treatment = still(); } catch (error) { return Promise.reject(error); }
       log(`ads.initialize ${treatment}`);
       initialized = configure(treatment)
         // No old child tags with the age treatment (Google takes the strictest when both are set; the treatment says it).
+        .then(() => { if (still() !== treatment) throw new Error('age'); })
         .then(() => plugin.initialize({ initializeForTesting: testing, maxAdContentRating: treatment === 'teen' ? 'General' : 'Teen' }))
         .then(() => { configured = null; return configure(treatment); })
         .catch(error => { initialized = null; configured = null; throw error; });

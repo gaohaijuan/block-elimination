@@ -82,10 +82,10 @@ test('the gate: asked once, skipping can be answered later, an answer is kept; c
 /** A consent plugin and AdMob stand-in that record what happened, in order. */
 function stand(answer: { ads: boolean; treatment?: 'teen' | 'adult' }) {
   const log: string[] = [];
-  let gate = answer, held: { rating: string; treatment: string } | null = null;
+  let gate = answer, held: { rating: string; treatment: string } | null = null, waiting: Promise<void> | null = null;
   const yes = { ok: true, status: 'NOT_REQUIRED', canRequestAds: true, privacyOptions: false };
   const consent: ConsentPlugin = {
-    cached: async () => yes, update: async () => { log.push('consent'); return yes; }, showIfRequired: async () => yes, showPrivacyOptions: async () => yes, reset: async () => yes,
+    cached: async () => yes, update: async () => { log.push('consent'); if (waiting) await waiting; return yes; }, showIfRequired: async () => yes, showPrivacyOptions: async () => yes, reset: async () => yes,
     region: async () => ({ sim: 'us', network: 'us' }),
     configure: async ({ treatment }) => { log.push(`configure ${treatment}`); return { ok: true, ...(held ?? { rating: treatment === 'teen' ? 'G' : 'T', treatment: treatment === 'teen' ? 'CHILD' : 'UNSPECIFIED' }) }; },
   };
@@ -97,7 +97,9 @@ function stand(answer: { ads: boolean; treatment?: 'teen' | 'adult' }) {
     addListener: (event: string, fn: () => void) => { listeners.set(event, [...(listeners.get(event) ?? []), fn]); return { remove() { listeners.set(event, (listeners.get(event) ?? []).filter(f => f !== fn)); } }; },
   };
   const session = createAdMobSession(plugin, consent, true, { gate: () => gate.ads ? { ads: true, treatment: gate.treatment!, band: 'adult', region: 'US', reason: `ok ${gate.treatment}` } : { ads: false, band: 'unknown', region: null, reason: 'no' } });
-  return { log, session, plugin, set(next: typeof answer) { gate = next; session.refresh(); }, wrong(next: { rating: string; treatment: string }) { held = next; } };
+  return { log, session, plugin, set(next: typeof answer) { gate = next; session.refresh(); }, wrong(next: { rating: string; treatment: string }) { held = next; },
+    /** Consent's update waits until the returned function is called (UMP still answering). */
+    holdConsent() { let release = () => {}; waiting = new Promise(resolve => { release = resolve; }); return () => { waiting = null; release(); }; } };
 }
 
 test('session: nothing starts while the age or country does not allow ads — no consent, no SDK, no load', async () => {
@@ -107,6 +109,21 @@ test('session: nothing starts while the age or country does not allow ads — no
   interstitial.preload(); await new Promise(r => setTimeout(r, 10));
   assert.equal(await createAdMobRewarded(s.plugin as never, 'unit', true, s.session).request('coins'), 'unavailable');
   assert.deepEqual(s.log, [], 'not even consent ran');
+  assert.equal(s.session.allowed(), false);
+});
+
+test('session: ads no longer allowed while consent was answering: the SDK is never started (Codex review of 0.8.8)', async () => {
+  const s = stand({ ads: true, treatment: 'teen' });
+  const release = s.holdConsent();
+  const started = s.session.start();
+  await new Promise(r => setTimeout(r, 5));
+  assert.deepEqual(s.log, ['consent'], 'a UK teen waits on consent');
+  s.set({ ads: false });
+  release();
+  await assert.rejects(started);
+  assert.deepEqual(s.log, ['consent'], 'no configure, no initialize');
+  assert.equal(await createAdMobRewarded(s.plugin as never, 'unit', true, s.session).request('coins'), 'unavailable');
+  assert.ok(!s.log.some(step => step.startsWith('initialize') || step.startsWith('prepare')), 'nothing loaded either');
   assert.equal(s.session.allowed(), false);
 });
 
