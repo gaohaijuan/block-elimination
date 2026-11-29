@@ -247,6 +247,20 @@ test('single phone: every sync reads, then writes over its own copy', async () =
 });
 
 /** Codex independent retest of 0.9.6. */
+test('coins bought and spent on tools, or any store order on record, is not a new install: offered, never restored over', () => {
+  const spent: Saves = { [ECONOMY_STORAGE_KEY]: JSON.stringify({ ...sanitizeEconomy(null), coins: 0, inventory: { hint: 15, rotate: 3, refresh: 3, bomb: 0, bulldozer: 0 }, purchases: { tokens: ['order-600'], open: ['order-600'], noAds: false, superPack: false } }) };
+  assert.equal(isFresh(spent), false);
+  assert.equal(decide(spent, copy(saves(5))), 'offer');
+  const toolsOnly: Saves = { [ECONOMY_STORAGE_KEY]: JSON.stringify({ ...sanitizeEconomy(null), inventory: { hint: 4, rotate: 3, refresh: 3, bomb: 0, bulldozer: 0 } }) };
+  assert.equal(isFresh(toolsOnly), false, 'more tools than a new install starts with');
+  const orderOnly: Saves = { [ECONOMY_STORAGE_KEY]: JSON.stringify({ ...sanitizeEconomy(null), purchases: { tokens: ['spent-order'], noAds: false, superPack: false } }) };
+  assert.equal(isFresh(orderOnly), false, 'an order on record');
+  const usedTools: Saves = { [ECONOMY_STORAGE_KEY]: JSON.stringify({ ...sanitizeEconomy(null), inventory: { hint: 1, rotate: 3, refresh: 3, bomb: 0, bulldozer: 0 } }) };
+  assert.equal(isFresh(usedTools), true, 'fewer tools than a new install: still nothing to keep');
+  const noAdsBack: Saves = { [ECONOMY_STORAGE_KEY]: JSON.stringify({ ...sanitizeEconomy(null), purchases: { tokens: ['no-ads-order'], open: ['no-ads-order'], noAds: true, superPack: false } }) };
+  assert.equal(isFresh(noAdsBack), true, '"no ads" Play handed back is still a new install');
+});
+
 test('a read that met a conflict (the plugin kept the other phone\'s copy) is compared and asked about, never written over', async () => {
   const mine = { v: 1 as const, at: 1, dev: 'B', saves: withWallet(5, 50) };
   let data = JSON.stringify(mine), conflict = false, other = '';

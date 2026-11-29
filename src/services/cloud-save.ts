@@ -27,14 +27,20 @@ export function progressOf(saves: Saves): number {
   const best = Number(saves[BEST_SCORE_KEY]) || 0;
   return completed * 10_000_000 + Math.min(9_999, stars) * 1_000 + Math.min(999, Math.floor(best / 100));
 }
+/** A new install's tools (economy.ts initialEconomy). */
+const STARTING_TOOLS = sanitizeEconomy(null).inventory;
 /**
- * Nothing worth keeping yet: a new install (no levels, stars, best or coins, no super pack). "No ads" does not count: Play
- * hands it back to every install of the account at launch, often before the cloud answers (Redmi, 709 reinstall), and a
- * restore keeps it (the cloud has it, or the next check grants it again). Every other product adds coins.
+ * Nothing worth keeping yet: a new install — no levels, stars, best or coins, no more of any tool than a new install
+ * starts with, no store order on record, no super pack. "No ads" does not count: Play hands it back to every install of
+ * the account at launch, often before the cloud answers (Redmi, 709 reinstall), so its one order may be on record; a
+ * restore keeps it (the cloud has it, or the next check grants it again). Coins bought and spent on tools are not
+ * fresh (Codex retest of 0.9.6: 600 coins spent on hints were overwritten by a restore).
  */
 export function isFresh(saves: Saves): boolean {
-  const economy = sanitizeEconomy(saves[ECONOMY_STORAGE_KEY] ?? null);
-  return progressOf(saves) === 0 && economy.coins === 0 && !economy.purchases.superPack;
+  const economy = sanitizeEconomy(saves[ECONOMY_STORAGE_KEY] ?? null), bought = economy.purchases;
+  const tools = (Object.keys(STARTING_TOOLS) as (keyof typeof STARTING_TOOLS)[]).some(kind => economy.inventory[kind] > STARTING_TOOLS[kind]);
+  const orders = new Set([...bought.tokens, ...(bought.open ?? [])]).size;
+  return progressOf(saves) === 0 && economy.coins === 0 && !tools && !bought.superPack && orders <= (bought.noAds ? 1 : 0);
 }
 /** A saved game's text, or null when it is empty or not ours. */
 export function readCopy(data: string): CloudCopy | null {
