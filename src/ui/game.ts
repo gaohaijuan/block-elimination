@@ -3243,7 +3243,7 @@ export class GameApp {
     this.invalidate();
   }
   private get cloudOffer() { try { return this.options.cloudSave?.state().offer ?? null; } catch { return null; } }
-  /** A cloud save further along than this phone (src/services/cloud-save.ts decide()): restore it, or keep this phone's. */
+  /** A cloud save further along than this phone, or with a wallet uploading would lose (src/services/cloud-save.ts decide()): restore it, or keep this phone's. */
   private drawCloudOffer() {
     const offer = this.cloudOffer, c = this.ctx;
     if (!offer) return;
@@ -3251,7 +3251,7 @@ export class GameApp {
     this.drawSheet(b);
     this.hitsFloor = this.hits.length;
     this.plaque(tx('发现云存档'), 195, b.y + 4, 230);
-    const paragraphs = [tx('云存档的进度更多：已通关 {0} 关，{1} 金币。', offer.levels, offer.coins), tx('恢复后，这台手机上的进度会被云存档替换；保留本机进度则会用这台手机的进度覆盖云存档。')];
+    const paragraphs = [offer.kind === 'differs' ? tx('云存档和这台手机的记录不同。云存档：已通关 {0} 关，{1} 金币；本机：已通关 {2} 关，{3} 金币。', offer.levels, offer.coins, offer.local.levels, offer.local.coins) : tx('云存档的进度更多：已通关 {0} 关，{1} 金币。', offer.levels, offer.coins), tx('恢复后，这台手机上的进度会被云存档替换；保留本机进度则会用这台手机的进度覆盖云存档。')];
     const room = b.h - 64 - 150, width = b.w - 52;
     let size = 16, lines = paragraphs.map(text => this.wrapLines(text, width, size, 800));
     while (size > 12 && lines.flat().length * size * 1.45 + 10 > room) { size--; lines = paragraphs.map(text => this.wrapLines(text, width, size, 800)); }

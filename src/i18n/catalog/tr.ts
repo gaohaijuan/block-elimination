@@ -339,6 +339,7 @@ const catalog: readonly string[] = [
   "İlerleme buluttan geri yüklendi",
   "Bulut kaydı bulundu",
   "Bulut kaydın daha ileride: {0} bölüm geçildi, {1} altın.",
+  "Bulut kaydın bu telefondan farklı. Bulut: {0} bölüm geçildi, {1} altın. Bu telefon: {2} bölüm geçildi, {3} altın.",
   "Geri yüklersen bu telefondaki ilerleme değişir. Bu telefonunkini tutarsan bulut kaydının üzerine yazılır.",
   "Geri yükle",
   "Bunu tut",

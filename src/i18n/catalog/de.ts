@@ -339,6 +339,7 @@ const catalog: readonly string[] = [
   "Fortschritt aus der Cloud wiederhergestellt",
   "Cloud-Spielstand gefunden",
   "Dein Cloud-Spielstand ist weiter: {0} Level geschafft, {1} Münzen.",
+  "Dein Cloud-Spielstand weicht von diesem Handy ab. Cloud: {0} Level geschafft, {1} Münzen. Dieses Handy: {2} Level geschafft, {3} Münzen.",
   "Wiederherstellen ersetzt den Fortschritt auf diesem Handy. Behältst du ihn, wird die Cloud überschrieben.",
   "Wiederherstellen",
   "Diesen behalten",

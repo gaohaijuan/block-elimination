@@ -339,6 +339,7 @@ const catalog: readonly string[] = [
   "Progress restored from your cloud save",
   "Cloud Save Found",
   "Your cloud save is further along: {0} levels cleared, {1} coins.",
+  "Your cloud save differs from this phone. Cloud: {0} levels cleared, {1} coins. This phone: {2} levels cleared, {3} coins.",
   "Restoring replaces the progress on this phone. Keeping this phone's progress overwrites the cloud save.",
   "Restore Cloud Save",
   "Keep This Phone's",

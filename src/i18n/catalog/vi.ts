@@ -339,6 +339,7 @@ const catalog: readonly string[] = [
   "Đã khôi phục tiến độ từ đám mây",
   "Tìm thấy bản lưu đám mây",
   "Bản lưu đám mây tiến xa hơn: đã qua {0} màn, {1} xu.",
+  "Bản lưu đám mây khác với điện thoại này. Đám mây: đã qua {0} màn, {1} xu. Điện thoại này: đã qua {2} màn, {3} xu.",
   "Khôi phục sẽ thay tiến độ trên máy này. Giữ tiến độ máy này sẽ ghi đè bản lưu đám mây.",
   "Khôi phục",
   "Giữ máy này",

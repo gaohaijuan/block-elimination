@@ -339,6 +339,7 @@ const catalog: readonly string[] = [
   "Progresso restaurado da nuvem",
   "Progresso na nuvem",
   "Seu progresso na nuvem está mais adiante: {0} fases concluídas, {1} moedas.",
+  "Seu save na nuvem é diferente deste celular. Nuvem: {0} fases concluídas, {1} moedas. Este celular: {2} fases concluídas, {3} moedas.",
   "Restaurar substitui o progresso deste celular. Manter o deste celular sobrescreve a nuvem.",
   "Restaurar",
   "Manter este",

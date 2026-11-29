@@ -56,7 +56,11 @@ const STATES = [
     g.goHome(); g.openPage('homeSettings');
   }],
   ['cloud-offer', g => {
-    g.options.cloudSave = { state: () => ({ available: true, signedIn: true, busy: false, syncedAt: null, failed: false, offer: { progress: 1, levels: 128, coins: 45210, at: 1 } }), signIn: async () => true, syncNow: async () => true, acceptOffer() {}, declineOffer: async () => true };
+    g.options.cloudSave = { state: () => ({ available: true, signedIn: true, busy: false, syncedAt: null, failed: false, offer: { kind: 'further', local: { levels: 3, coins: 50 }, progress: 1, levels: 128, coins: 45210, at: 1 } }), signIn: async () => true, syncNow: async () => true, acceptOffer() {}, declineOffer: async () => true };
+    g.goHome(); g.overlay = null;
+  }],
+  ['cloud-offer-differs', g => {
+    g.options.cloudSave = { state: () => ({ available: true, signedIn: true, busy: false, syncedAt: null, failed: false, offer: { kind: 'differs', local: { levels: 128, coins: 650 }, progress: 1, levels: 128, coins: 45210, at: 1 } }), signIn: async () => true, syncNow: async () => true, acceptOffer() {}, declineOffer: async () => true };
     g.goHome(); g.overlay = null;
   }],
   ['shop-preview-ask', g => { g.openPage('shop'); g.shopTab = 'coins'; g.shopScroll = 0; g.previewAsk = true; }],

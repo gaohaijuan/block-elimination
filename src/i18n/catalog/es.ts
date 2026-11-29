@@ -339,6 +339,7 @@ const catalog: readonly string[] = [
   "Progreso restaurado desde la nube",
   "Partida en la nube",
   "Tu partida en la nube va más adelantada: {0} niveles superados, {1} monedas.",
+  "Tu partida en la nube no coincide con este teléfono. Nube: {0} niveles superados, {1} monedas. Este teléfono: {2} niveles superados, {3} monedas.",
   "Restaurar reemplaza el progreso de este teléfono. Si conservas el de este teléfono, se sobrescribe la nube.",
   "Restaurar",
   "Conservar este",

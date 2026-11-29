@@ -270,6 +270,17 @@ function announceStatus(text: string) {
 const CLOUD_RESTORED_KEY = 'wood-blocks.cloud-restored';
 const cloudRestored = (() => { try { const marked = sessionStorage.getItem(CLOUD_RESTORED_KEY) === '1'; sessionStorage.removeItem(CLOUD_RESTORED_KEY); return marked; } catch { return false; } })();
 const cloudPlugin = STORE_BUILD ? (globalThis as any).Capacitor?.Plugins?.CloudSave ?? null : typeof __STORE_BUILD__ === 'undefined' && previewParams.has('debug') ? (window as any).__cloudPlugin ?? null : null;
+/** This install's name in its cloud copies (CloudCopy.dev): its own earlier copy is told apart from another phone's. */
+const CLOUD_DEVICE_KEY = 'wood-blocks.cloud-device.v1';
+const cloudDevice = cloudPlugin && (() => {
+  try {
+    const known = localStorage.getItem(CLOUD_DEVICE_KEY);
+    if (known) return known;
+    const made = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    localStorage.setItem(CLOUD_DEVICE_KEY, made);
+    return made;
+  } catch { return undefined; }
+})();
 if (cloudPlugin) cloudSync = createCloudSync(cloudPlugin, {
   read: () => Object.fromEntries(PROGRESS_SAVE_KEYS.map(key => { try { return [key, localStorage.getItem(key)]; } catch { return [key, null]; } })),
   replace(saves) {
@@ -283,6 +294,7 @@ if (cloudPlugin) cloudSync = createCloudSync(cloudPlugin, {
   held: () => paidPreview.active(),
   describe: saves => `${t('第 {0} 关', sanitizeCampaign(saves[CAMPAIGN_STORAGE_KEY] ?? null).completed.length + 1)} · ${t('{0} 金币', sanitizeEconomy(saves[ECONOMY_STORAGE_KEY] ?? null).coins)}`,
   onChange: () => app.cloudChanged(),
+  ...(cloudDevice ? { device: cloudDevice } : {}),
   ...(!STORE_BUILD && Number(previewParams.get('cloudDelay')) > 0 ? { delayMs: Number(previewParams.get('cloudDelay')) } : {}),
 });
 const cloudSave = cloudSync && { state: cloudSync.state, signIn: cloudSync.signIn, syncNow: cloudSync.flush, acceptOffer: cloudSync.acceptOffer, declineOffer: cloudSync.declineOffer, restored: cloudRestored };

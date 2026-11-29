@@ -339,6 +339,7 @@ const catalog: readonly string[] = [
   "Progressi ripristinati dal cloud",
   "Salvataggio nel cloud",
   "Il salvataggio nel cloud è più avanti: {0} livelli superati, {1} monete.",
+  "Il salvataggio nel cloud è diverso da questo telefono. Cloud: {0} livelli superati, {1} monete. Questo telefono: {2} livelli superati, {3} monete.",
   "Ripristinare sostituisce i progressi di questo telefono. Tenere quelli di questo telefono sovrascrive il cloud.",
   "Ripristina",
   "Tieni questi",

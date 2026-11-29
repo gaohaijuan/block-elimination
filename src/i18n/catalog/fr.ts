@@ -339,6 +339,7 @@ const catalog: readonly string[] = [
   "Progression restaurée depuis le cloud",
   "Sauvegarde trouvée",
   "Ta sauvegarde cloud est plus avancée : {0} niveaux réussis, {1} pièces.",
+  "Ta sauvegarde cloud diffère de ce téléphone. Cloud : {0} niveaux réussis, {1} pièces. Ce téléphone : {2} niveaux réussis, {3} pièces.",
   "Restaurer remplace la progression de ce téléphone. Garder celle-ci écrase la sauvegarde cloud.",
   "Restaurer",
   "Garder celle-ci",

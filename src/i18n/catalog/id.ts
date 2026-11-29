@@ -339,6 +339,7 @@ const catalog: readonly string[] = [
   "Progres dipulihkan dari simpanan cloud",
   "Simpanan cloud ditemukan",
   "Simpanan cloud-mu lebih jauh: {0} level selesai, {1} koin.",
+  "Simpanan cloud-mu berbeda dengan ponsel ini. Cloud: {0} level selesai, {1} koin. Ponsel ini: {2} level selesai, {3} koin.",
   "Memulihkan akan mengganti progres di ponsel ini. Menyimpan progres ponsel ini akan menimpa simpanan cloud.",
   "Pulihkan",
   "Simpan ini",
