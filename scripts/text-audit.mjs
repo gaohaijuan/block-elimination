@@ -256,8 +256,16 @@ function check(lang, state, events, scale) {
     const label = words.map(w => w.text).join(' ');
     // A plus button at a chip's right end is a control of its own: the label centres in the room left of it.
     const plus = events.slice(f.i + 1).find(e => e.kind === 'fit' && e.name === 'btn_plus' && inside(f.rect, centre(e.rect)));
-    const refX = plus ? (f.rect.x + plus.rect.x) / 2 : f.rect.x + f.rect.w / 2;
-    const dx = (g.x + g.r) / 2 - refX, fy = faceY(f), wordsY = (Math.min(...words.map(w => w.ink.y)) + Math.max(...words.map(w => w.ink.y + w.ink.h))) / 2, dy = wordsY - fy;
+    // With a plus at the right end the icon stands at the left end as far in (user 2026-11-29: the chips' groups sat
+    // 20 px in on the left but 5 px on the right) and the words centre between the two.
+    const pinned = plus && icons.length ? icons[0] : null;
+    if (pinned) {
+      const inL = pinned.rect.x - f.rect.x, inR = f.rect.x + f.rect.w - (plus.rect.x + plus.rect.w);
+      if (Math.abs(inL - inR) > 2) add('chip ends uneven', `icon ${inL.toFixed(1)} px in, plus ${inR.toFixed(1)} px in`, `${f.name} "${words.map(w => w.text).join(' ')}"`);
+    }
+    const refX = pinned ? (pinned.rect.x + pinned.rect.w + plus.rect.x) / 2 : plus ? (f.rect.x + plus.rect.x) / 2 : f.rect.x + f.rect.w / 2;
+    const wx = pinned ? (Math.min(...words.map(w => w.ink.x)) + Math.max(...words.map(w => w.ink.x + w.ink.w))) / 2 : (g.x + g.r) / 2;
+    const dx = wx - refX, fy = faceY(f), wordsY = (Math.min(...words.map(w => w.ink.y)) + Math.max(...words.map(w => w.ink.y + w.ink.h))) / 2, dy = wordsY - fy;
     const where = `${f.name} "${label}"`;
     // The part furthest left when it stands before the words (an icon, or one glyph such as ∞), for columns below.
     const first = [...words.map(e => ({ e, box: e.ink })), ...icons.map(e => ({ e, box: e.rect }))].sort((a, b) => a.box.x - b.box.x)[0];

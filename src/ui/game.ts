@@ -3540,16 +3540,28 @@ export class GameApp {
     this.text(label, cx, cy + 44, 16, C.ink, 'center', 800, 86);
     c.restore();
   }
-  private chip(id: string, r: Rect, icon: PageSprite, value: string) {
-    const c = this.ctx;
+  /**
+   * A resource chip: the icon at the left end, the count, the plus button at the right end, the ends equally far in and
+   * the count equally far from both (user 2026-11-29: the heart and coin groups sat 20 px in on the left but the plus
+   * 5 px in on the right, so neither chip looked centred). The chip is as wide as that, within `r` (its widest), held
+   * to `r`'s left or right edge.
+   */
+  private chip(id: string, area: Rect, icon: PageSprite, value: string, anchor: 'left' | 'right') {
+    const c = this.ctx, inset = 5, gap = 8, plus = 28, size = 19;
+    const s = this.pageArt.size(icon), k = Math.min(34 / s.w, 30 / s.h), iconW = s.w * k;
+    c.font = `800 ${size}px ${FONT}`;
+    const ink = typeof c.measureText === 'function' ? c.measureText(value).width : value.length * size * .6;
+    const w = Math.min(area.w, Math.max(96, Math.ceil(inset * 2 + iconW + gap * 2 + ink + plus)));
+    const r = { x: anchor === 'right' ? area.x + area.w - w : area.x, y: area.y, w, h: area.h };
     this.hit(id, r);
     c.save(); this.pressScale(id, r);
     const drawn = this.pageArt.nine(c, 'chip', r.x, r.y, r.w, r.h);
     if (!drawn) this.panel(r, '#fbe7d4', r.h / 2, '#d9b59b');
-    // The icon and the count as one group in the room left of the plus button, on the chip's face.
-    const cy = drawn ? this.pageArt.faceMiddle('chip', r.y, r.w, r.h) : r.y + r.h / 2, room = r.w - 40;
-    this.row(r.x + 4 + room / 2, cy, [{ icon, w: 34, h: 30 }, { lines: [{ text: value, size: 19, color: C.ink }] }], room - 6, 6);
-    this.pageArt.fit(c, 'btn_plus', r.x + r.w - 19, cy, 28, 28);
+    const cy = drawn ? this.pageArt.faceMiddle('chip', r.y, r.w, r.h) : r.y + r.h / 2;
+    const left = r.x + inset + iconW, right = r.x + r.w - inset - plus;
+    this.pageArt.fit(c, icon, r.x + inset + iconW / 2, cy, iconW, s.h * k);
+    this.text(value, (left + right) / 2, cy, size, C.ink, 'center', 800, right - left - 4);
+    this.pageArt.fit(c, 'btn_plus', r.x + r.w - inset - plus / 2, cy, plus, plus);
     c.restore();
   }
   /**
@@ -3592,8 +3604,9 @@ export class GameApp {
     this.refreshMeta();
     this.pageBg();
     // Resource chips (B_home): lives on the left, coins on the right; in WeChat both stay left of the capsule (x < 288).
-    this.chip('stamina', { x: 10, y: rowY - 20, w: 132, h: 40 }, 'icon_heart', `${this.meta.stamina}/${STAMINA_MAX}`);
-    this.chip('shop', this.nativeHeader ? { x: 150, y: rowY - 20, w: 132, h: 40 } : { x: 238, y: rowY - 20, w: 142, h: 40 }, 'icon_coin', String(this.economy.coins));
+    // Each chip as wide as what it holds, lives growing right from the left edge, coins growing left from the right one.
+    this.chip('stamina', { x: 10, y: rowY - 20, w: 150, h: 40 }, 'icon_heart', `${this.meta.stamina}/${STAMINA_MAX}`, 'left');
+    this.chip('shop', this.nativeHeader ? { x: 150, y: rowY - 20, w: 138, h: 40 } : { x: 220, y: rowY - 20, w: 160, h: 40 }, 'icon_coin', String(this.economy.coins), this.nativeHeader ? 'left' : 'right');
     const logoH = this.logoHeight(), logoY = top + 46 + logoH / 2;
     if (!this.pageArt.has('title_logo_en')) this.outlined('Block Spree', 195, logoY, 44, C.warn);
     this.pageArt.fit(c, 'title_logo_en', 195, logoY, logoH * 1.7, logoH);
