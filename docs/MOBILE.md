@@ -1,6 +1,6 @@
 # 手机商店版(Google Play / App Store)
 
-用户 2026-11-22 定:海外上架 Google Play 与 App Store,先 Google Play。主体:郑州腾达游戏科技有限公司(联系及客服邮箱 tengdagames@gmail.com)。海外名 **Block Spree**(商店标题 Block Spree: Block Puzzle)。
+用户 2026-11-22 定:海外上架 Google Play 与 App Store,先 Google Play。主体:郑州腾达游戏科技有限公司(联系及客服邮箱 tengdagames@gmail.com)。海外名 **Block Spree**(商店标题 Block Spree: Puzzle Game,2026-11-30 起,见 docs/store/naming.md)。
 
 ## 结构
 - 同一份游戏代码,外面套 Capacitor 7(`capacitor.config.json`,安卓工程在 `android/`)。

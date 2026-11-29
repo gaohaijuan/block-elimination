@@ -1,17 +1,17 @@
 {
   "_note": "Google Play store listing for Block Spree (docs/STORE_LISTING.md). Keys are Play Console language codes. Limits: title 30, short 80, full 4000 characters (tests/store-listing.test.ts).",
   "en-US": {
-    "title": "Block Spree: Block Puzzle",
+    "title": "Block Spree: Puzzle Game",
     "short": "Drag blocks, fill rows and columns, and clear 200 relaxing puzzle levels.",
     "full": "Block Spree is a calm, colourful block puzzle. Drag blocks onto the 8×8 board, fill a whole row or column, and watch it clear.\n\n• 200 levels that slowly bring in new ideas: wooden crates, thin ice, bombs, star blocks and colour goals\n• No timers – think as long as you like\n• Endless mode to chase your best score\n• Five handy tools: hint, rotate, swap, bomb and bulldozer\n• Combos and multi-line clears for big scores and three-star wins\n• Daily rewards, daily tasks and three-star chests\n• A soft clay look with gentle sounds and vibration\n• Plays offline, in 15 languages\n\nVideos for extra rewards are always optional. A one-time No Ads purchase removes ads and makes those rewards free."
   },
   "zh-CN": {
-    "title": "方块消除：Block Spree",
+    "title": "Block Spree：方块消除",
     "short": "拖动方块，填满整行整列即可消除，200 个轻松解压的关卡等你来玩。",
     "full": "《方块消除》是一款轻松多彩的方块益智游戏。把方块拖到 8×8 的棋盘上，填满一整行或一整列，它们就会消除。\n\n• 200 个关卡，循序渐进地加入新玩法：木箱、薄冰、炸弹、星星方块和颜色目标\n• 没有倒计时，想多久都可以\n• 无尽模式，挑战你的最高分\n• 五种好用的道具：提示、旋转、换块、炸弹和推土机\n• 连消和多行同消，拿高分、拿三星\n• 每日签到、每日任务和三星宝箱\n• 柔和的黏土画风，轻柔的音效和震动\n• 可离线游玩，支持 15 种语言\n\n看视频领额外奖励始终是自愿的。一次性购买「去广告」后不再出现广告，这些奖励也可以免费领取。"
   },
   "zh-TW": {
-    "title": "方塊消除：Block Spree",
+    "title": "Block Spree：方塊消除",
     "short": "拖動方塊，填滿整行整列即可消除，200 個輕鬆紓壓的關卡等你來玩。",
     "full": "《方塊消除》是一款輕鬆多彩的方塊益智遊戲。把方塊拖到 8×8 的棋盤上，填滿一整行或一整列，它們就會消除。\n\n• 200 個關卡，循序漸進地加入新玩法：木箱、薄冰、炸彈、星星方塊和顏色目標\n• 沒有倒數計時，想多久都可以\n• 無盡模式，挑戰你的最高分\n• 五種好用的道具：提示、旋轉、換塊、炸彈和推土機\n• 連消和多行同消，拿高分、拿三星\n• 每日簽到、每日任務和三星寶箱\n• 柔和的黏土畫風，輕柔的音效和震動\n• 可離線遊玩，支援 15 種語言\n\n看影片領額外獎勵始終是自願的。一次性購買「去廣告」後不再出現廣告，這些獎勵也可以免費領取。"
   },
