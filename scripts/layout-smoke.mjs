@@ -329,7 +329,8 @@ try {
   const thin = await visit('th', true);
   assert.deepEqual(thin.check, { latin: true, other: true }, 'no bold face found');
   assert.ok(thin.stroked.some(s => /[฀-๿]/.test(s.text)) && thin.stroked.some(s => /^\d+$/.test(s.text)), 'the button and the level numbers thickened');
-  assert.ok(thin.stroked.every(s => s.shadow === 'rgba(0, 0, 0, 0)' && s.width > 0 && s.width < 2), `a thin stroke without a shadow: ${JSON.stringify(thin.stroked.filter(s => !(s.shadow === 'rgba(0, 0, 0, 0)' && s.width > 0 && s.width < 2)).slice(0, 3))}`);
+  // The stroke is 5.5 % of the type: under 2 px for words, 2.3 px for the 42 px ∞ on the Endless button (dark since 0.8.7).
+  assert.ok(thin.stroked.every(s => s.shadow === 'rgba(0, 0, 0, 0)' && s.width > 0 && s.width < 2.5), `a thin stroke without a shadow: ${JSON.stringify(thin.stroked.filter(s => !(s.shadow === 'rgba(0, 0, 0, 0)' && s.width > 0 && s.width < 2.5)).slice(0, 3))}`);
   // Thai without bold, digits with: only the Thai runs get the stroke.
   const mixed = await visit('th', true, { latin: false, other: true });
   assert.ok(mixed.stroked.some(s => /[฀-๿]/.test(s.text)), JSON.stringify(mixed.stroked.map(s => s.text)));

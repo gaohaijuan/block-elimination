@@ -4,7 +4,8 @@
  * the drawing calls recorded; then, by the ink each word really covers:
  * - bold: every word drawn at weight 700 or more;
  * - frames (buttons, chips, tabs, plaques, plates, tags, pills, toasts, ribbons): what sits on one (words and icons as
- *   a group) is centred on its face, the clay top without the darker lower lip (src/ui/page-faces.ts); fits inside it;
+ *   a group) is centred on its face, the clay top without the darker lower lip (src/ui/page-faces.ts), within 2 px at
+ *   1080 wide; fits inside it; words stand out from the face (contrast 4.5:1, large words 3:1);
  *   words are not squeezed narrower or shrunk to a small line; an icon beside words is near them, level with them and
  *   not smaller than they are;
  * - a word or icon level with the icon beside it on any row;
@@ -114,7 +115,7 @@ function instrument() {
       const left = (t.actualBoundingBoxLeft) * squeeze, right = t.actualBoundingBoxRight * squeeze;
       const font = /(\d{3}|bold|normal)?\s*([\d.]+)px/.exec(this.font) ?? [];
       const weight = font[1] === 'bold' ? 700 : font[1] && font[1] !== 'normal' ? Number(font[1]) : 400;
-      A.events.push({ kind: 'text', clip: this.__clip, text: String(text), weight, size: Number(font[2]) * this.getTransform().d, squeeze, alpha: this.globalAlpha, ink: box(this, x - left, y - t.actualBoundingBoxAscent, left + right, t.actualBoundingBoxAscent + t.actualBoundingBoxDescent) });
+      A.events.push({ kind: 'text', clip: this.__clip, text: String(text), weight, size: Number(font[2]) * this.getTransform().d, squeeze, alpha: this.globalAlpha, color: typeof this.fillStyle === 'string' ? this.fillStyle : null, ink: box(this, x - left, y - t.actualBoundingBoxAscent, left + right, t.actualBoundingBoxAscent + t.actualBoundingBoxDescent) });
     }
     return fill.apply(this, arguments);
   };
@@ -175,6 +176,18 @@ try {
         g.particles = [];
         window.__audit.events = []; window.__audit.on = true;
         try { g.draw(); } finally { window.__audit.on = false; }
+        // The colour around each word: the median of pixels just beside and above/below its ink (other words' ink and
+        // icons left out), for the contrast check.
+        const ctx = g.ctx, W = ctx.canvas.width, H = ctx.canvas.height, data = ctx.getImageData(0, 0, W, H).data;
+        const boxes = window.__audit.events.filter(e => e.kind === 'text' || e.kind === 'fit').map(e => e.ink ?? e.rect);
+        const inside = (x, y) => boxes.some(b => x >= b.x - 1 && x <= b.x + b.w + 1 && y >= b.y - 1 && y <= b.y + b.h + 1);
+        for (const e of window.__audit.events.filter(e => e.kind === 'text')) {
+          const b = e.ink, lum = [], cols = [];
+          const take = (x, y) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H || inside(x, y)) return; const i = (y * W + x) * 4; cols.push([data[i], data[i + 1], data[i + 2]]); };
+          for (let d = 3; d <= 6; d++) for (let k = 0; k <= 4; k++) { take(b.x - d, b.y + b.h * k / 4); take(b.x + b.w + d, b.y + b.h * k / 4); }
+          for (let k = 0; k <= 8; k++) { take(b.x + b.w * k / 8, b.y - 4); take(b.x + b.w * k / 8, b.y + b.h + 4); }
+          if (cols.length) { cols.sort((p, q) => (p[0] + p[1] + p[2]) - (q[0] + q[1] + q[2])); e.bg = cols[cols.length >> 1]; }
+        }
         return { events: window.__audit.events, scale: g.scale };
       }, [setup.toString(), ids]);
       check(lang, state, events.events, events.scale);
@@ -207,10 +220,25 @@ function faceBox(frame) {
   const top = at(f[0]), lip = at(f[1]);
   return { x: frame.rect.x, y: top, w: frame.rect.w, h: lip - top };
 }
+function rgbOf(c) {
+  if (typeof c !== 'string') return null;
+  let m = /^#([0-9a-f]{3})$/i.exec(c); if (m) return [...m[1]].map(h => parseInt(h + h, 16));
+  m = /^#([0-9a-f]{6})/i.exec(c); if (m) return [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16));
+  m = /rgba?\(([^)]+)\)/.exec(c); if (m) return m[1].split(',').slice(0, 3).map(Number);
+  return null;
+}
+function contrast(a, b) {
+  const L = c => { const [r, g, bl] = c.map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * bl; };
+  const x = L(a), y = L(b);
+  return (Math.max(x, y) + .05) / (Math.min(x, y) + .05);
+}
 function overlap(a, b) { return Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)); }
 
 function check(lang, state, events, scale) {
   const add = (rule, detail, where) => findings.push({ lang, state, rule, detail, where });
+  // Centred means within 2 px on a 1080-wide screen (studio gate, game-studio-pipeline 04 §2b, 2026-11-29): 0.72 of
+  // the game's 390 px.
+  const TOL = 2 / 1080 * 390 * scale;
   const texts = events.filter(e => e.kind === 'text');
   for (const t of texts) {
     if (t.weight < 700) add('not bold', `"${t.text}" weight ${t.weight}`);
@@ -271,7 +299,15 @@ function check(lang, state, events, scale) {
     const first = [...words.map(e => ({ e, box: e.ink })), ...icons.map(e => ({ e, box: e.rect }))].sort((a, b) => a.box.x - b.box.x)[0];
     const leads = first.box.x + first.box.w <= Math.min(...words.filter(w => w !== first.e).map(w => w.ink.x)) && (first.e.kind === 'fit' || [...first.e.text].length === 1);
     groups.push({ f, g, refX, dx, where, lead: leads ? first.box.x + first.box.w / 2 : null, title: Math.max(...words.filter(w => w !== first.e).map(w => w.size)), lines: new Set(words.filter(w => w !== first.e).map(w => Math.round(w.ink.y + w.ink.h / 2))).size });
-    if (Math.abs(dy) > Math.max(1.5, f.rect.h * .05)) add('off centre (up/down)', `${dy > 0 ? '+' : ''}${dy.toFixed(1)} px from the face's middle`, where);
+    // Contrast (studio gate, 2026-11-29): words on a frame against the face around them, 4.5:1 (large words 3:1).
+    // A disabled button is greyed on purpose (WCAG leaves inactive controls out).
+    if (f.name !== 'btn_disabled') for (const w of words) {
+      const fg = rgbOf(w.color), bg = w.bg;
+      if (!fg || !bg) continue;
+      const ratio = contrast(fg, bg), large = w.size / scale >= 18.66;
+      if (ratio < (large ? 3 : 4.5)) add('low contrast', `"${w.text}" ${ratio.toFixed(2)}:1 (${large ? 'large' : 'small'} ${(w.size / scale).toFixed(0)} px, ${w.color} on rgb(${bg.join(',')}))`, `${f.name}`);
+    }
+    if (Math.abs(dy) > TOL) add('off centre (up/down)', `${dy > 0 ? '+' : ''}${dy.toFixed(1)} px from the face's middle`, where);
     if (g.x < f.rect.x + 2 || g.r > f.rect.x + f.rect.w - 2) add('overflows its frame', `${(g.r - g.x).toFixed(0)} in ${f.rect.w.toFixed(0)}`, where);
     // Small words on a big face, by type size (Latin ink is shorter than Chinese at the same size), or by the block's
     // height when the words stack in lines; stickers excepted.
@@ -303,10 +339,10 @@ function check(lang, state, events, scale) {
       if (Math.abs(other.title - top.title) > .5) add('stacked titles differ in size', `${top.title} vs ${other.title} px`, where);
     }
     const left = Math.min(...column.map(c => c.g.x)), right = Math.max(...column.map(c => c.g.r)), dx = (left + right) / 2 - top.refX;
-    if (Math.abs(dx) > Math.max(2, top.f.rect.w * .02)) add('off centre (across)', `${dx > 0 ? '+' : ''}${dx.toFixed(1)} px`, `${top.where} (column)`);
+    if (Math.abs(dx) > TOL) add('off centre (across)', `${dx > 0 ? '+' : ''}${dx.toFixed(1)} px`, `${top.where} (column)`);
     column.forEach(c => inColumn.add(c));
   }
-  for (const a of groups) if (!inColumn.has(a) && Math.abs(a.dx) > Math.max(2, a.f.rect.w * .02)) add('off centre (across)', `${a.dx > 0 ? '+' : ''}${a.dx.toFixed(1)} px`, a.where);
+  for (const a of groups) if (!inColumn.has(a) && Math.abs(a.dx) > TOL) add('off centre (across)', `${a.dx > 0 ? '+' : ''}${a.dx.toFixed(1)} px`, a.where);
 }
 
 // Report: each problem once, with the languages it shows in.
@@ -320,5 +356,5 @@ const rows = [...grouped.values()].sort((a, b) => a.state.localeCompare(b.state)
 for (const r of rows) console.log(`${r.state.padEnd(18)} ${r.rule.padEnd(30)} ${r.where ?? ''} ${r.detail} [${r.langs.size === langs.length ? 'all' : [...r.langs].join(',')}]`);
 const json = arg('--json');
 if (json) writeFileSync(json, JSON.stringify(findings, null, 1));
-console.log(findings.length ? `Text audit: ${rows.length} problems (${findings.length} sightings) over ${STATES.length} states × ${langs.length} languages.` : `Text audit passed: ${STATES.length} states × ${langs.length} languages, every word bold, framed words and icons centred and fitting.`);
+console.log(findings.length ? `Text audit: ${rows.length} problems (${findings.length} sightings) over ${STATES.length} states × ${langs.length} languages.` : `Text audit passed: ${STATES.length} states × ${langs.length} languages, every word bold, framed words and icons centred (2 px at 1080) and fitting, words on buttons in contrast.`);
 process.exit(findings.length ? 1 : 0);

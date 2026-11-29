@@ -144,8 +144,12 @@ type ButtonArt = 'btn_terracotta' | 'btn_mint' | 'btn_orange' | 'btn_cream' | 'b
 /** One part of a label row (GameApp.row): an icon in a w × h box, or lines of words. */
 type RowPart = { icon: PageSprite; w: number; h: number } | { lines: { text: string; size: number; color: string }[] };
 /** A column of rows (row(), rowColumn()): the lead slot's width and the words' width every row shares. */
-type RowColumn = { lead: number; words: number; scale: number };
+type RowColumn = { lead: number; words: number; ink: number; scale: number };
 const BUTTON_INK: Record<ButtonArt, string> = { btn_terracotta: C.cream, btn_orange: C.cream, btn_moss: C.cream, btn_mint: C.ink, btn_cream: C.ink, btn_disabled: '#8f7d71' };
+/** Clay too saturated for small cream words to stand out (contrast under 4.5:1): their words are large (pageButton). */
+const SATURATED: ReadonlySet<ButtonArt> = new Set(['btn_terracotta', 'btn_orange']);
+/** Large words by WCAG: 14 pt bold (18.66 px) or more, which need only 3:1. */
+const LARGE_WORDS = 19;
 const BUTTON_FILL: Record<ButtonArt, string> = { btn_terracotta: '#c8583f', btn_orange: '#e3701f', btn_moss: '#41674e', btn_mint: '#a9cfac', btn_cream: '#f6dcc0', btn_disabled: '#c9bab0' };
 const TONES = [
   { light: '#ffaaa2', base: '#f75e58', dark: '#b83132', edge: '#ffddd4' },
@@ -1636,7 +1640,7 @@ export class GameApp {
     const c = this.ctx, sized = this.rowSizes(parts, maxWidth, gap);
     // In a column the first part takes the shared lead slot and the words its shared width, read from the left.
     const lead = column && sized.length > 1 ? column.lead : 0;
-    const total = column ? column.lead + gap + column.words : sized.reduce((sum, p) => sum + p.w, 0) + gap * (sized.length - 1);
+    const total = column ? column.lead + gap + column.ink : sized.reduce((sum, p) => sum + p.w, 0) + gap * (sized.length - 1);
     let x = cx - total / 2;
     sized.forEach((p, i) => {
       const slot = i === 0 && lead ? lead : p.w, left = !!column && i > 0;
@@ -1646,8 +1650,17 @@ export class GameApp {
         // A column's words share one scale and one width, so the titles stay the same size whatever the language.
         const scaled = left ? lines.map(line => ({ ...line, size: line.size * column!.scale })) : lines;
         const heights = scaled.map(line => line.size * 1.2), block = heights.reduce((a, b) => a + b, 0);
+        // Lines stacked by their line height, then the stack moved so its ink (each line's own strokes) sits on cy:
+        // a big title over a small line left the ink 1 px low (studio gate, 2 px at 1080, 2026-11-29).
         let y = cy - block / 2;
-        scaled.forEach((line, k) => { this.words(line.text, left ? x : x + slot / 2, y + heights[k] / 2, line.size, line.color, left ? 'left' : 'center', left ? column!.words + 1 : p.w); y += heights[k]; });
+        const mids = heights.map(h => { const m = y + h / 2; y += h; return m; });
+        const half = scaled.map(line => { c.font = `800 ${line.size}px ${FONT}`; const m = typeof c.measureText === 'function' ? c.measureText(line.text) : null; const h = m ? m.actualBoundingBoxAscent + m.actualBoundingBoxDescent : NaN; return Number.isFinite(h) && h > 0 ? h / 2 : line.size * .4; });
+        const top = Math.min(...mids.map((m, k) => m - half[k])), bottom = Math.max(...mids.map((m, k) => m + half[k])), shift = cy - (top + bottom) / 2;
+        // Words held to their advance (what fitFont measures), not their ink, or fitFont shrinks them and the group's
+        // ink drifts off its middle (Thai, full-width "＆": 1 px).
+        // Read from the left, each line's ink (not its advance) starts at x.
+        const start = (line: { text: string; size: number }) => { c.font = `800 ${line.size}px ${FONT}`; c.textAlign = 'left'; const m = typeof c.measureText === 'function' ? c.measureText(line.text) : null; return m && Number.isFinite(m.actualBoundingBoxLeft) ? x + m.actualBoundingBoxLeft : x; };
+        scaled.forEach((line, k) => this.words(line.text, left ? start(line) : x + slot / 2, mids[k] + shift, line.size, line.color, left ? 'left' : 'center', left ? column!.words + 1 : p.adv ?? p.w));
       }
       x += slot + gap;
     });
@@ -1656,7 +1669,7 @@ export class GameApp {
   private rowSizes(parts: RowPart[], maxWidth: number, gap = 8) {
     const c = this.ctx;
     const sized = parts.map(part => {
-      if ('icon' in part) { const s = this.pageArt.size(part.icon), k = Math.min(part.w / s.w, part.h / s.h); return { part, w: s.w * k, h: s.h * k }; }
+      if ('icon' in part) { const s = this.pageArt.size(part.icon), k = Math.min(part.w / s.w, part.h / s.h); return { part, w: s.w * k, h: s.h * k, adv: undefined as number | undefined }; }
       // Words by the width of their ink (Thai marks and full-width punctuation leave blank inside the advance).
       const widths = part.lines.map(line => {
         c.font = `800 ${line.size}px ${FONT}`;
@@ -1664,12 +1677,13 @@ export class GameApp {
         const m = c.measureText(line.text), ink = m.actualBoundingBoxLeft + m.actualBoundingBoxRight;
         return Number.isFinite(ink) && ink > 0 ? ink : m.width;
       });
-      return { part, w: Math.max(0, ...widths), h: 0 };
+      const advances = part.lines.map(line => { c.font = `800 ${line.size}px ${FONT}`; return typeof c.measureText === 'function' ? c.measureText(line.text).width : line.text.length * line.size; });
+      return { part, w: Math.max(0, ...widths), h: 0, adv: Math.max(0, ...advances) as number | undefined };
     });
     const icons = sized.filter(p => 'icon' in p.part).reduce((sum, p) => sum + p.w, 0) + gap * (parts.length - 1);
     const words = sized.filter(p => !('icon' in p.part)).reduce((sum, p) => sum + p.w, 0);
     const squeeze = words > 0 ? Math.min(1, Math.max(0, maxWidth - icons) / words) : 1;
-    for (const p of sized) if (!('icon' in p.part)) p.w *= squeeze;
+    for (const p of sized) if (!('icon' in p.part)) { p.w *= squeeze; if (p.adv !== undefined) p.adv *= squeeze; }
     return sized;
   }
   /**
@@ -1687,7 +1701,13 @@ export class GameApp {
     }));
     const natural = rows.map(r => r.parts.slice(1).reduce((sum, part) => sum + advance(part), 0) + gap * Math.max(0, r.parts.length - 2));
     const scale = Math.min(1, ...rows.map((r, i) => natural[i] > 0 ? Math.max(0, r.maxWidth - lead - gap) / natural[i] : 1));
-    return { lead, words: Math.max(...natural) * scale, scale };
+    // The words' ink at that scale (centring), beside their advance (fitting).
+    const ink = (part: RowPart) => 'icon' in part ? 0 : Math.max(0, ...part.lines.map(line => {
+      c.font = `800 ${line.size * scale}px ${FONT}`;
+      const m = typeof c.measureText === 'function' ? c.measureText(line.text) : null, w = m ? m.actualBoundingBoxLeft + m.actualBoundingBoxRight : NaN;
+      return Number.isFinite(w) && w > 0 ? w : line.text.length * line.size * scale;
+    }));
+    return { lead, words: Math.max(...natural) * scale, ink: Math.max(...rows.map(r => r.parts.slice(1).reduce((sum, part) => sum + ink(part), 0) + gap * Math.max(0, r.parts.length - 2))), scale };
   }
 
   /**
@@ -2016,7 +2036,7 @@ export class GameApp {
       const left = cell.x + (cell.w - iconWidth - gap - progressWidth) / 2;
       this.goalIcon(goal.kind, left + iconWidth / 2, cy, goal.color);
       if (done) this.check(left + iconWidth + gap + progressWidth / 2, cy, C.good);
-      else this.text(progress, left + iconWidth + gap, cy + 1, countSize, C.ink, 'left', 800);
+      else this.text(progress, left + iconWidth + gap, cy, countSize, C.ink, 'left', 800);
       if (comboLabel) {
         const shield = !this.state.level?.comboMisses && this.pageArt.has('icon_combo_shield');
         this.text(comboLabel, cell.x + cell.w / 2 + (shield ? 8 : 0), cell.cy + 17, 11, this.state.level?.comboMisses ? C.warn : C.muted, 'center', 800, cell.w - (shield ? 18 : 4));
@@ -3022,7 +3042,7 @@ export class GameApp {
       pill(i + 3, 'btn_cream', '', 16, undefined, !enabled);
       c.save(); if (!enabled) c.globalAlpha = .6;
       this.row(r.x + r.w / 2, this.pageArt.has('btn_cream') ? this.pageArt.faceMiddle('btn_cream', r.y, r.w, r.h) : r.y + r.h / 2,
-        [{ icon: `icon_${tool}` as PageSprite, w: 40, h: 36 }, { lines: [{ text: tx(TOOL_NAMES[tool]), size: 15, color: C.ink }, { text: stock > 0 ? tx('使用 ×{0}', stock) : tx('获取'), size: 12, color: C.muted }] }], r.w - 14, 6);
+        [{ icon: `icon_${tool}` as PageSprite, w: 40, h: 36 }, { lines: [{ text: tx(TOOL_NAMES[tool]), size: 15, color: C.ink }, { text: stock > 0 ? tx('使用 ×{0}', stock) : tx('获取'), size: 12, color: C.ink }] }], r.w - 14, 6);
       c.restore();
     }
     pill(1, 'btn_terracotta', tx('免费重试'), 22, undefined, this.rewardBusy);
@@ -3525,9 +3545,32 @@ export class GameApp {
     if (!drawn) this.panel(r, BUTTON_FILL[sprite], r.h / 2);
     // Clay slabs carry a thicker lower lip: the label sits on the middle of the face above it (src/ui/page-faces.ts).
     const cy = drawn ? this.pageArt.faceMiddle(sprite, r.y, r.w, r.h) : r.y + r.h / 2;
+    // Cream words on the saturated clay (terracotta, orange) reach 3:1 at most, so they are large words, 19 px bold or
+    // more (studio contrast gate: 4.5:1, or 3:1 for large words; 2026-11-29). Too long for one line: two lines.
+    if (label && SATURATED.has(sprite)) size = Math.max(size, LARGE_WORDS);
+    // Large words get the button's width nearly to its rounded ends; a single word still too long loses the icon
+    // before it would shrink.
+    const saturated = SATURATED.has(sprite), margin = saturated ? 16 : 30;
+    c.font = `800 ${size}px ${FONT}`;
+    const advance = (text: string) => typeof c.measureText === 'function' ? c.measureText(text).width : text.length * size;
+    let room = icon ? r.w - margin - size * 2.25 : r.w - margin;
+    const single = saturated && !!label && !/\s/.test(label.trim());
+    if (icon && single && advance(label) > room) { icon = undefined; room = r.w - margin; }
+    // Too long at the asked size: the largest size down to large words that fits on one line, else on two lines.
+    let words = [label];
+    if (saturated && label && advance(label) > room) {
+      const at = (s: number) => { c.font = `800 ${s}px ${FONT}`; return typeof c.measureText === 'function' ? c.measureText(label).width : label.length * s; };
+      const fits = (s: number) => at(s) <= (icon ? r.w - margin - s * 2.25 : r.w - margin);
+      let one = 0, two = 0;
+      for (let s = size; s >= LARGE_WORDS && !one; s--) if (fits(s)) one = s;
+      if (!one) for (let s = size; s >= LARGE_WORDS && !two; s--) if (s * 2.3 <= r.h * .82 && this.wrapLines(label, icon ? r.w - margin - s * 2.25 : r.w - margin, s, 800).length === 2) two = s;
+      if (one) size = one;
+      else if (two) { size = two; words = this.wrapLines(label, icon ? r.w - margin - two * 2.25 : r.w - margin, two, 800); }
+    }
     // An icon as tall as the words' line at least (user 2026-11-27: icons too small), right beside them.
-    if (icon) this.row(r.x + r.w / 2, cy, [{ icon, w: size * 1.9, h: size * 1.45 }, { lines: [{ text: label, size, color: ink }] }], r.w - 20, size * .35);
-    else if (label) this.outlined(label, r.x + r.w / 2, cy, size, ink, 'center', r.w - 30);
+    if (icon) this.row(r.x + r.w / 2, cy, [{ icon, w: size * 1.9, h: size * 1.45 }, { lines: words.map(text => ({ text, size, color: ink })) }], r.w - margin + 10, size * .35);
+    else if (words.length > 1) this.row(r.x + r.w / 2, cy, [{ lines: words.map(text => ({ text, size, color: ink })) }], r.w - margin);
+    else if (label) this.outlined(label, r.x + r.w / 2, cy, size, ink, 'center', r.w - margin);
     c.restore();
   }
   private roundIcon(id: string, cx: number, cy: number, icon: PageSprite, label: string, dot = false) {
@@ -3620,8 +3663,8 @@ export class GameApp {
     // Each big button's icon and two lines as one group on the middle of its face.
     const face = (sprite: ButtonArt, r: Rect) => this.pageArt.has(sprite) ? this.pageArt.faceMiddle(sprite, r.y, r.w, r.h) : r.y + r.h / 2;
     // One column (user 2026-11-29): the triangle above the ∞, both titles the same size, the words starting in line.
-    const playParts: RowPart[] = [{ icon: 'icon_play', w: 40, h: 46 }, { lines: [{ text: tx('闯关'), size: 30, color: C.cream }, { text: resume ? tx('继续第{0}关', resume) : tx('第{0}关', next + 1), size: 17, color: C.cream }] }];
-    const endlessParts: RowPart[] = [{ lines: [{ text: '∞', size: 42, color: C.cream }] }, { lines: [{ text: tx('无尽挑战'), size: 30, color: C.ink }, { text: tx('最高分 {0}', this.bestScore), size: 17, color: C.ink }] }];
+    const playParts: RowPart[] = [{ icon: 'icon_play', w: 40, h: 46 }, { lines: [{ text: tx('闯关'), size: 30, color: C.cream }, { text: resume ? tx('继续第{0}关', resume) : tx('第{0}关', next + 1), size: LARGE_WORDS, color: C.cream }] }];
+    const endlessParts: RowPart[] = [{ lines: [{ text: '∞', size: 42, color: C.ink }] }, { lines: [{ text: tx('无尽挑战'), size: 30, color: C.ink }, { text: tx('最高分 {0}', this.bestScore), size: LARGE_WORDS, color: C.ink }] }];
     const column = this.rowColumn([{ parts: playParts, maxWidth: play.w - 60 }, { parts: endlessParts, maxWidth: endless.w - 60 }], 10);
     this.pageButton('play', 'btn_terracotta', play, '');
     c.save(); this.pressScale('play', play);
@@ -4078,8 +4121,9 @@ export class GameApp {
       // Starter pack: three tools for coins, once per save.
       const offer = { x: 8, y, w: 374, h: 196 }, bought = this.meta.packBought;
       if (!this.pageArt.nine(c, 'card_offer', offer.x, offer.y, offer.w, offer.h)) this.panel(offer, '#fbe7d4', 26, '#d9b59b');
-      this.pageArt.fit(c, 'sticker_yellow', offer.x + 46, offer.y + 24, 80, 60);
-      this.text(tx('限购1次'), offer.x + 46, offer.y + 24, 13, C.ink, 'center', 800, 60);
+      // Words on the sticker's face, not the middle of its picture (its shadow is below).
+      const sticker = this.pageArt.fit(c, 'sticker_yellow', offer.x + 46, offer.y + 24, 80, 60);
+      this.text(tx('限购1次'), offer.x + 46, this.pageArt.faceMiddle('sticker_yellow', offer.y + 24 - sticker.h / 2, sticker.w, sticker.h, true), 13, C.ink, 'center', 800, 60);
       this.text(tx('新手礼包'), offer.x + offer.w / 2 + 24, offer.y + 30, 26, C.ink, 'center', 800, offer.w - 140);
       this.pageArt.fit(c, 'art_starter_pack', 195, offer.y + 84, 250, 66);
       this.text((['hint', 'rotate', 'refresh'] as const).map(kind => `${tx(TOOL_NAMES[kind])} ×${PACK_CONTENTS[kind]}`).join(' · '), 195, offer.y + 130, 17, C.ink, 'center', 800, offer.w - 40);
@@ -4167,8 +4211,8 @@ export class GameApp {
           const card = { x: 8, y, w: 374, h: 140 }, left = superPackLeft(this.meta.firstSeenAt, now);
           if (!this.pageArt.nine(c, 'card_offer', card.x, card.y, card.w, card.h)) this.panel(card, '#fbe7d4', 26, '#d9b59b');
           this.pageArt.fit(c, 'art_super_pack', card.x + 84, card.y + card.h / 2 + 8, 136, 92);
-          this.pageArt.fit(c, 'sticker_yellow', card.x + 40, card.y + 22, 78, 60);
-          this.text(tx('超值'), card.x + 40, card.y + 22, 13, C.ink, 'center', 800, 58);
+          const sticker = this.pageArt.fit(c, 'sticker_yellow', card.x + 40, card.y + 22, 78, 60);
+          this.text(tx('超值'), card.x + 40, this.pageArt.faceMiddle('sticker_yellow', card.y + 22 - sticker.h / 2, sticker.w, sticker.h, true), 13, C.ink, 'center', 800, 58);
           this.line(card.x + 164, card.y + 16, card.x + 164, card.y + card.h - 16, C.rule, 2);
           this.text(tx('超值礼包'), card.x + 268, card.y + 26, 23, C.ink, 'center', 800, 190);
           const hh = Math.floor(left / 3600000), mm = Math.floor(left / 60000) % 60, ss = Math.floor(left / 1000) % 60;
@@ -4226,7 +4270,10 @@ export class GameApp {
       c.save(); this.pressScale(id, r);
       const art = on ? 'tab_on' : 'tab_off', drawn = this.pageArt.nine(c, art, r.x, r.y, r.w, r.h);
       if (!drawn) this.panel(r, on ? '#c8583f' : '#fbe7d4', 20);
-      this.row(r.x + r.w / 2, drawn ? this.pageArt.faceMiddle(art, r.y, r.w, r.h) : r.y + r.h / 2, [{ icon, w: 30, h: 30 }, { lines: [{ text: label, size: 18, color: on ? C.cream : C.ink }] }], r.w - 24, 8);
+      // Large words (contrast on the terracotta tab); a label too long for them beside the icon goes without it.
+      c.font = `800 ${LARGE_WORDS}px ${FONT}`;
+      const roomy = typeof c.measureText !== 'function' || c.measureText(label).width <= r.w - 12 - 32;
+      this.row(r.x + r.w / 2, drawn ? this.pageArt.faceMiddle(art, r.y, r.w, r.h) : r.y + r.h / 2, [...(roomy ? [{ icon, w: 26, h: 26 }] : []), { lines: [{ text: label, size: LARGE_WORDS, color: on ? C.cream : C.ink }] }], r.w - 12, 6);
       c.restore();
     });
     // A slim clay scroll bar while the list is longer than the view.
