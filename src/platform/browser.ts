@@ -18,13 +18,14 @@ import { AGE_KEY, createAdGate } from '../services/ad-eligibility';
 const SEARCH = STORE_BUILD ? '' : location.search;
 /** Cloud save sync (created below, before the game): every progress save that changes something tells it. */
 let cloudSync: CloudSync | null = null;
-/** Stores a progress save; only a real change is written and reported to the cloud save. */
+/** Stores a progress save; only a real change is written and reported to the cloud save. False: it could not be stored. */
 function putSave(key: string, value: string | null) {
   try {
-    if (localStorage.getItem(key) === value) return;
+    if (localStorage.getItem(key) === value) return true;
     if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value);
-  } catch { return; /* Storage restrictions must not interrupt play. */ }
+  } catch { return false; /* Storage restrictions must not interrupt play. */ }
   cloudSync?.changed();
+  return true;
 }
 function readBest() {
   try {
@@ -50,7 +51,8 @@ function readEconomy() {
   try { return sanitizeEconomy(localStorage.getItem(ECONOMY_STORAGE_KEY)); }
   catch { return sanitizeEconomy(null); }
 }
-function writeEconomy(economy: EconomyState) { putSave(ECONOMY_STORAGE_KEY, JSON.stringify(sanitizeEconomy(economy))); }
+/** Throws when the wallet could not be stored: a store order is finished only after its grant is on disk (GameApp.deliver). */
+function writeEconomy(economy: EconomyState) { if (!putSave(ECONOMY_STORAGE_KEY, JSON.stringify(sanitizeEconomy(economy)))) throw new Error('storage'); }
 
 declare const __APP_VERSION__: string;
 declare const __ADMOB_UNITS__: AdUnits | undefined;

@@ -275,6 +275,7 @@ const catalog: readonly string[] = [
   "Berhasil dibeli: {0}",
   "Belum tersedia. Coba lagi nanti",
   "Pembayaran diproses: masuk otomatis setelah selesai",
+  "Belum bisa menyimpan: pembelianmu akan segera masuk",
   "Memulihkan pembelian…",
   "Gratis · Hadiah 2×",
   "Gratis · +1 nyawa",

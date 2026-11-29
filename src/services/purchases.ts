@@ -55,6 +55,9 @@ export interface BillingGateway {
   foreground?(active: boolean): void;
 }
 
+/** The order is in the ledger: granted and saved before. */
+export const hasPurchase = (economy: EconomyState, token: string) => sanitizeEconomy(economy).purchases.tokens.includes(token);
+
 /** Applies a completed purchase; null when it was already granted, is pending or unknown. */
 export function grantPurchase(economy: EconomyState, purchase: Purchase): EconomyState | null {
   const def = productDef(purchase.productId);

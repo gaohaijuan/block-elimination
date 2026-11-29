@@ -151,6 +151,43 @@ try {
   await page.waitForFunction(() => window.__billing.log.includes('finish coins_600'));
   assert.equal(await coins(), restoreBefore + 600);
 
+  // 6b. Storage refuses the wallet (full or blocked): a purchase, and a restore, are neither granted nor finished — Play
+  // keeps the order open — and once storage works again the restore grants it once, saved, then finishes it.
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('wood-blocks.economy.v1')));
+  await page.evaluate(() => {
+    const real = Storage.prototype.setItem;
+    window.__storage = { real, broken: true };
+    Storage.prototype.setItem = function (key, value) { if (window.__storage.broken && key === 'wood-blocks.economy.v1') throw new DOMException('full', 'QuotaExceededError'); return real.call(this, key, value); };
+  });
+  const brokenBefore = await coins(), diskBefore = await saved(), finishes = () => billing().then(log => log.filter(x => x.startsWith('finish ')).length);
+  const finishedBefore = await finishes();
+  await page.evaluate(() => window.__billing.setBuy('purchased'));
+  await scrollTo('iap:coins_600');
+  await tap('iap:coins_600');
+  await page.waitForFunction(() => !window.__game.buying);
+  assert.equal(await coins(), brokenBefore, 'nothing granted that could not be saved');
+  assert.equal(await finishes(), finishedBefore, 'the order is not consumed');
+  assert.match(await page.evaluate(() => window.__game.toast.text), /暂时无法保存|Couldn't save/);
+  assert.deepEqual(await saved(), diskBefore, 'disk unchanged');
+  await scrollTo('restore');
+  await tap('restore');
+  await page.waitForTimeout(150);
+  assert.equal(await coins(), brokenBefore, 'restore while storage is broken grants nothing');
+  assert.equal(await finishes(), finishedBefore, 'and finishes nothing');
+  assert.equal(await page.evaluate(() => window.__billing.open.length), 1, 'the order still open in Play');
+  const token = await page.evaluate(() => window.__billing.open[0].token);
+  await page.evaluate(() => { window.__storage.broken = false; });
+  await tap('restore');
+  await page.waitForFunction(n => window.__billing.log.filter(x => x.startsWith('finish ')).length > n, finishedBefore);
+  assert.equal(await coins(), brokenBefore + 600, 'granted once storage works');
+  const disk = await saved();
+  assert.equal(disk.coins, brokenBefore + 600, 'on disk before it was finished');
+  assert.ok(disk.purchases.tokens.includes(token), 'with its order in the ledger');
+  await tap('restore');
+  await page.waitForTimeout(150);
+  assert.equal(await coins(), brokenBefore + 600, 'a later restore grants nothing more');
+  await page.evaluate(() => { Storage.prototype.setItem = window.__storage.real; });
+
   // 7. Settings also offers Restore purchases when the store is real.
   await tap('close');
   await tap('homeSettings');
@@ -455,7 +492,7 @@ try {
   await preview.close();
 
   assert.deepEqual(errors, []);
-  console.log('Store smoke passed: shop → Coins tab, loading / failed / localized prices, 8 product buttons, coin pack, super pack, No Ads, pending, restore (shop and settings), paid-but-cancelled / lost answer / real cancel / pending / normal purchase each paid once, Play bridge one call at a time on resume, eight promo-code redemptions from the Play Store granted once on a cold start or return, the free paid-item preview (all eight granted with no Play call, exit and closing the app restore the real save, repeatable).');
+  console.log('Store smoke passed: shop → Coins tab, loading / failed / localized prices, 8 product buttons, coin pack, super pack, No Ads, pending, restore (shop and settings), storage refusing the wallet (nothing granted or finished; granted once and finished when it works), paid-but-cancelled / lost answer / real cancel / pending / normal purchase each paid once, Play bridge one call at a time on resume, eight promo-code redemptions from the Play Store granted once on a cold start or return, the free paid-item preview (all eight granted with no Play call, exit and closing the app restore the real save, repeatable).');
 } finally {
   await browser?.close();
   server.close();

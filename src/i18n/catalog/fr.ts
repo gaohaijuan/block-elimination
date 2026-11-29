@@ -275,6 +275,7 @@ const catalog: readonly string[] = [
   "Achat réussi : {0}",
   "Indisponible pour le moment. Réessayez plus tard",
   "Paiement en attente : vous le recevrez une fois terminé",
+  "Enregistrement impossible pour l'instant : votre achat arrivera bientôt",
   "Restauration des achats…",
   "Gratuit · Récompense ×2",
   "Gratuit · +1 vie",

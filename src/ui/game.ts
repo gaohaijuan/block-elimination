@@ -12,7 +12,7 @@ import type { AnalyticsGateway, AnalyticsParams } from '../services/analytics';
 import { claimTask, recordTask, sanitizeTasks, taskOrder, tasksBadge, tasksFor, TASK_COINS, TASK_VIDEO_TIMES, type TaskKind } from '../services/tasks';
 import { adShown, countBreak, interstitialDue, startPacing, type AdPacing, type InterstitialGateway } from '../services/interstitial';
 import type { CloudState } from '../services/cloud-save';
-import { coinBonus, COIN_PACKS, grantPurchase, productDef, PRODUCTS, superPackLeft, type BillingGateway, type ProductId, type Purchase, type StorePrice } from '../services/purchases';
+import { coinBonus, COIN_PACKS, grantPurchase, hasPurchase, productDef, PRODUCTS, superPackLeft, type BillingGateway, type ProductId, type Purchase, type StorePrice } from '../services/purchases';
 import type { AdDiagnostics, ConsentDebug } from '../services/admob';
 import { sanitizeRun, type SavedRun } from '../services/run';
 import { createUnavailableLeaderboard, type LeaderboardGateway, type LeaderboardResult, type LeaderboardScope } from '../services/leaderboard';
@@ -100,6 +100,7 @@ type Options = {
   initialBest?: number; onBest?: (score: number) => void;
   tutorialSeen?: boolean; onTutorialSeen?: () => void;
   initialCampaign?: unknown; onCampaignChange?: (progress: CampaignProgress) => void;
+  /** Throws when the wallet could not be stored (a store order then stays unfinished, src/ui/game.ts deliver). */
   initialEconomy?: unknown; onEconomyChange?: (economy: EconomyState) => void;
   leaderboard?: LeaderboardGateway;
   testUnlockAll?: boolean;
@@ -589,9 +590,10 @@ export class GameApp {
     this.campaignProgress = progress;
     try { this.options.onCampaignChange?.(progress); } catch { /* Storage failure leaves this session playable. */ }
   }
+  /** False when storage refused it; the wallet in play keeps it either way (rewards and tools stay usable). */
   private saveEconomy(economy: EconomyState) {
     this.economy = economy;
-    try { this.options.onEconomyChange?.(economy); } catch { /* Keep in-memory rewards and inventory usable. */ }
+    try { this.options.onEconomyChange?.(economy); return true; } catch { return false; }
   }
   private lessonKey() { return this.levelDefinition?.id ?? ''; }
   /** The first level of each mechanic (its learning level) explains it once. */
@@ -3114,9 +3116,8 @@ export class GameApp {
         try { owned = await billing.owned(); } catch { continue; /* Store unreachable: the next visit, return or follow-up asks again. */ }
         for (const purchase of owned) {
           if (purchase.state !== 'purchased' || this.disposed) continue;
-          this.deliver(purchase.productId, grantPurchase(this.economy, purchase));
           // Finish only after the grant is saved; a failure leaves it for the next check (the token guards a re-grant).
-          await billing.finish(purchase).catch(() => undefined);
+          if (this.deliver(purchase)) await billing.finish(purchase).catch(() => undefined);
         }
       } while (this.reconcileAgain && !this.disposed);
     } finally { this.reconciling = false; }
@@ -3130,16 +3131,29 @@ export class GameApp {
     this.purchaseChecks.forEach(clearTimeout);
     this.purchaseChecks = (this.options.purchaseChecksMs ?? PURCHASE_CHECKS_MS).map(ms => setTimeout(() => void this.reconcilePurchases(), ms));
   }
-  private deliver(productId: string, granted: EconomyState | null) {
-    const def = productDef(productId);
-    if (!granted || !def || this.disposed) return;
-    this.saveEconomy(granted);
+  /**
+   * Grants a completed purchase and saves it. True when the order may be finished: its grant is on disk now, or was
+   * before (the token is in the ledger). A grant storage refuses is taken back, so the order stays open in Play and
+   * the next check of owned purchases grants it once (a consumed order with nothing saved would be lost).
+   */
+  private deliver(purchase: Purchase, buying = false) {
+    const def = productDef(purchase.productId);
+    if (!def || this.disposed || purchase.state !== 'purchased') return false;
+    const granted = grantPurchase(this.economy, purchase);
+    if (!granted) return hasPurchase(this.economy, purchase.token);
+    const before = this.economy;
+    if (!this.saveEconomy(granted)) {
+      this.economy = before;
+      if (buying) this.notify(tx('暂时无法保存,购买稍后自动到账'));
+      return false;
+    }
     // Saved: nothing after this may keep the order from being finished.
     try {
       this.track('purchase_granted', { product: def.id });
       this.sound.win(); this.feedback('win');
       this.notify(def.id === 'no_ads' ? tx('已去除广告,看视频的奖励直接领取') : tx('购买成功:{0}', this.rewardText({ ...(def.coins ? { coins: def.coins } : {}), ...def.items }, 1)));
     } catch { /* Sound or speech unavailable. */ }
+    return true;
   }
   private async buyProduct(id: ProductId) {
     const billing = this.options.billing;
@@ -3150,8 +3164,7 @@ export class GameApp {
     try {
       const result = await billing.buy(id);
       if (result.status === 'purchased') {
-        this.deliver(id, grantPurchase(this.economy, result.purchase));
-        await billing.finish(result.purchase).catch(() => undefined);
+        if (this.deliver(result.purchase, true)) await billing.finish(result.purchase).catch(() => undefined);
       } else {
         if (result.status === 'pending') this.notify(tx('付款处理中,完成后自动到账'));
         else if (result.status === 'unavailable') this.notify(tx('暂不可购买,请稍后再试'));

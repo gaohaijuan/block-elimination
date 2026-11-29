@@ -423,7 +423,7 @@ test('金币存储损坏或无法读写不阻断微信入口，也不覆盖最�
   }
 });
 
-test('浏览器金币与道具使用独立JSON存档，存储失败仍保留安全的会话初值', () => {
+test('浏览器金币与道具使用独立JSON存档，存储失败仍保留安全的会话初值并告知游戏未存上', () => {
   const first = browserStorageHarness();
   const changed = sanitizeEconomy({ version: 1, coins: 50, inventory: { hint: 1, rotate: 2, refresh: 3 }, levels: {}, claimedRuns: [], doubledRuns: [], pendingDoubles: [] });
   assert.deepEqual(first.options.initialEconomy, sanitizeEconomy(null));
@@ -434,7 +434,8 @@ test('浏览器金币与道具使用独立JSON存档，存储失败仍保留安�
   assert.deepEqual(browserStorageHarness(undefined, false, 'invalid').options.initialEconomy, sanitizeEconomy(null));
   const restricted = browserStorageHarness(undefined, true, stored);
   assert.deepEqual(restricted.options.initialEconomy, sanitizeEconomy(null));
-  assert.doesNotThrow(() => restricted.options.onEconomyChange(changed));
+  // The game hears that the wallet was not stored (it keeps playing on it, but a store order is not finished then).
+  assert.throws(() => restricted.options.onEconomyChange(changed), /storage/);
 });
 
 test('平台仅在明确测试环境注入全解锁，不改动真实通关存档', () => {

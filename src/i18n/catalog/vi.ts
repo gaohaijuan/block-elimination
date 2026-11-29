@@ -275,6 +275,7 @@ const catalog: readonly string[] = [
   "Đã mua: {0}",
   "Chưa thể mua. Hãy thử lại sau",
   "Đang xử lý thanh toán: sẽ nhận khi hoàn tất",
+  "Chưa lưu được: giao dịch sẽ sớm được cộng",
   "Đang khôi phục giao dịch…",
   "Miễn phí · Thưởng ×2",
   "Miễn phí · +1 mạng",
