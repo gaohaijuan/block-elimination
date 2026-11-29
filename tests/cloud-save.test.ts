@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CAMPAIGN_STORAGE_KEY } from '../src/services/campaign.ts';
 import { ECONOMY_STORAGE_KEY, sanitizeEconomy } from '../src/services/economy.ts';
-import { grantPurchase } from '../src/services/purchases.ts';
+import { closePurchase, grantPurchase } from '../src/services/purchases.ts';
 import { BEST_SCORE_KEY, createCloudSync, decide, isFresh, progressOf, readCopy, withLedger, type CloudCopy, type CloudPlugin, type Saves } from '../src/services/cloud-save.ts';
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `level-${String(i + 1).padStart(2, '0')}`);
@@ -353,6 +353,46 @@ test('restoring an old copy whose ledger was never full: an order bought after i
   assert.equal(paid(reopened), null);
   // A 0.9.9 copy: the same as a never-full one, even when full.
   assert.equal(paid(restore(ledger(Array.from({ length: 100 }, (_, i) => `f-${i}`)), true))?.coins, 650);
+});
+
+/** Codex independent retest of 1.0.1: going back to an older copy must not undo real money paid since, nor pay twice. */
+test('restoring a copy older than this phone\'s orders grants each one it never had again, once, open or finished', async () => {
+  const order = (token: string) => ({ productId: 'coins_600', token, state: 'purchased' as const, acknowledged: false });
+  const backup = (coins: number, hint: number, tokens: string[] = []) => ({ ...saves(8, coins), [ECONOMY_STORAGE_KEY]: JSON.stringify({ ...JSON.parse(saves(8, coins)[ECONOMY_STORAGE_KEY]!), inventory: { hint, rotate: 3, refresh: 3, bomb: 0, bulldozer: 0 }, purchases: { tokens, noAds: false, superPack: false } }) });
+  // This phone: 600 bought and spent on 12 hints (finished), then another 600 (still open in Play).
+  let wallet = closePurchase(grantPurchase(sanitizeEconomy(null), order('first'))!, 'first')!;
+  wallet = { ...wallet, coins: 0, inventory: { ...wallet.inventory, hint: 15 } };
+  wallet = grantPurchase(wallet, order('second'))!;
+  const phone: Saves = { ...saves(2), [ECONOMY_STORAGE_KEY]: JSON.stringify(wallet) };
+  const restore = (copyOf: Saves, extra: Partial<CloudCopy> = {}) => sanitizeEconomy(withLedger({ ...copy(copyOf), ...extra }, phone)[ECONOMY_STORAGE_KEY]!);
+  // A backup from before both: its 50 coins and 4 hints, and both orders paid onto it.
+  const before = restore(backup(50, 4));
+  assert.deepEqual({ coins: before.coins, hint: before.inventory.hint }, { coins: 1250, hint: 4 }, 'the backup\'s tools, both orders\' coins');
+  assert.deepEqual(before.purchases.open, ['second'], 'still open as on this phone');
+  assert.ok(before.purchases.tokens.includes('first'));
+  assert.equal(grantPurchase(before, order('second')), null, 'Play reporting the open one again pays nothing');
+  assert.equal(grantPurchase(before, order('first')), null);
+  // A backup that already had the first (its 600 spent on hints there): only the second.
+  const after = restore(backup(0, 15, ['first']));
+  assert.deepEqual({ coins: after.coins, hint: after.inventory.hint }, { coins: 600, hint: 15 });
+  // The same through a 0.9.9 copy, and through the sync loop: the offer shows what the restore gives.
+  assert.equal(restore(backup(50, 4), { ledger: 2 }).coins, 1250);
+  const h = harness(backup(50, 4), phone);
+  await h.sync.start();
+  assert.equal(h.sync.state().offer?.coins, 1250, 'the offer shows the coins the restore gives');
+  h.sync.acceptOffer();
+  assert.equal(sanitizeEconomy(h.replaced[0][ECONOMY_STORAGE_KEY]!).coins, 1250);
+  // A copy that may have cut them (a full old ledger): nothing paid again, the records kept.
+  const full = restore(backup(50, 4, Array.from({ length: 100 }, (_, i) => `f-${i}`)));
+  assert.equal(full.coins, 50);
+  assert.ok(['first', 'second'].every(token => full.purchases.tokens.includes(token)));
+  // Granted before 1.0.3 (no product on record): an open one is left for Play to pay; a finished one stays on record,
+  // its coins gone with this phone's wallet (nothing says what it was).
+  const unrecorded: Saves = { ...phone, [ECONOMY_STORAGE_KEY]: JSON.stringify({ ...wallet, purchases: { ...wallet.purchases, products: undefined } }) };
+  const old = sanitizeEconomy(withLedger(copy(backup(50, 4)), unrecorded)[ECONOMY_STORAGE_KEY]!);
+  assert.equal(old.coins, 50);
+  assert.ok(old.purchases.tokens.includes('first') && !old.purchases.tokens.includes('second'));
+  assert.equal(grantPurchase(old, order('second'))?.coins, 650);
 });
 
 test('a read that met a conflict (the plugin kept the other phone\'s copy) is compared and asked about, never written over', async () => {

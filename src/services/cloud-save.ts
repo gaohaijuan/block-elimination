@@ -5,7 +5,8 @@
  * (src/platform/browser.ts wires them; android CloudSavePlugin.java is the plugin).
  */
 import { CAMPAIGN_STORAGE_KEY, sanitizeCampaign } from './campaign.ts';
-import { ECONOMY_STORAGE_KEY, mayHaveTrimmed, sanitizeEconomy, trimLedger } from './economy.ts';
+import { ECONOMY_STORAGE_KEY, ledgerProducts, mayHaveTrimmed, sanitizeEconomy, trimLedger } from './economy.ts';
+import { closePurchase, grantPurchase } from './purchases.ts';
 
 /** The saves that are the player's progress (the free preview sets the same ones aside). Settings are not among them. */
 export const BEST_SCORE_KEY = 'wood-blocks.best.v1';
@@ -47,28 +48,41 @@ export function isFresh(saves: Saves): boolean {
 }
 /**
  * The cloud copy's saves to put on this phone, keeping this phone's purchase ledger too, so a restore can never let Play's
- * report of an order pay it a second time, nor take an order's coins away while keeping it on record (Codex retests of
- * 0.9.6 and 0.9.9). One-time unlocks stay on if either side has them; the rest of the wallet is the cloud's.
- * - Every order this phone finished stays on record (Play never reports it again; the record costs nothing).
- * - An order still open on this phone that the copy lacks: the copy's wallet holds its coins only if the copy once had
- *   its token and dropped it (a grant saves both together). A copy that can have dropped none — marked `ledger: 2`
- *   (0.9.9 on, open orders are never cut), or whose ledger never held as many as the trim limit (economy.ts mayHaveTrimmed) —
- *   never had it: the order is left off, and Play's next report pays it onto the restored wallet (its coins were in the
- *   wallet the restore replaced). Otherwise (an old copy with a full ledger) the coins may be in it: kept on record, so
- *   it is not paid twice.
+ * report of an order pay it a second time, nor take a paid order's coins away while keeping it on record (Codex retests
+ * of 0.9.6, 0.9.9 and 1.0.1). The rest of the wallet is the cloud's; one-time unlocks stay on if either side has them.
+ * For each order this phone has on record that the copy lacks:
+ * - Did the copy never have it? A grant saves its coins and its token together, and a token leaves a ledger only by
+ *   trimming, so a copy that cannot have cut it never had it, nor its coins: one whose ledger never held as many as the
+ *   trim limit (economy.ts mayHaveTrimmed), or, for an order still open, one marked `ledger: 2` (0.9.9 on: open orders
+ *   are never cut).
+ * - Never had it, and the product is on record (granted from 1.0.3 on): granted again onto the restored wallet, once,
+ *   with its token (open or finished as on this phone), so a later report of it pays nothing. Real money the player
+ *   paid is never undone by going back to an older copy; what they spent it on is (the copy's tools are kept).
+ * - Never had it, product unknown: still open, left off, so Play's next report pays it; finished (granted before
+ *   1.0.3), kept on record and its coins go with this phone's wallet (nothing says what it was).
+ * - The copy may have cut it (its coins may be inside): kept on record, never paid again.
  */
 export function withLedger(copy: CloudCopy, local: Saves): Saves {
   const cloud = copy.saves;
   if (local[ECONOMY_STORAGE_KEY] == null) return cloud;
   const theirs = sanitizeEconomy(cloud[ECONOMY_STORAGE_KEY] ?? null), mine = sanitizeEconomy(local[ECONOMY_STORAGE_KEY]).purchases;
-  const known = new Set(theirs.purchases.tokens), mineOpen = new Set(mine.open ?? []);
-  const complete = copy.ledger === 2 || !mayHaveTrimmed(theirs.purchases);
-  const carried = mine.tokens.filter(token => !mineOpen.has(token) || known.has(token) || !complete);
-  const tokens = [...new Set([...theirs.purchases.tokens, ...carried])];
-  const open = [...new Set([...(theirs.purchases.open ?? []), ...(mine.open ?? [])])].filter(token => tokens.includes(token));
-  const purchases = { tokens: trimLedger(tokens, open), ...(open.length ? { open } : {}), noAds: theirs.purchases.noAds || mine.noAds, superPack: theirs.purchases.superPack || mine.superPack };
-  if (JSON.stringify(purchases) === JSON.stringify(theirs.purchases)) return cloud;
-  return { ...cloud, [ECONOMY_STORAGE_KEY]: JSON.stringify({ ...theirs, purchases }) };
+  const known = new Set(theirs.purchases.tokens), mineOpen = new Set(mine.open ?? []), trimmed = mayHaveTrimmed(theirs.purchases);
+  let wallet = theirs;
+  const carried: string[] = [];
+  for (const token of mine.tokens) {
+    const open = mineOpen.has(token);
+    if (known.has(token) || (open ? trimmed && copy.ledger !== 2 : trimmed)) { carried.push(token); continue; }
+    const product = mine.products?.[token];
+    const granted = product ? grantPurchase(wallet, { productId: product, token, state: 'purchased', acknowledged: true }) : null;
+    if (granted) { wallet = open ? granted : closePurchase(granted, token) ?? granted; continue; }
+    if (!open) carried.push(token);
+  }
+  const tokens = [...new Set([...wallet.purchases.tokens, ...carried])];
+  const open = [...new Set([...(wallet.purchases.open ?? []), ...(mine.open ?? [])])].filter(token => tokens.includes(token));
+  const kept = trimLedger(tokens, open), products = ledgerProducts({ ...mine.products, ...wallet.purchases.products }, kept);
+  const purchases = { tokens: kept, ...(open.length ? { open } : {}), ...(products ? { products } : {}), noAds: wallet.purchases.noAds || mine.noAds, superPack: wallet.purchases.superPack || mine.superPack };
+  if (wallet === theirs && JSON.stringify(purchases) === JSON.stringify(theirs.purchases)) return cloud;
+  return { ...cloud, [ECONOMY_STORAGE_KEY]: JSON.stringify({ ...wallet, purchases }) };
 }
 /** A saved game's text, or null when it is empty or not ours. */
 export function readCopy(data: string): CloudCopy | null {
@@ -189,7 +203,7 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
     if (action === 'offer' && cloud) {
       offered = cloud;
       const levels = (saves: Saves) => sanitizeCampaign(saves[CAMPAIGN_STORAGE_KEY] ?? null).completed.length;
-      state.offer = { kind: cloudProgress > progressOf(local) ? 'further' : 'differs', progress: cloudProgress, levels: levels(cloud.saves), coins: walletOf(cloud.saves).coins, at: cloud.at,
+      state.offer = { kind: cloudProgress > progressOf(local) ? 'further' : 'differs', progress: cloudProgress, levels: levels(cloud.saves), coins: walletOf(withLedger(cloud, local)).coins, at: cloud.at,
         local: { levels: levels(local), coins: walletOf(local).coins } };
       changed(); return false;
     }

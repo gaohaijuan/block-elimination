@@ -4,7 +4,7 @@
  * Grants are pure and keyed by purchase token, so a purchase that is reported twice (the buy call, then the
  * startup reconcile before it was consumed) is granted once.
  */
-import { sanitizeEconomy, trimLedger, type EconomyState, type InventoryKind } from './economy.ts';
+import { ledgerProducts, sanitizeEconomy, trimLedger, type EconomyState, type InventoryKind, type PurchaseLedger } from './economy.ts';
 
 export type ProductId = 'coins_600' | 'coins_3400' | 'coins_7500' | 'coins_15500' | 'coins_41500' | 'coins_89000' | 'super_pack' | 'no_ads';
 export type ProductDef = {
@@ -55,6 +55,12 @@ export interface BillingGateway {
   foreground?(active: boolean): void;
 }
 
+/** The ledger with its tokens trimmed to `open` and the newest finished ones, and products kept only for those. */
+function ledger(purchases: PurchaseLedger, tokens: readonly string[], open: readonly string[], products = purchases.products): PurchaseLedger {
+  const kept = trimLedger(tokens, open), known = ledgerProducts(products, kept);
+  return { tokens: kept, ...(open.length ? { open: [...open] } : {}), ...(known ? { products: known } : {}), noAds: purchases.noAds, superPack: purchases.superPack };
+}
+
 /** The order is in the ledger: granted and saved before. */
 export const hasPurchase = (economy: EconomyState, token: string) => sanitizeEconomy(economy).purchases.tokens.includes(token);
 
@@ -69,9 +75,8 @@ export function grantPurchase(economy: EconomyState, purchase: Purchase): Econom
     state.inventory[kind] = Math.min(Number.MAX_SAFE_INTEGER, state.inventory[kind] + count);
   if (def.id === 'no_ads') state.purchases.noAds = true;
   if (def.id === 'super_pack') state.purchases.superPack = true;
-  const open = [...(state.purchases.open ?? []), purchase.token];
-  state.purchases.open = open;
-  state.purchases.tokens = trimLedger([...state.purchases.tokens, purchase.token], open);
+  // Recorded with its product, so a restore of a copy that never had it can grant it again (cloud-save.ts withLedger).
+  state.purchases = ledger(state.purchases, [...state.purchases.tokens, purchase.token], [...(state.purchases.open ?? []), purchase.token], { ...state.purchases.products, [purchase.token]: def.id });
   return state;
 }
 
@@ -82,8 +87,7 @@ export function grantPurchase(economy: EconomyState, purchase: Purchase): Econom
 export function reopenPurchase(economy: EconomyState, token: string): EconomyState | null {
   const state = sanitizeEconomy(economy), open = state.purchases.open ?? [];
   if (!state.purchases.tokens.includes(token) || open.includes(token)) return null;
-  state.purchases.open = [...open, token];
-  state.purchases.tokens = trimLedger(state.purchases.tokens, state.purchases.open);
+  state.purchases = ledger(state.purchases, state.purchases.tokens, [...open, token]);
   return state;
 }
 
@@ -92,7 +96,7 @@ export function closePurchase(economy: EconomyState, token: string): EconomyStat
   const state = sanitizeEconomy(economy), open = state.purchases.open ?? [];
   if (!open.includes(token)) return null;
   const rest = open.filter(t => t !== token);
-  state.purchases = { tokens: trimLedger(state.purchases.tokens, rest), ...(rest.length ? { open: rest } : {}), noAds: state.purchases.noAds, superPack: state.purchases.superPack };
+  state.purchases = ledger(state.purchases, state.purchases.tokens, rest);
   return state;
 }
 

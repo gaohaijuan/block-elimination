@@ -32,8 +32,9 @@ test('Super Pack grants coins and tools and marks itself; No Ads only flips the 
 test('the ledger survives a save round trip and drops junk', () => {
   const granted = grantPurchase(sanitizeEconomy(null), bought('no_ads'))!;
   const back = sanitizeEconomy(JSON.parse(JSON.stringify(granted)));
-  assert.deepEqual(back.purchases, { tokens: ['t-no_ads'], open: ['t-no_ads'], noAds: true, superPack: false }, 'granted, not finished yet');
-  assert.deepEqual(closePurchase(back, 't-no_ads')!.purchases, { tokens: ['t-no_ads'], noAds: true, superPack: false });
+  assert.deepEqual(back.purchases, { tokens: ['t-no_ads'], open: ['t-no_ads'], products: { 't-no_ads': 'no_ads' }, noAds: true, superPack: false }, 'granted, not finished yet, with its product');
+  assert.deepEqual(closePurchase(back, 't-no_ads')!.purchases, { tokens: ['t-no_ads'], products: { 't-no_ads': 'no_ads' }, noAds: true, superPack: false });
+  assert.deepEqual(sanitizeEconomy({ ...granted, purchases: { tokens: ['t'], products: { t: 'coins_600', gone: 'coins_600', u: 5 } } }).purchases.products, { t: 'coins_600' }, 'products only for orders on record');
   assert.deepEqual(sanitizeEconomy({ ...granted, purchases: { tokens: [3, '', 't'], noAds: 'yes' } }).purchases, { tokens: ['t'], noAds: false, superPack: false });
   assert.deepEqual(sanitizeEconomy({ ...granted, purchases: undefined }).purchases, { tokens: [], noAds: false, superPack: false });
 });
@@ -46,6 +47,7 @@ test('an order granted but never finished keeps its place in the ledger however 
   assert.ok(economy.purchases.tokens.includes('stuck'), 'still recorded');
   assert.equal(economy.purchases.tokens.length, 101, 'the newest 100 finished ones and the open one');
   assert.equal(grantPurchase(economy, order('stuck')), null, 'Play reporting it again pays nothing');
+  assert.equal(Object.keys(economy.purchases.products ?? {}).length, 101, 'a product for each order on record, no more');
   assert.equal(economy.coins, 600 * 151);
   assert.ok(hasPurchase(economy, 'stuck'), 'so the game finishes it');
   const done = closePurchase(economy, 'stuck')!;
