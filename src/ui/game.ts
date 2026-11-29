@@ -4434,8 +4434,10 @@ export class GameApp {
    * The win celebration after star-ring-mobile (src/ui/win-fx.ts): a flash, rays and a ring from the board, confetti
    * cannons from both bottom corners and four fireworks (their sounds and taps in playWinCues), the board shaken.
    */
-  private celebrate() {
-    const now = Date.now(), left = -this.offsetX / this.scale;
+  /** `now` is the result's own time (resultAt): the firework cues are keyed to it, so a millisecond between the two
+   * calls must not split them (1.0.6 left the fireworks silent whenever the clock ticked in between). */
+  private celebrate(now = this.resultAt || Date.now()) {
+    const left = -this.offsetX / this.scale;
     this.winFx = makeWinFx(now, this.board.x + this.board.w / 2, this.board.y + this.board.h / 2, this.board.y + this.board.h + 20, left, this.width / this.scale, this.logicalH);
     this.shake = { at: now, power: 7 };
   }

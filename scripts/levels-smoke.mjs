@@ -219,6 +219,9 @@ try {
       await page.waitForTimeout(2000); await page.screenshot({ path: `.local/qa/campaign-${definition.id}-won.png` });
     }
     if ([1, 14].includes(definition.number)) {
+      // The celebration is keyed to the result's own time: 1.0.6 took a second clock reading, and whenever the clock
+      // ticked in between the fireworks stayed silent (this check then failed one run in two).
+      assert.ok(await page.evaluate(() => window.__game.winFx === null || window.__game.winFx.at === window.__game.resultAt), 'the celebration shares the result\'s time');
       // The win sequence played its sounds at their moments: four fireworks, each of the three stars, the coins.
       const cues = await page.evaluate(() => [...window.__game.winCues.played].sort());
       assert.deepEqual(cues, ['coins', 'firework0', 'firework1', 'firework2', 'firework3', 'star0', 'star1', 'star2'], 'win sequence cues');
