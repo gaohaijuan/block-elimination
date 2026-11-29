@@ -20,19 +20,28 @@ export const PRODUCTS: readonly ProductDef[] = [
   { id: 'coins_3400', coins: 3400, consumable: true, usd: 4.99 },
   { id: 'coins_7500', coins: 7500, consumable: true, usd: 9.99 },
   { id: 'coins_15500', coins: 15500, consumable: true, usd: 19.99 },
-  { id: 'coins_41500', coins: 41500, consumable: true, usd: 49.99 },
-  { id: 'coins_89000', coins: 89000, consumable: true, usd: 99.99 },
   // New-player offer (SUPER_PACK_HOURS after the first launch), one per save: consumed like coins and hidden once
   // bought, so nothing is granted twice on restore.
   { id: 'super_pack', coins: 3000, items: { hint: 5, rotate: 5, refresh: 5, bomb: 3, bulldozer: 3 }, consumable: true, usd: 4.99 },
   // No interstitials, and rewarded entries pay out at once without a video. Restored from the store on a new install.
   { id: 'no_ads', coins: 0, consumable: false, usd: 3.99 },
 ];
+/**
+ * Taken off sale (user 2026-11-29: no $49.99 / $99.99 tiers; deactivated in Play Console too). Never shown or priced,
+ * but an order already paid for one (bought before, or still pending) is still granted and finished.
+ */
+export const RETIRED: readonly ProductDef[] = [
+  { id: 'coins_41500', coins: 41500, consumable: true, usd: 49.99 },
+  { id: 'coins_89000', coins: 89000, consumable: true, usd: 99.99 },
+];
 export const COIN_PACKS = PRODUCTS.filter(p => p.id.startsWith('coins_'));
 export const SUPER_PACK_HOURS = 72;
 /** Milliseconds left on the new-player Super Pack offer (0 = over). */
 export const superPackLeft = (firstSeenAt: number, now: number) => Math.max(0, firstSeenAt + SUPER_PACK_HOURS * 3600_000 - now);
-export const productDef = (id: unknown) => PRODUCTS.find(p => p.id === id) ?? null;
+/** Any product an order may be for, on sale or retired. */
+export const productDef = (id: unknown) => PRODUCTS.find(p => p.id === id) ?? RETIRED.find(p => p.id === id) ?? null;
+/** Products on sale (shown, priced and buyable). */
+export const onSale = (id: unknown) => PRODUCTS.some(p => p.id === id);
 
 /** A store price: the localized display string and the amount in the store's currency. */
 export type StorePrice = { price: string; amount: number };

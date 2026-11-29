@@ -12,7 +12,7 @@ import type { AnalyticsGateway, AnalyticsParams } from '../services/analytics';
 import { claimTask, recordTask, sanitizeTasks, taskOrder, tasksBadge, tasksFor, TASK_COINS, TASK_VIDEO_TIMES, type TaskKind } from '../services/tasks';
 import { adShown, countBreak, interstitialDue, startPacing, type AdPacing, type InterstitialGateway } from '../services/interstitial';
 import type { CloudState } from '../services/cloud-save';
-import { closePurchase, coinBonus, COIN_PACKS, grantPurchase, hasPurchase, reopenPurchase, productDef, PRODUCTS, superPackLeft, type BillingGateway, type ProductId, type Purchase, type StorePrice } from '../services/purchases';
+import { closePurchase, coinBonus, COIN_PACKS, grantPurchase, hasPurchase, onSale, reopenPurchase, productDef, PRODUCTS, superPackLeft, type BillingGateway, type ProductId, type Purchase, type StorePrice } from '../services/purchases';
 import type { AdDiagnostics, ConsentDebug } from '../services/admob';
 import { sanitizeRun, type SavedRun } from '../services/run';
 import { createUnavailableLeaderboard, type LeaderboardGateway, type LeaderboardResult, type LeaderboardScope } from '../services/leaderboard';
@@ -3363,7 +3363,7 @@ export class GameApp {
     if (id.startsWith('task:')) { await this.taskAction(Number(id.slice(5))); return; }
     if (id.startsWith('taskTriple:')) { await this.taskAction(Number(id.slice(11)), true); return; }
     if (id === 'tab:boosters' || id === 'tab:coins') { this.shopTab = id === 'tab:coins' ? 'coins' : 'boosters'; this.shopScroll = 0; this.invalidate(); return; }
-    if (id.startsWith('iap:')) { if (productDef(id.slice(4))) void this.buyProduct(id.slice(4) as ProductId); return; }
+    if (id.startsWith('iap:')) { if (onSale(id.slice(4))) void this.buyProduct(id.slice(4) as ProductId); return; }
     if (id === 'restore') { this.refreshStore(); this.notify(tx('正在恢复购买…')); return; }
     if (id.startsWith('age')) { this.ageAction(id); return; }
     if (id === 'cloudRestore') { this.options.cloudSave?.acceptOffer(); return; }

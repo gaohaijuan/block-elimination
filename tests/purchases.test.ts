@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COIN_PACKS, PRODUCTS, closePurchase, coinBonus, grantPurchase, hasPurchase, productDef, reopenPurchase, type Purchase } from '../src/services/purchases.ts';
+import { COIN_PACKS, PRODUCTS, RETIRED, closePurchase, coinBonus, grantPurchase, hasPurchase, productDef, reopenPurchase, type Purchase } from '../src/services/purchases.ts';
 import { createPlayBilling, createPreviewBilling } from '../src/services/billing.ts';
 import { sanitizeEconomy } from '../src/services/economy.ts';
 
@@ -15,6 +15,20 @@ test('a purchase is granted once per token, pending and unknown ones never', () 
   assert.equal(grantPurchase(start, { ...bought('coins_600'), state: 'pending' }), null);
   assert.equal(grantPurchase(start, bought('coins_999')), null);
   assert.equal(start.coins, 0, 'the input save is not mutated');
+});
+
+test('the $49.99 and $99.99 packs are off sale, but an order already paid for one is still granted and consumed', async () => {
+  assert.deepEqual(PRODUCTS.map(p => p.id), ['coins_600', 'coins_3400', 'coins_7500', 'coins_15500', 'super_pack', 'no_ads']);
+  assert.deepEqual(RETIRED.map(p => [p.id, p.usd]), [['coins_41500', 49.99], ['coins_89000', 99.99]]);
+  assert.deepEqual(COIN_PACKS.map(p => p.usd), [0.99, 4.99, 9.99, 19.99]);
+  assert.ok(PRODUCTS.every(p => p.usd < 49.99), 'nothing on sale at $49.99 or more');
+  assert.equal(grantPurchase(sanitizeEconomy(null), bought('coins_89000'))?.coins, 89000, 'a paid or pending order from before');
+  assert.equal(grantPurchase(sanitizeEconomy(null), bought('coins_41500'))?.coins, 41500);
+  const f = fakePlugin(), play = createPlayBilling(f.plugin);
+  await play.prices();
+  assert.ok(f.calls.includes('products 6'), 'only the products on sale are priced');
+  await play.finish(bought('coins_89000', 'old'));
+  assert.ok(f.calls.includes('consume old'), 'the old order is finished once granted');
 });
 
 test('Super Pack grants coins and tools and marks itself; No Ads only flips the flag', () => {
@@ -77,7 +91,7 @@ test('an order granted by 0.8.8 (tokens only) that Play still lists is reopened,
 
 test('bonus labels follow the real prices and never round up', () => {
   const usd = Object.fromEntries(PRODUCTS.map(p => [p.id, { price: `$${p.usd}`, amount: p.usd }]));
-  assert.deepEqual(COIN_PACKS.map(p => coinBonus(p, usd)), [null, 10, 20, 25, 35, 45]);
+  assert.deepEqual(COIN_PACKS.map(p => coinBonus(p, usd)), [null, 10, 20, 25]);
   // A local price where the big pack is relatively dearer: the label shrinks with it.
   assert.equal(coinBonus(productDef('coins_3400')!, { coins_600: { price: '', amount: 100 }, coins_3400: { price: '', amount: 560 } }), null);
   assert.equal(coinBonus(productDef('coins_3400')!, { coins_3400: usd.coins_3400 }), null, 'no base price, no label');
@@ -125,7 +139,8 @@ test('Play billing never auto-finishes, maps pending and cancel, and finishes by
 
 test('preview billing keeps a non-consumable until restore and drops finished consumables', async () => {
   const preview = createPreviewBilling();
-  assert.equal((await preview.prices()).coins_89000?.price, '$99.99');
+  assert.equal((await preview.prices()).coins_15500?.price, '$19.99');
+  assert.equal((await preview.prices()).coins_89000, undefined, 'retired: not priced');
   const coins = await preview.buy('coins_600'), ads = await preview.buy('no_ads');
   assert.equal(coins.status, 'purchased'); assert.equal(ads.status, 'purchased');
   if (coins.status === 'purchased') await preview.finish(coins.purchase);

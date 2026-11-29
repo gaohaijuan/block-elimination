@@ -3,7 +3,7 @@
  * native bridge like AdMob. Purchases are never auto-finished: the game saves the grant first, then calls finish()
  * (consume or acknowledge). Anything paid but not yet granted shows up again in owned() and is granted then.
  */
-import { PRODUCTS, productDef, type BillingGateway, type BuyResult, type ProductId, type Purchase, type StorePrice } from './purchases.ts';
+import { onSale, PRODUCTS, productDef, type BillingGateway, type BuyResult, type ProductId, type Purchase, type StorePrice } from './purchases.ts';
 
 type Tx = { productIdentifier?: string; purchaseToken?: string; transactionId?: string; purchaseState?: string; isAcknowledged?: boolean };
 type PurchasesPlugin = {
@@ -57,7 +57,7 @@ export function createPlayBilling(plugin: PurchasesPlugin, timing = PLAY_TIMEOUT
     async prices() {
       const { products } = await query(() => plugin.getProducts({ productIdentifiers: PRODUCTS.map(p => p.id), productType: 'inapp' }));
       const out: Partial<Record<ProductId, StorePrice>> = {};
-      for (const p of products ?? []) if (productDef(p.identifier) && p.priceString) out[p.identifier as ProductId] = { price: p.priceString, amount: Number(p.price) || 0 };
+      for (const p of products ?? []) if (onSale(p.identifier) && p.priceString) out[p.identifier as ProductId] = { price: p.priceString, amount: Number(p.price) || 0 };
       return out;
     },
     async buy(id): Promise<BuyResult> {

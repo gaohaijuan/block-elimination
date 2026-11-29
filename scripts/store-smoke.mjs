@@ -4,7 +4,7 @@
  * ('…', no buy button), a failed load ('暂不可用', retried on the next visit), Play's localized prices, a purchase of a
  * coin pack, the super pack and No Ads by tapping their buttons, a pending payment, Restore from the shop and from
  * settings, orders Play answers wrongly or not at all (paid then "cancelled", answer lost) found again by itself, and
- * promo codes redeemed in the Play Store (how Play reviewers get each of the eight products without paying).
+ * promo codes redeemed in the Play Store (how Play reviewers get each of the six products without paying).
  *   node scripts/store-smoke.mjs
  */
 import { chromium } from 'playwright';
@@ -21,7 +21,7 @@ const server = serve(0); await once(server, 'listening');
 const url = `http://127.0.0.1:${server.address().port}/?debug=1&test=off&device=plain`;
 const localChrome = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || (existsSync(localChrome) ? localChrome : undefined);
-const PRODUCTS = ['super_pack', 'no_ads', 'coins_600', 'coins_3400', 'coins_7500', 'coins_15500', 'coins_41500', 'coins_89000'];
+const PRODUCTS = ['super_pack', 'no_ads', 'coins_600', 'coins_3400', 'coins_7500', 'coins_15500'];
 const errors = [];
 let browser;
 try {
@@ -106,7 +106,7 @@ try {
   await tap('shop');
   assert.deepEqual((await billing()).filter(x => x === 'prices'), ['prices', 'prices'], 'retried on the next visit');
 
-  // 3. Play's localized prices: all eight products get a live button labelled with Play's price string.
+  // 3. Play's localized prices: all six products get a live button labelled with Play's price string.
   const localized = Object.fromEntries(PRODUCTS.map((id, i) => [id, { price: `HK$${(8 + i * 10).toFixed(2)}`, amount: 8 + i * 10 }]));
   await settle('resolve', localized);
   await tap('tab:coins');
@@ -114,7 +114,7 @@ try {
   for (const id of PRODUCTS) {
     if (!seen.has(`iap:${id}`)) { await scrollTo(`iap:${id}`); for (const h of await iapHits()) seen.add(h); }
   }
-  assert.deepEqual([...seen].sort(), PRODUCTS.map(id => `iap:${id}`).sort(), 'eight product buttons');
+  assert.deepEqual([...seen].sort(), PRODUCTS.map(id => `iap:${id}`).sort(), 'six product buttons');
   assert.deepEqual(await page.evaluate(() => Object.keys(window.__game.storePrices).sort()), [...PRODUCTS].sort());
   await page.evaluate(() => { window.__game.shopScroll = 0; window.__game.invalidate(); });
   await page.waitForTimeout(60);
@@ -240,7 +240,7 @@ try {
     let mode = 'ok', next = 0;
     const call = (name, work) => { log.push(name); return new Promise((resolve, reject) => setTimeout(() => { try { resolve(work()); } catch (e) { reject(e); } }, 15)); };
     const order = (productIdentifier, purchaseState, listedAfter) => { const o = { productIdentifier, purchaseToken: `order-${next++}`, purchaseState, isAcknowledged: false, at: Date.now() + listedAfter }; orders.push(o); return o; };
-    const ids = ['super_pack', 'no_ads', 'coins_600', 'coins_3400', 'coins_7500', 'coins_15500', 'coins_41500', 'coins_89000'];
+    const ids = ['super_pack', 'no_ads', 'coins_600', 'coins_3400', 'coins_7500', 'coins_15500'];
     const plugin = {
       getProducts: () => call('getProducts', () => ({ products: ids.map((identifier, i) => ({ identifier, price: i + 1, priceString: `HK$${i + 1}.00` })) })),
       getPurchases: () => call('getPurchases', () => ({ purchases: orders.filter(o => o.at <= Date.now()).map(({ at, ...o }) => ({ ...o })) })),
@@ -279,7 +279,7 @@ try {
   await tap('shop');
   await page.waitForFunction(() => window.__game.storeStatus === 'ready');
   await tap('tab:coins');
-  assert.equal(Object.keys(await page.evaluate(() => window.__game.storePrices)).length, 8, 'eight prices through the real gateway');
+  assert.equal(Object.keys(await page.evaluate(() => window.__game.storePrices)).length, 6, 'six prices through the real gateway');
 
   // a) Paid, answered USER_CANCELED, listed 1.5 s later: paid once by the follow-up checks, then finished.
   const start = await coins();
@@ -333,11 +333,11 @@ try {
   assert.deepEqual(await consumed(), ['consumed order-0', 'consumed order-1', 'consumed order-2', 'consumed order-3'], 'every paid order consumed once');
   assert.deepEqual(await page.evaluate(() => window.__play.orders), [], 'nothing left unfinished');
   assert.equal(await coins(), start + 600 + 3400 + 7500 + 600);
-  assert.equal(Object.keys(await page.evaluate(() => window.__game.storePrices)).length, 8, 'eight prices kept');
+  assert.equal(Object.keys(await page.evaluate(() => window.__game.storePrices)).length, 6, 'six prices kept');
 
   // 8. Play bridge (Play 503 on a Redmi: every product "暂不可用"): the real gateway over a plugin that, like
   // @capgo/native-purchases, keeps one shared connection that each call reopens and closes. Coming back to the app
-  // asks prices and owned purchases at once; both must answer, and the shop shows all eight products.
+  // asks prices and owned purchases at once; both must answer, and the shop shows all six products.
   const fresh = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
   fresh.on('pageerror', error => errors.push(error.message));
   await fresh.addInitScript(() => localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true'));
@@ -349,7 +349,7 @@ try {
       const mine = ++made; open = mine; log.push(`${name} open`);
       setTimeout(() => { const alive = open === mine; open = 0; log.push(`${name} ${alive ? 'ok' : 'disconnected'}`); alive ? resolve(answer()) : reject(new Error(name === 'getProducts' ? 'Product not found' : 'Service connection is disconnected')); }, 20);
     });
-    const ids = ['super_pack', 'no_ads', 'coins_600', 'coins_3400', 'coins_7500', 'coins_15500', 'coins_41500', 'coins_89000'];
+    const ids = ['super_pack', 'no_ads', 'coins_600', 'coins_3400', 'coins_7500', 'coins_15500'];
     const plugin = {
       getProducts: () => call('getProducts', () => ({ products: ids.map((identifier, i) => ({ identifier, price: i + 1, priceString: `HK$${i + 1}.00` })) })),
       getPurchases: () => call('getPurchases', () => ({ purchases: [{ productIdentifier: 'coins_600', purchaseToken: 'paid-before', purchaseState: '1', isAcknowledged: false }] })),
@@ -372,14 +372,14 @@ try {
   await fresh.waitForTimeout(200);
   const bridge = await fresh.evaluate(() => ({ status: window.__game.storeStatus, prices: Object.keys(window.__game.storePrices).length, coins: window.__game.economy.coins, log: [...window.__plugin.log] }));
   assert.equal(bridge.status, 'ready', `prices answered (${bridge.log.join(' | ')})`);
-  assert.equal(bridge.prices, 8);
+  assert.equal(bridge.prices, 6);
   assert.equal(bridge.coins, coinsBefore + 600, 'the unfinished order was granted');
   assert.ok(!bridge.log.some(entry => entry.endsWith('disconnected')), bridge.log.join(' | '));
   assert.ok(bridge.log.every((entry, i) => i % 2 ? entry.endsWith(' ok') : entry.endsWith(' open')), `one call at a time: ${bridge.log.join(' | ')}`);
   await fresh.close();
 
   // 10. Promo codes (Play reviewers don't pay): a one-time code redeemed in the Play Store while the game is closed
-  // reaches the game only through owned(). Each of the eight products is granted once on the next cold start or on
+  // reaches the game only through owned(). Each of the six products is granted once on the next cold start or on
   // coming back to the app, then consumed (No Ads acknowledged and kept for restore); later starts grant nothing.
   const promo = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
   promo.on('pageerror', error => errors.push(error.message));
@@ -388,7 +388,7 @@ try {
     // Play's side survives reloads (sessionStorage); the game's save is its own localStorage.
     const load = () => JSON.parse(sessionStorage.getItem('play') || '{"orders":[],"log":[]}');
     const save = play => sessionStorage.setItem('play', JSON.stringify(play));
-    const ids = ['super_pack', 'no_ads', 'coins_600', 'coins_3400', 'coins_7500', 'coins_15500', 'coins_41500', 'coins_89000'];
+    const ids = ['super_pack', 'no_ads', 'coins_600', 'coins_3400', 'coins_7500', 'coins_15500'];
     const step = (name, fn) => new Promise(resolve => setTimeout(() => { const play = load(); play.log.push(name); const answer = fn(play); save(play); resolve(answer); }, 10));
     window.__play = { load, redeem(id, token) { const play = load(); play.orders.push({ productIdentifier: id, purchaseToken: token, purchaseState: '1', isAcknowledged: false }); save(play); } };
     window.__playPlugin = {
@@ -409,16 +409,17 @@ try {
   const promoStart = await promoOpen();
   assert.ok(!promoStart.economy.purchases.noAds && !promoStart.economy.purchases.superPack, 'a new player');
   // The game closed; the reviewer redeems codes in the Play Store, then opens the game.
-  await promo.evaluate(ids => ids.forEach(id => window.__play.redeem(id, `promo-${id}`)), PRODUCTS);
+  // Plus an order for a pack taken off sale in 1.0.8 ($99.99), paid before: still credited and consumed once.
+  await promo.evaluate(ids => ids.forEach(id => window.__play.redeem(id, `promo-${id}`)), [...PRODUCTS, 'coins_89000']);
   await promo.evaluate(() => sessionStorage.setItem('play', JSON.stringify({ ...window.__play.load(), log: [] })));
   await promo.reload();
   const redeemed = await promoOpen();
-  assert.equal(redeemed.economy.coins, promoStart.economy.coins + 600 + 3400 + 7500 + 15500 + 41500 + 89000 + 3000, 'every pack and the super pack credited once');
+  assert.equal(redeemed.economy.coins, promoStart.economy.coins + 600 + 3400 + 7500 + 15500 + 89000 + 3000, 'every pack, the retired pack\'s old order and the super pack credited once');
   const items = { hint: 5, rotate: 5, refresh: 5, bomb: 3, bulldozer: 3 };
   assert.deepEqual(redeemed.economy.inventory, Object.fromEntries(Object.entries(promoStart.economy.inventory).map(([k, n]) => [k, n + items[k]])), "the super pack's items");
   assert.ok(redeemed.economy.purchases.noAds && redeemed.economy.purchases.superPack, 'No Ads on, super pack marked bought');
   assert.deepEqual(redeemed.play.orders.map(o => `${o.productIdentifier} ${o.isAcknowledged}`), ['no_ads true'], 'consumables consumed, No Ads acknowledged');
-  assert.deepEqual(redeemed.play.log.filter(l => /^(consume|acknowledge) /.test(l)).sort(), PRODUCTS.map(id => `${id === 'no_ads' ? 'acknowledge' : 'consume'} promo-${id}`).sort(), 'each order finished once');
+  assert.deepEqual(redeemed.play.log.filter(l => /^(consume|acknowledge) /.test(l)).sort(), [...PRODUCTS, 'coins_89000'].map(id => `${id === 'no_ads' ? 'acknowledge' : 'consume'} promo-${id}`).sort(), 'each order finished once');
   // Another cold start: No Ads is still listed by Play and nothing is granted again.
   await promo.reload();
   const again = await promoOpen();
@@ -434,7 +435,7 @@ try {
   await promo.close();
 
   // 11. The free preview of the paid items (Play reviewers): Shop → Coins & Packs → "免费预览付费商品" → start. The real
-  // save waits aside; each of the eight products is granted at once with no call to Play; exit (a reload) or closing the
+  // save waits aside; each of the six products is granted at once with no call to Play; exit (a reload) or closing the
   // app brings the real save back, and it can be done again. Play gives no prices here (a test install), so the preview
   // shows the default ones.
   const preview = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
@@ -496,7 +497,7 @@ try {
     await preview.waitForFunction(id => window.__game.economy.purchases.tokens.some(t => t.startsWith('preview-')) && !window.__game.buying, id);
   }
   const after11 = await preview.evaluate(() => structuredClone(window.__game.economy));
-  assert.equal(after11.coins, start11.coins + 600 + 3400 + 7500 + 15500 + 41500 + 89000 + 3000, 'every pack and the super pack credited');
+  assert.equal(after11.coins, start11.coins + 600 + 3400 + 7500 + 15500 + 3000, 'every pack and the super pack credited');
   assert.deepEqual(after11.inventory, Object.fromEntries(Object.entries(start11.inventory).map(([k, n]) => [k, n + { hint: 5, rotate: 5, refresh: 5, bomb: 3, bulldozer: 3 }[k]])), "the super pack's items");
   assert.ok(after11.purchases.noAds && after11.purchases.superPack, 'No Ads and the super pack in force');
   assert.deepEqual((await preview.evaluate(() => window.__playLog)).slice(playBefore).filter(x => x !== 'getProducts'), [], 'in the preview nothing reached Play but a price query');
@@ -517,7 +518,7 @@ try {
   await preview.close();
 
   assert.deepEqual(errors, []);
-  console.log('Store smoke passed: shop → Coins tab, loading / failed / localized prices, 8 product buttons, coin pack, super pack, No Ads, pending, restore (shop and settings), storage refusing the wallet (nothing granted or finished; granted once and finished when it works), an order 0.8.8 granted reopened and never paid twice, paid-but-cancelled / lost answer / real cancel / pending / normal purchase each paid once, Play bridge one call at a time on resume, eight promo-code redemptions from the Play Store granted once on a cold start or return, the free paid-item preview (all eight granted with no Play call, exit and closing the app restore the real save, repeatable).');
+  console.log('Store smoke passed: shop → Coins tab, loading / failed / localized prices, 6 product buttons, coin pack, super pack, No Ads, pending, restore (shop and settings), storage refusing the wallet (nothing granted or finished; granted once and finished when it works), an order 0.8.8 granted reopened and never paid twice, paid-but-cancelled / lost answer / real cancel / pending / normal purchase each paid once, Play bridge one call at a time on resume, six promo-code redemptions from the Play Store granted once on a cold start or return, the free paid-item preview (all six granted with no Play call, exit and closing the app restore the real save, repeatable).');
 } finally {
   await browser?.close();
   server.close();

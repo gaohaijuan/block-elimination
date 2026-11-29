@@ -77,21 +77,21 @@
 | coins_3400 | 3,400 Coins | 3,400 coins for boosters and life refills in Block Spree. | 3400 金币 | 4.99 |
 | coins_7500 | 7,500 Coins | 7,500 coins for boosters and life refills in Block Spree. | 7500 金币 | 9.99 |
 | coins_15500 | 15,500 Coins | 15,500 coins for boosters and life refills in Block Spree. | 15500 金币 | 19.99 |
-| coins_41500 | 41,500 Coins | 41,500 coins for boosters and life refills in Block Spree. | 41500 金币 | 49.99 |
-| coins_89000 | 89,000 Coins | 89,000 coins for boosters and life refills in Block Spree. | 89000 金币 | 99.99 |
 | super_pack | Super Pack | 3,000 coins + 5 Hint, 5 Rotate, 5 Swap, 3 Bomb and 3 Bulldozer. New-player offer, available for 72 hours after first launch. Once per save. | 3000 金币 + 提示/旋转/换块各 5 + 炸弹/推土机各 3。首次启动后 72 小时内的新手优惠。每份存档限购一次 | 4.99 |
 | no_ads | No Ads | Removes interstitial ads. Rewards that need a video are granted instantly. Restore it with the same Google Play account. | 去掉插屏广告;需要看视频的奖励直接领取;用同一个 Google Play 账号可恢复 | 3.99 |
 
+- **已下架(用户 2026-11-29)**:coins_41500(49.99)、coins_89000(89000 金币,99.99)。后台两件的购买选项已「停用」(状态「无效」,有效购买选项 0),商品保留不删(删了 id 永远不能再用,停用随时可恢复)。游戏 1.0.8 起不显示、不查价;此前已付或待付款的这两种订单照样到账并 consume(`purchases.ts` 的 `RETIRED`)。801(0.8.1)还带这两张卡,Play 查不到价格就显示“暂不可用”、按钮置灰,点不了。
+
 ## 6. 审核免费路径(审核员不用个人账号付款)
-**0.7.2 起首选:游戏内「付费商品预览」**(统筹 2026-11-27:一次性优惠码只能兑一次,审核员看不了反复的去广告等权益)。任何人都能进,可重复,免费,不发起真实购买,8 件商品都能看到到账和权益效果;用临时存档,退出或关闭游戏就恢复原进度。规则见 SYSTEMS.md §5。给审核员的英文步骤:
+**0.7.2 起首选:游戏内「付费商品预览」**(统筹 2026-11-27:一次性优惠码只能兑一次,审核员看不了反复的去广告等权益)。任何人都能进,可重复,免费,不发起真实购买,1.0.8 起 6 件商品(801 为 8 件)都能看到到账和权益效果;用临时存档,退出或关闭游戏就恢复原进度。规则见 SYSTEMS.md §5。给审核员的英文步骤:
 
 ```
-Free preview of all 8 in-app products (no purchase, no account, repeatable):
+Free preview of all 6 in-app products (no purchase, no account, repeatable):
 1. Open Block Spree and tap "Shop" in the bottom row, then the "Coins & Packs" tab.
 2. Tap "Preview Paid Items Free" at the top, read the note, and tap "Start Preview".
    The game now plays on a temporary copy of your save. Nothing is charged.
-3. Every product button now reads "Get Free". Tap any of the 8 products (Super Pack,
-   No Ads, 600 / 3,400 / 7,500 / 15,500 / 41,500 / 89,000 Coins). Coins and boosters
+3. Every product button now reads "Get Free". Tap any of the 6 products (Super Pack,
+   No Ads, 600 / 3,400 / 7,500 / 15,500 Coins). Coins and boosters
    are added at once, exactly as after a purchase. No Ads stops interstitial ads and
    makes every "watch a video" reward free.
 4. Play any level to see the effect (coins in the top bar, boosters in the bottom row,
@@ -102,7 +102,7 @@ Free preview of all 8 in-app products (no purchase, no account, repeatable):
 
 0.6.6 的核对结果(下面两条仍然有效):不用改包,有两条路;许可测试不算(只对后台“许可测试”名单里的账号有效,审核员的账号我们不知道)。
 
-1. **不付款也能看到卖的全部内容**。8 个商品卖的是金币、道具和去广告,金币和道具在游戏里都能免费拿到:
+1. **不付款也能看到卖的全部内容**。在售商品(1.0.8 起 6 个)卖的是金币、道具和去广告,金币和道具在游戏里都能免费拿到:
    - 金币:过关奖励、每日任务、每日签到、商城“免费金币”(看视频);
    - 道具:用金币买,或看视频领。
    商城 → Coins & Packs 里点任一商品,都会弹出 Google Play 付款页,显示商品名和当地价格;直接关掉,不扣钱也不发货。
@@ -113,7 +113,7 @@ Free preview of all 8 in-app products (no purchase, no account, repeatable):
    - 兑换方式一,在 Play 商店兑换:头像菜单 → 付款和订阅 → 兑换代码,或打开 `https://play.google.com/redeem?code=<兑换码>`。兑换后打开或回到游戏即自动到账,只到一次。金币包和超值礼包随后 consume;去广告 acknowledge,之后可用“恢复购买”恢复。
    - 兑换方式二,在游戏里兑换:点商品 → Play 付款页 → 付款方式旁的下拉 → 兑换代码。超值礼包只在首次启动后 72 小时内显示,过了时间就改用方式一。
    - 为什么游戏外兑换的单也会到账:游戏在启动、回到前台(切后台再回来、从 Play 商店回来)、进商城、点“恢复购买”时都会向 Play 查已购订单。
-   - 电脑上的回归测试:`npm run test:store` 第 10 段。8 个商品各兑换一个码,冷启动后各到账一次,再次冷启动不重发;游戏在后台时兑换,回到游戏到账一次。去掉启动时的查询,这段会失败。
+   - 电脑上的回归测试:`npm run test:store` 第 10 段。在售商品各兑换一个码(另加一张已下架的 89000 金币旧单,照样到账一次),冷启动后各到账一次,再次冷启动不重发;游戏在后台时兑换,回到游戏到账一次。去掉启动时的查询,这段会失败。
 
 给审核员的说明写在哪里(应用内容 → 应用访问权限的说明,或提交备注),由统筹决定。
 

@@ -51,8 +51,8 @@ test('the Play gateway asks one thing at a time: prices, restore and finishing a
   const unfinished: Purchase = { productId: 'coins_600', token: 'unfinished', state: 'purchased', acknowledged: false };
   // Cold start / shop visit: prices and a reconcile at once, plus the settings Restore button and a finish.
   const [prices, owned, again] = await Promise.all([play.prices(), play.owned(), play.owned(), play.finish(unfinished)]);
-  assert.equal(Object.keys(prices).length, 8, 'all eight products priced');
-  assert.equal(prices[PRODUCTS[7].id]?.price, 'HK$8', 'Play\'s own price strings');
+  assert.equal(Object.keys(prices).length, 6, 'all six products on sale priced');
+  assert.equal(prices[PRODUCTS[5].id]?.price, 'HK$6', 'Play\'s own price strings');
   assert.deepEqual(owned, [unfinished]); assert.deepEqual(again, [unfinished]);
   assert.ok(oneAtATime(f.log), f.log.join(' | '));
   assert.ok(!f.log.some(entry => entry.endsWith('disconnected')));
@@ -65,14 +65,14 @@ test('a reconcile on return from the Play dialog waits for the purchase instead 
   // The activity resumes while the dialog is still answering: the game asks prices and owned purchases.
   const [bought, owned, prices] = await Promise.all([buying, play.owned(), play.prices()]);
   assert.equal(bought.status, 'purchased');
-  assert.equal(owned.length, 1); assert.equal(Object.keys(prices).length, 8);
+  assert.equal(owned.length, 1); assert.equal(Object.keys(prices).length, PRODUCTS.length);
   assert.deepEqual(f.log.slice(0, 2), ['purchaseProduct open', 'purchaseProduct ok']);
   assert.ok(oneAtATime(f.log), f.log.join(' | '));
 });
 
 test('a query Play drops by itself is asked once more; a purchase is never repeated', async () => {
   const f = sharedClientPlugin({}, ['getProducts', 'getPurchases', 'purchaseProduct']), play = createPlayBilling(f.plugin, fast);
-  assert.equal(Object.keys(await play.prices()).length, 8);
+  assert.equal(Object.keys(await play.prices()).length, PRODUCTS.length);
   assert.equal((await play.owned()).length, 1);
   assert.equal((await play.buy('coins_600')).status, 'cancelled', 'a failed purchase is not retried (the order, if paid, returns through owned)');
   assert.deepEqual(f.log.filter(entry => entry.startsWith('purchaseProduct')), ['purchaseProduct open', 'purchaseProduct disconnected']);
@@ -86,7 +86,7 @@ test('a call the plugin never answers times out and frees the queue', async () =
   assert.equal((await owned).length, 1, 'restore still answers after the stuck query gives up');
   assert.equal(await prices, 'failed', 'the stuck query reports a failure (the shop shows 暂不可用 and asks again next visit)');
   f.unhang('getProducts');
-  assert.equal(Object.keys(await play.prices()).length, 8);
+  assert.equal(Object.keys(await play.prices()).length, PRODUCTS.length);
 });
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));

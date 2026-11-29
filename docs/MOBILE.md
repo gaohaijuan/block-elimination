@@ -21,7 +21,7 @@
   - 隐私政策:0.7.8 起设置页有「隐私政策」一行,打开 https://tengda-games-studio.pages.dev/games/block-spree/privacy/en/(`store-release.json` 的 `privacyPolicyUrl`)。
   - **测试包诊断**(只在调试包,Google 测试广告位):设置 →“广告同意诊断”。显示 UMP 状态、canRequestAds、隐私选项需要与否、上次结果和错误码,以及同意和广告请求的先后记录(不含任何 ID,也写到 logcat `[ads]`)。可选测试地区(真实网络 / EEA / 其他地区 / 美国受管州,UMP debugGeography)、模拟更新失败或表单失败,以及重置同意后重查。地区覆盖和重置只在可调试的包里生效,正式包的原生插件忽略它们,JS 也不传。
 - **插屏**:规则见 SYSTEMS.md §6;测试位 `ca-app-pub-3940256099942544/1033173712`。
-- **内购**:`@capgo/native-purchases` 7.19.3(Play 结算库 8.3)。商品表与规则见 SYSTEMS.md §5;Play 后台要按表建 8 个“一次性商品”(id 必须一字不差)。电脑预览用假结算(立即成功)。**0.5.5 起所有结算调用排队、一次一个**(`src/services/billing.ts`):插件只有一个共用的 BillingClient,每次调用都会新开一个、关掉正在用的,用完再关掉共用的那个;查价格和查已购同时发出就会互相断连。503 红米冷启和进“金币礼包”时,八项都“暂不可用”,原因就是查商品收到 -1“Service connection is disconnected”。现在规则是:
+- **内购**:`@capgo/native-purchases` 7.19.3(Play 结算库 8.3)。商品表与规则见 SYSTEMS.md §5;Play 后台按表建一次性商品(id 必须一字不差;1.0.8 起在售 6 个,49.99/99.99 两档已停用)。电脑预览用假结算(立即成功)。**0.5.5 起所有结算调用排队、一次一个**(`src/services/billing.ts`):插件只有一个共用的 BillingClient,每次调用都会新开一个、关掉正在用的,用完再关掉共用的那个;查价格和查已购同时发出就会互相断连。503 红米冷启和进“金币礼包”时,八项都“暂不可用”,原因就是查商品收到 -1“Service connection is disconnected”。现在规则是:
   - 查询失败,原样再问一次;
   - 购买不重试;
   - 单次查询最多等 30 秒,购买最多等 5 分钟,超时就放行后面的调用。
@@ -110,7 +110,7 @@ AdMob 用公司现有账号,方块消除单独建 Android 应用和两个广告�
 
 - 检查规则在 `src/config/store-release.ts`(`releaseProblems`),测试 `tests/store-release.test.ts`;Gradle 端在 `android/app/build.gradle`。
 - **交付前核包**:`npm run mobile:check -- <调试 APK> <未签名 AAB>`,直接从包文件核对,只打印是/否和个数,不打印任何 ID。
-  - AAB:未签名;页面代码和清单里没有 Google 测试广告 ID(AdMob 插件自带的测试广告位常量在 dex 里,只有测试请求才用,不算);没有预览钩子;8 个商品;版本号;
+  - AAB:未签名;页面代码和清单里没有 Google 测试广告 ID(AdMob 插件自带的测试广告位常量在 dex 里,只有测试请求才用,不算);没有预览钩子;全部在售商品;版本号;
   - APK:包名、版本号;页面代码和清单只有 Google 测试 ID;
   - 两个包都把自带的网页在 Chrome 里用中文和英文各启动一次,读屏文字要说出真实关数,并且不能提测试入口。
   - 0.6.6 起才有这项检查。605 的 AAB 页面里还写着「闯关模式共30关…测试入口可全部选关」;现在 index.html 只留一句中文兜底,游戏启动后按玩家语言重写读屏文字,关数取 `LEVELS.length`。
