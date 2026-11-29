@@ -75,10 +75,10 @@ try {
   line('no preview hooks', HOOKS.every(h => !releaseJs.includes(h)));
   line(`all ${PRODUCTS.length} products`, PRODUCTS.every(p => releaseJs.includes(`"${p.id}"`)));
   line(`version ${version}`, releaseJs.includes(`"${version}"`));
-  // Ads by age and country (docs/ADS_AGE.md): the birth-month gate is in; the QA app's test country is not; the ads
+  // Ads by age band (docs/ADS_AGE.md): the three-band age gate is in; the QA app's age reset is not; the ads
   // SDK carries the age treatment (play-services-ads 25.3.0 or later) and the app sets it (teens: CHILD, rating G).
-  line('birth-month gate before any ad', releaseJs.includes('wood-blocks.age.v1'));
-  line('no age or country test override', !releaseJs.includes('wood-blocks.age-test'));
+  line('age gate (three bands) before any ad', releaseJs.includes('wood-blocks.age.v1') && releaseJs.includes('underAgeOfConsent'));
+  line('no QA age reset', !releaseJs.includes('清除年龄，重新询问'));
   const dex = readdirSync(path.join(release, 'base/dex')).map(f => readFileSync(path.join(release, 'base/dex', f), 'latin1')).join('');
   line('ads SDK with the age treatment, set by the app', dex.includes('setAgeRestrictedTreatment') && dex.includes('AdConsentPlugin'));
   // Cloud save (docs/MOBILE.md「云存档」): the release carries store-release.json's Play Games project (compared, not printed).
@@ -107,7 +107,7 @@ try {
   // The QA app's package is not the Play Games project's: it carries no project, so its cloud save row stays hidden.
   const gamesId = JSON.parse(readFileSync(new URL('../store-release.json', import.meta.url), 'utf8')).playGamesProjectId;
   line('no Play Games project (debug package cannot sign in)', !gamesId || !readFileSync(apk, 'latin1').includes(String(gamesId)));
-  line('QA test country and age reset (diagnostics page)', readFileSync(path.join(debug, 'assets/public/app.js'), 'utf8').includes('wood-blocks.age-test'));
+  line('QA age reset (diagnostics page)', readFileSync(path.join(debug, 'assets/public/app.js'), 'utf8').includes('清除年龄，重新询问'));
   const debugApp = firebaseApp(pkg?.[1] ?? '');
   line('Firebase Analytics on the QA app\'s own Firebase app', !!debugApp && readFileSync(apk, 'latin1').includes(debugApp));
   line('settings links the privacy policy page', !!POLICY && readFileSync(path.join(debug, 'assets/public/app.js'), 'utf8').includes(JSON.stringify(POLICY)));

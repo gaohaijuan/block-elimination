@@ -351,12 +351,10 @@ const catalog: readonly string[] = [
   "Se connecter",
   "Synchro {0}",
   "Activée",
-  "Votre mois de naissance",
-  "Choisissez votre année et votre mois de naissance",
-  "Valider",
-  "Passer",
-  "Recommencer",
-  "Mois de naissance",
-  "Non renseigné",
+  "Ton âge",
+  "Choisis ta tranche d’âge",
+  "12 ans ou moins",
+  "13–17 ans",
+  "18 ans ou plus",
 ];
 export default catalog;

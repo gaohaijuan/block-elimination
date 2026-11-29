@@ -351,12 +351,10 @@ const catalog: readonly string[] = [
   "Đăng nhập",
   "Đã đồng bộ {0}",
   "Đang bật",
-  "Tháng sinh của bạn",
-  "Chọn năm và tháng bạn sinh",
-  "Xác nhận",
-  "Bỏ qua",
-  "Chọn lại",
-  "Tháng sinh",
-  "Chưa nhập",
+  "Tuổi của bạn",
+  "Chọn nhóm tuổi của bạn",
+  "12 tuổi trở xuống",
+  "13–17 tuổi",
+  "18 tuổi trở lên",
 ];
 export default catalog;

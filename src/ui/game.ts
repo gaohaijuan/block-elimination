@@ -8,6 +8,7 @@ import type { LevelDefinition, LevelGoalKind } from '../core/level-types';
 import type { RewardedGateway, RewardPlacement, RewardResult } from '../services/rewarded';
 import { getNextLevelIndex, isLevelUnlocked, markLessonSeen, markLevelComplete, sanitizeCampaign, type CampaignProgress } from '../services/campaign';
 import { completeLevel, rateLevelStars, consumeInventory, doubleReward, grantInventory, purchaseInventory, sanitizeEconomy, TOOL_PRICES, type CompletionReward, type EconomyState, type InventoryKind } from '../services/economy';
+import type { AgeBand } from '../services/ad-eligibility';
 import { levelName, type AnalyticsGateway, type AnalyticsParams } from '../services/analytics';
 import { claimTask, recordTask, sanitizeTasks, taskOrder, tasksBadge, tasksFor, TASK_COINS, TASK_VIDEO_TIMES, type TaskKind } from '../services/tasks';
 import type { CloudState } from '../services/cloud-save';
@@ -81,7 +82,7 @@ type Options = {
    * Store app (docs/ADS_AGE.md): the neutral birth-month question, asked once on the home screen and skippable; who
    * may see ads follows the answer (src/services/ad-eligibility.ts). A skipped question can be answered in settings.
    */
-  ageGate?: { state(): 'ask' | 'answered' | 'skipped'; answer(year: number, month: number): void; skip(): void };
+  ageGate?: { state(): 'ask' | 'answered'; answer(band: AgeBand): void };
   /** When owned purchases are asked again after a purchase that was not delivered (ms after it); PURCHASE_CHECKS_MS. */
   purchaseChecksMs?: readonly number[];
   /** Store app: play events (src/services/analytics.ts). */
@@ -329,7 +330,8 @@ export class GameApp {
   private economy: EconomyState;
   private settlement: CompletionReward | null = null;
   /** The birth-month question while it is open: what is picked so far (a decade, then a year, then a month). */
-  private ageAsk: { decade: number | null; year: number | null; month: number | null } | null = null;
+  /** The age question is up (asked once, no skip: studio rule 2026-11-29). */
+  private ageAsk = false;
   /** Coins the doubling added to this win (shown in the reward card). */
   private doubledBonus = 0;
   private levelRunId = '';
@@ -373,14 +375,14 @@ export class GameApp {
   constructor(options: Options) {
     this.options = options;
     // Never answered (a new install, or a save from before the question): asked once on the home screen.
-    if (this.ageState === 'ask') this.ageAsk = { decade: null, year: null, month: null };
+    if (this.ageState === 'ask') this.ageAsk = true;
     this.testUnlockAll = options.testUnlockAll === true;
     this.campaignProgress = sanitizeCampaign(options.initialCampaign);
     this.economy = sanitizeEconomy(options.initialEconomy);
     this.leaderboard = options.leaderboard ?? createUnavailableLeaderboard();
     this.state = createGame('endless', !options.tutorialSeen);
     this.runPrefix = `${Date.now().toString(36)}-${this.state.seed.toString(36)}-${++appSequence}`;
-    if (this.state.tutorial) { try { options.onTutorialSeen?.(); } catch { /* Local storage must not block play. */ } this.track('tutorial_begin'); }
+    if (this.state.tutorial) { try { options.onTutorialSeen?.(); } catch { /* Local storage must not block play. */ } if (!this.ageFirst) this.track('tutorial_begin'); }
     this.bestScore = Number.isFinite(options.initialBest) ? Math.max(0, Math.floor(options.initialBest!)) : 0;
     this.bestAtRun = this.bestScore;
     this.sound = new Sound(options.audioFactory ?? (() => null), options.audioLoad);
@@ -487,7 +489,8 @@ export class GameApp {
     if (this.disposed) return false;
     if (this.booting || this.rewardBusy || this.buying) return true;
     // The birth-month question on top: back skips it (as its own skip button), not the page under it.
-    if (this.ageAsk && this.screen === 'home' && this.overlay !== 'levels') { this.ageAction('ageSkip'); return true; }
+    // The age question on top cannot be skipped: back does nothing until a band is picked.
+    if (this.ageAsk && (this.screen === 'home' && this.overlay !== 'levels' || this.ageFirst)) return true;
     const o = this.overlay;
     this.pointerCancel();
     if (o === 'shop' && this.previewAsk) this.previewAsk = false;
@@ -518,7 +521,7 @@ export class GameApp {
   /** The cloud save's state moved (signed in, synced, an offer): the settings row and the offer redraw. */
   cloudChanged() { if (!this.disposed) this.invalidate(); }
   /** The age answer or the country changed who may see ads: entries show or hide. */
-  ageChanged() { if (!this.disposed) { this.ageAsk = this.ageAsk ?? (this.ageState === 'ask' ? { decade: null, year: null, month: null } : null); this.adsChanged(); } }
+  ageChanged() { if (!this.disposed) { this.ageAsk = this.ageAsk || this.ageState === 'ask'; this.adsChanged(); } }
   private get ageState() { try { return this.options.ageGate?.state() ?? 'answered'; } catch { return 'answered'; } }
   /** A font arrived (the bundled bold face for this language): words are drawn again with it. */
   fontsChanged() {
@@ -1931,7 +1934,7 @@ export class GameApp {
     // A cloud save further along comes first on the home screen, over the daily pages that open there by themselves.
     if (this.screen === 'home' && this.overlay !== 'levels' && this.cloudOffer) this.drawCloudOffer();
     // The birth-month question comes before anything else on the home screen (asked once; it may be skipped).
-    if (this.screen === 'home' && this.overlay !== 'levels' && this.ageAsk) this.drawAgeAsk();
+    if ((this.screen === 'home' && this.overlay !== 'levels' || this.ageFirst) && this.ageAsk) this.drawAgeAsk();
   }
   /** Ends the loading screen once everything requested has loaded or failed (art callbacks, not frames, drive this). */
   private checkBoot() {
@@ -3072,8 +3075,14 @@ export class GameApp {
     round(2, 'icon_map', this.rewardBusy);
   }
   // ---------- Home, check-in, stamina, shop (docs/SYSTEMS.md) ----------
+  /**
+   * A new install opens in the tutorial; when the birth month is still to be asked it is asked first, over the
+   * tutorial board, and the tutorial starts once it is answered or skipped (user 2026-11-29: ask before the tutorial,
+   * so ads and analytics follow the answer from the first move).
+   */
+  private get ageFirst() { return !!this.ageAsk && this.screen === 'game' && this.state.tutorial; }
   private get pageMode() {
-    return this.overlay === 'checkin' || this.overlay === 'stamina' || this.overlay === 'shop' || this.overlay === 'tasks' || this.overlay === 'homeSettings' || this.overlay === 'language' || this.overlay === 'tuner' || this.overlay === 'adDiag' ||
+    return this.ageFirst || this.overlay === 'checkin' || this.overlay === 'stamina' || this.overlay === 'shop' || this.overlay === 'tasks' || this.overlay === 'homeSettings' || this.overlay === 'language' || this.overlay === 'tuner' || this.overlay === 'adDiag' ||
       (this.screen === 'home' && !this.overlay);
   }
   private saveMeta(meta: MetaState) {
@@ -3213,69 +3222,33 @@ export class GameApp {
    * nothing says what any age leads to, and it can be skipped. Decade, then year, then month, then confirm.
    */
   private drawAgeAsk() {
-    const ask = this.ageAsk, c = this.ctx;
-    if (!ask) return;
-    // Over whatever opened on the home screen (the daily check-in): dimmed, so only this sheet takes taps and the eye.
+    if (!this.ageAsk) return;
+    const c = this.ctx;
+    // Over whatever is under it (the tutorial board, the daily check-in): dimmed, so only this sheet takes taps.
     this.dim();
-    const b = this.sheetRect(492);
+    const b = this.sheetRect(372);
     this.drawSheet(b);
     this.hitsFloor = this.hits.length;
-    this.plaque(tx('你的出生年月'), 195, b.y + 4, 250);
-    this.text(tx('选择你出生的年份和月份'), 195, b.y + 62, 15, C.ink, 'center', 800, b.w - 40);
-    // What is picked so far, in the player's language.
-    const locale = getLocale() === 'zh-Hans' ? 'zh-CN' : getLocale() === 'zh-Hant' ? 'zh-TW' : getLocale();
-    const monthName = (m: number, style: 'short' | 'long') => { try { return new Intl.DateTimeFormat(locale, { month: style }).format(new Date(2000, m - 1, 15)); } catch { return String(m); } };
-    let picked = '—';
-    try { picked = ask.year && ask.month ? new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long' }).format(new Date(ask.year, ask.month - 1, 15)) : ask.year ? String(ask.year) : ask.decade ? `${ask.decade}–${ask.decade + 9}` : '—'; } catch { picked = ask.year ? `${ask.year}/${ask.month ?? '—'}` : '—'; }
-    const plate = { x: b.x + 60, y: b.y + 82, w: b.w - 120, h: 46 };
-    if (!this.pageArt.nine(c, 'plate_score', plate.x, plate.y, plate.w, plate.h)) this.panel(plate, '#fbe7d4', 23, '#d9b59b');
-    this.text(picked, 195, this.pageArt.faceMiddle('plate_score', plate.y, plate.w, plate.h), 20, C.ink, 'center', 800, plate.w - 30);
-    // The choices of this step: decades, the years of the decade, or the months.
-    const thisYear = new Date().getFullYear(), thisMonth = new Date().getMonth() + 1;
-    type Cell = { id: string; label: string; on: boolean };
-    let cells: Cell[], cols: number;
-    if (ask.year === null && ask.decade === null) {
-      cells = []; for (let d = Math.floor(thisYear / 10) * 10; d >= 1920; d -= 10) cells.push({ id: `age:d:${d}`, label: `${d}–${String(Math.min(d + 9, thisYear) % 100).padStart(2, '0')}`, on: false });
-      cols = 3;
-    } else if (ask.year === null) {
-      cells = []; for (let y = Math.min(ask.decade! + 9, thisYear); y >= ask.decade!; y--) cells.push({ id: `age:y:${y}`, label: String(y), on: false });
-      cols = 4;
-    } else {
-      cells = []; for (let m = 1; m <= 12; m++) if (ask.year < thisYear || m <= thisMonth) cells.push({ id: `age:m:${m}`, label: monthName(m, 'short'), on: ask.month === m });
-      cols = 3;
-    }
-    // The grid sits in the middle of the room between the picked plate and the buttons (4 rows fill it).
-    const room = b.h - 142 - 146, gap = 8, gridW = b.w - 40, rows = Math.ceil(cells.length / cols), cellW = (gridW - gap * (cols - 1)) / cols;
-    const cellH = Math.min(46, (room - gap * 3) / 4), gridTop = b.y + 142 + (room - rows * cellH - (rows - 1) * gap) / 2;
-    cells.forEach((cell, i) => {
-      const r = { x: b.x + 20 + (i % cols) * (cellW + gap), y: gridTop + Math.floor(i / cols) * (cellH + gap), w: cellW, h: cellH };
-      this.hit(cell.id, r);
-      c.save(); this.pressScale(cell.id, r); this.pageButton(null, cell.on ? 'btn_terracotta' : 'btn_cream', r, cell.label, 17); c.restore();
+    this.plaque(tx('你的年龄'), 195, b.y + 4, 250);
+    this.text(tx('请选择你的年龄段'), 195, b.y + 70, 16, C.ink, 'center', 800, b.w - 40);
+    // Neutral: three buttons of one size and colour, none picked, no skip; nothing says what an answer leads to.
+    ([['age:under13', tx('12 岁及以下')], ['age:teen', tx('13–17 岁')], ['age:adult', tx('18 岁及以上')]] as const).forEach(([id, label], i) => {
+      const r = { x: b.x + 36, y: b.y + 110 + i * 74, w: b.w - 72, h: 58 };
+      this.hit(id, r);
+      c.save(); this.pressScale(id, r); this.pageButton(null, 'btn_cream', r, label, 20); c.restore();
     });
-    // Start over (once something is picked), confirm (with a month), skip.
-    const ok = { x: b.x + 30, y: b.y + b.h - 132, w: b.w - 60, h: 54 }, skip = { x: b.x + 22, y: b.y + b.h - 70, w: (b.w - 54) / 2, h: 48 }, back = { x: b.x + 32 + (b.w - 54) / 2, y: skip.y, w: (b.w - 54) / 2, h: 48 };
-    const ready = ask.year !== null && ask.month !== null;
-    if (ready) this.hit('ageOk', ok);
-    c.save(); this.pressScale('ageOk', ok); this.pageButton(null, ready ? 'btn_terracotta' : 'btn_disabled', ok, tx('确定'), 22); c.restore();
-    this.hit('ageSkip', skip);
-    c.save(); this.pressScale('ageSkip', skip); this.pageButton(null, 'btn_cream', skip, tx('跳过'), 18); c.restore();
-    const started = ask.decade !== null || ask.year !== null;
-    if (started) this.hit('ageBack', back);
-    c.save(); if (!started) c.globalAlpha = .5; this.pressScale('ageBack', back); this.pageButton(null, 'btn_cream', back, tx('重选'), 18); c.restore();
   }
   private ageAction(id: string) {
-    const gate = this.options.ageGate;
-    if (id === 'ageOpen') { if (gate && this.ageState !== 'answered') { this.overlay = null; this.ageAsk = { decade: null, year: null, month: null }; } this.invalidate(); return; }
-    const ask = this.ageAsk;
-    if (!ask || !gate) return;
-    if (id.startsWith('age:d:')) ask.decade = Number(id.slice(6));
-    else if (id.startsWith('age:y:')) { ask.year = Number(id.slice(6)); ask.month = null; }
-    else if (id.startsWith('age:m:')) ask.month = Number(id.slice(6));
-    else if (id === 'ageBack') { ask.decade = null; ask.year = null; ask.month = null; }
-    else if (id === 'ageOk' && ask.year !== null && ask.month !== null) { this.ageAsk = null; try { gate.answer(ask.year, ask.month); } catch { /* kept for next launch */ } this.adsChanged(); }
-    else if (id === 'ageSkip') { this.ageAsk = null; try { if (this.ageState === 'ask') gate.skip(); } catch { /* asked again next launch */ } this.adsChanged(); }
+    const gate = this.options.ageGate, band = ({ 'age:under13': 'under13', 'age:teen': 'teen', 'age:adult': 'adult' } as const)[id as 'age:teen'];
+    if (!gate || !this.ageAsk || !band) return;
+    this.ageAsk = false;
+    try { gate.answer(band); } catch { /* asked again next launch */ }
+    this.adsChanged();
+    // Answered over the tutorial: it starts now (measured only if the answer allows it).
+    if (this.screen === 'game' && this.state.tutorial && this.state.moves === 0) { this.track('tutorial_begin'); this.postponeGuide(); }
     this.invalidate();
   }
+
   private get cloudOffer() { try { return this.options.cloudSave?.state().offer ?? null; } catch { return null; } }
   /** A cloud save further along than this phone, or with a wallet uploading would lose (src/services/cloud-save.ts decide()): restore it, or keep this phone's. */
   private drawCloudOffer() {
@@ -3837,7 +3810,6 @@ export class GameApp {
       ...(cloud?.available ? [{ id: 'cloud', icon: 'icon_cloud_save' as PageSprite, label: tx('云存档'), value: cloud.busy ? tx('同步中…') : !cloud.signedIn ? tx('未登录')
         : cloud.syncedAt ? tx('已同步 {0}', new Date(cloud.syncedAt).toTimeString().slice(0, 5)) : tx('已开启') }] : []),
       // A skipped birth-month question can be answered here; an answer stays as it is.
-      ...(this.options.ageGate && this.ageState !== 'answered' ? [{ id: 'ageOpen', icon: 'icon_privacy' as PageSprite, label: tx('出生年月'), value: tx('未填写') }] : []),
       ...(this.testTools ? [{ id: 'tuner', icon: 'icon_settings' as PageSprite, label: '难度调试' }] : []),
       ...(this.options.adDiagnostics ? [{ id: 'adDiag', icon: 'icon_privacy' as PageSprite, label: '广告同意诊断' }] : []),
     ];
@@ -3891,12 +3863,8 @@ export class GameApp {
     };
     choices('测试地区', [['diag:region:', '真实网络', debug.region === ''], ['diag:region:eea', 'EEA', debug.region === 'eea'], ['diag:region:other', '其他地区', debug.region === 'other'], ['diag:region:us_state', '美国受管州', debug.region === 'us_state']]);
     choices('模拟失败', [['diag:fail:', '无', debug.fail === ''], ['diag:fail:update', '更新失败', debug.fail === 'update'], ['diag:fail:form', '表单失败', debug.fail === 'form']]);
-    // Age side (QA app): a fixed country for testing ('' = unknown), and asking the birth month again.
-    if (diag.age) {
-      const country = diag.age.region();
-      choices('测试国家', [['diag:country:*', '本机', country === undefined], ...(['US', 'GB', 'DE', 'IN'] as const).map(code => [`diag:country:${code}`, code, country === code] as [string, string, boolean]), ['diag:country:', '未知', country === '']]);
-      choices('年龄', [['diag:resetAge', '清除年龄，重新询问', false]]);
-    }
+    // Age side (QA app): asking the age again (the country no longer matters since 1.1.2).
+    if (diag.age) choices('年龄', [['diag:resetAge', '清除年龄，重新询问', false]]);
     this.text('地区和模拟失败在下次检查时生效；换地区前先重置。', 195, y + 6, 11, C.muted, 'center', 800, 360);
     y += 18;
     ([['diag:recheck', '按此设置重新检查', 'btn_mint'], ['diag:reset', '重置同意后检查', 'btn_cream'], ['diag:privacy', '打开隐私选项', 'btn_cream']] as const).forEach(([id, label, sprite], i) => {
@@ -3918,8 +3886,7 @@ export class GameApp {
     const diag = this.options.adDiagnostics;
     if (!diag) return;
     const debug = diag.debug();
-    if (action.startsWith('country:')) { const code = action.slice(8); diag.age?.setRegion(code === '*' ? undefined : code); }
-    else if (action === 'resetAge') diag.age?.resetAge();
+    if (action === 'resetAge') diag.age?.resetAge();
     else if (action.startsWith('region:')) diag.setDebug({ ...debug, region: action.slice(7) as ConsentDebug['region'] });
     else if (action.startsWith('fail:')) diag.setDebug({ ...debug, fail: action.slice(5) as ConsentDebug['fail'] });
     else if (action === 'recheck' || action === 'reset') { this.invalidate(); await diag.recheck(action === 'reset'); }

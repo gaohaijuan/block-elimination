@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.pm.ApplicationInfo;
 import android.content.Context;
 import android.provider.Settings;
-import android.telephony.TelephonyManager;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -27,7 +26,7 @@ import java.security.MessageDigest;
  * SDK has stored (canRequestAds) and never to a guess. Debug overrides (test region, reset) work only in a debuggable
  * build; a release ignores them. Nothing here returns or logs a device or ad ID.
  * Also the age side of ads (docs/ADS_AGE.md): the phone's country from SIM and network, and the SDK's request setting
- * (teens: CHILD treatment and content rating G; adults: rating T), applied before any ad request.
+ * (under 18: CHILD treatment and content rating G; adults: rating T), applied before any ad request.
  */
 @CapacitorPlugin(name = "AdConsent")
 public class AdConsentPlugin extends Plugin {
@@ -84,6 +83,9 @@ public class AdConsentPlugin extends Plugin {
         Activity activity = getActivity();
         if (activity == null) { call.resolve(state(false, null)); return; }
         ConsentRequestParameters.Builder params = new ConsentRequestParameters.Builder();
+        // Under 18 (the game's age answer, studio rule 2026-11-29): tagged under the age of consent, so UMP asks
+        // nothing and shows no form. The ads SDK's own CHILD setting is made by configure(), UMP does not pass this on.
+        params.setTagForUnderAgeOfConsent(Boolean.TRUE.equals(call.getBoolean("underAgeOfConsent", false)));
         String region = call.getString("debugGeography", "");
         if (debuggable() && !region.isEmpty()) {
             ConsentDebugSettings.Builder debug = new ConsentDebugSettings.Builder(getContext());
@@ -116,34 +118,14 @@ public class AdConsentPlugin extends Plugin {
         activity.runOnUiThread(() -> UserMessagingPlatform.showPrivacyOptionsForm(activity, error -> call.resolve(state(error == null, error))));
     }
 
-    /** The SIM's and the mobile network's country codes (lower-case ISO, '' when absent); no permission needed. */
-    @PluginMethod
-    public void region(PluginCall call) {
-        JSObject out = new JSObject();
-        String sim = "", network = "";
-        try {
-            TelephonyManager phone = (TelephonyManager) getContext().getSystemService(Context.TELEPHONY_SERVICE);
-            if (phone != null) {
-                sim = phone.getSimCountryIso();
-                // A network country only counts on a GSM-type network (on CDMA it may be wrong).
-                if (phone.getPhoneType() != TelephonyManager.PHONE_TYPE_CDMA) network = phone.getNetworkCountryIso();
-            }
-        } catch (RuntimeException e) {
-            sim = ""; network = "";
-        }
-        out.put("sim", sim == null ? "" : sim);
-        out.put("network", network == null ? "" : network);
-        call.resolve(out);
-    }
-
     /**
-     * { treatment: "teen" | "adult" }: a teen is treated as a child (CHILD treatment, content rating G: no personalised
-     * ads, no advertising ID, no third-party ad services; studio standard, user 2026-11-29), an adult gets rating T and
+     * { treatment: "child" | "adult" }: a player under 18 is treated as a child (CHILD treatment, content rating G: no
+     * personalised ads, no advertising ID, no third-party ad services; studio rule, user 2026-11-29), an adult gets rating T and
      * no treatment; everything else the SDK holds stays. Answers what the SDK now holds.
      */
     @PluginMethod
     public void configure(PluginCall call) {
-        boolean teen = !"adult".equals(call.getString("treatment", "teen"));
+        boolean teen = !"adult".equals(call.getString("treatment", "child"));
         JSObject out = new JSObject();
         try {
             RequestConfiguration next = MobileAds.getRequestConfiguration().toBuilder()

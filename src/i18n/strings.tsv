@@ -350,10 +350,8 @@ zh-Hans	en	zh-Hant	ja	ko	es	pt-BR	fr	de	it	ru	tr	id	th	vi
 未登录	Sign in	未登入	ログイン	로그인	Iniciar sesión	Entrar	Se connecter	Anmelden	Accedi	Войти	Giriş yap	Masuk	เข้าสู่ระบบ	Đăng nhập
 已同步 {0}	Synced {0}	已同步 {0}	同期 {0}	동기화 {0}	Sincronizado {0}	Sincronizado {0}	Synchro {0}	Synchron. {0}	Sincronizzato {0}	Синхр. {0}	Eşitlendi {0}	Sinkron {0}	ซิงก์ {0}	Đã đồng bộ {0}
 已开启	On	已開啟	オン	켜짐	Activado	Ativado	Activée	An	Attivo	Вкл.	Açık	Aktif	เปิดอยู่	Đang bật
-你的出生年月	Your birth month	你的出生年月	生まれた年月	태어난 연월	Tu mes de nacimiento	Seu mês de nascimento	Votre mois de naissance	Dein Geburtsmonat	Il tuo mese di nascita	Месяц рождения	Doğum ayın	Bulan lahirmu	เดือนเกิดของคุณ	Tháng sinh của bạn
-选择你出生的年份和月份	Pick the year and month you were born	選擇你出生的年份和月份	生まれた年と月を選んでください	태어난 연도와 월을 고르세요	Elige el año y el mes en que naciste	Escolha o ano e o mês em que você nasceu	Choisissez votre année et votre mois de naissance	Wähle dein Geburtsjahr und deinen Geburtsmonat	Scegli l'anno e il mese di nascita	Выберите год и месяц рождения	Doğduğun yılı ve ayı seç	Pilih tahun dan bulan kelahiranmu	เลือกปีและเดือนที่คุณเกิด	Chọn năm và tháng bạn sinh
-确定	OK	確定	決定	확인	Aceptar	OK	Valider	OK	OK	Готово	Tamam	OK	ตกลง	Xác nhận
-跳过	Skip	跳過	スキップ	건너뛰기	Omitir	Pular	Passer	Überspringen	Salta	Пропустить	Atla	Lewati	ข้าม	Bỏ qua
-重选	Start over	重選	選び直す	다시 선택	Reiniciar	Recomeçar	Recommencer	Neu wählen	Ricomincia	Заново	Baştan seç	Ulangi	เลือกใหม่	Chọn lại
-出生年月	Birth month	出生年月	生まれた年月	태어난 연월	Mes de nacimiento	Mês de nascimento	Mois de naissance	Geburtsmonat	Mese di nascita	Месяц рождения	Doğum ayı	Bulan lahir	เดือนเกิด	Tháng sinh
-未填写	Not set	未填寫	未入力	미입력	Sin indicar	Não informado	Non renseigné	Nicht angegeben	Non indicato	Не указан	Belirtilmedi	Belum diisi	ยังไม่ระบุ	Chưa nhập
+你的年龄	Your age	你的年齡	あなたの年齢	나이	Tu edad	Sua idade	Ton âge	Dein Alter	La tua età	Твой возраст	Yaşın	Usiamu	อายุของคุณ	Tuổi của bạn
+请选择你的年龄段	Choose your age group	請選擇你的年齡層	年齢層を選んでください	연령대를 선택하세요	Elige tu grupo de edad	Escolha sua faixa etária	Choisis ta tranche d’âge	Wähle deine Altersgruppe	Scegli la tua fascia d’età	Выбери свою возрастную группу	Yaş grubunu seç	Pilih kelompok usiamu	เลือกช่วงอายุของคุณ	Chọn nhóm tuổi của bạn
+12 岁及以下	12 or under	12 歲以下	12歳以下	12세 이하	12 o menos	12 ou menos	12 ans ou moins	12 oder jünger	12 anni o meno	12 или меньше	12 veya altı	12 atau di bawahnya	12 ปีหรือต่ำกว่า	12 tuổi trở xuống
+13–17 岁	13–17	13–17 歲	13〜17歳	13–17세	13–17	13–17	13–17 ans	13–17	13–17 anni	13–17	13–17	13–17	13–17 ปี	13–17 tuổi
+18 岁及以上	18 or over	18 歲以上	18歳以上	18세 이상	18 o más	18 ou mais	18 ans ou plus	18 oder älter	18 anni o più	18 или больше	18 veya üzeri	18 atau lebih	18 ปีขึ้นไป	18 tuổi trở lên

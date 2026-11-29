@@ -351,12 +351,10 @@ const catalog: readonly string[] = [
   "Giriş yap",
   "Eşitlendi {0}",
   "Açık",
-  "Doğum ayın",
-  "Doğduğun yılı ve ayı seç",
-  "Tamam",
-  "Atla",
-  "Baştan seç",
-  "Doğum ayı",
-  "Belirtilmedi",
+  "Yaşın",
+  "Yaş grubunu seç",
+  "12 veya altı",
+  "13–17",
+  "18 veya üzeri",
 ];
 export default catalog;

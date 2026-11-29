@@ -1,9 +1,9 @@
 /**
- * Ads by age and country (coordinator #26; docs/ADS_AGE.md), through the real birth-month screen, the real gate and
- * the real AdMob session over stand-in plugins that record every call. A new install (or an old save) is asked once
- * and may skip; skipped or under 13 means no consent, no SDK, no load and no ad entries, while No Ads stays free; a
- * teen in a country with a rule (the UK) is set as a child with rating G before the SDK starts, a teen in the US gets no ads; a teen whose country
- * changes (back from the background) loses ads at once; an adult gets ads with rating T.
+ * Ads by age band (studio rule 2026-11-29; docs/ADS_AGE.md), through the real age screen, the real gate and the real
+ * AdMob session over stand-in plugins that record every call. A new install (or an old save) is asked once, with three
+ * equal buttons and no skip (back does nothing); before an answer nothing ad-related runs. 12 or under and 13–17 get
+ * ads as children: consent tagged under age (no form), CHILD treatment and rating G before the SDK starts, wherever the
+ * phone is; 18 and over get consent, then rating T. No Ads stays free.
  *   node scripts/age-smoke.mjs
  */
 import { chromium } from 'playwright';
@@ -22,20 +22,18 @@ const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || (existsSync
 const errors = [];
 let browser;
 
-/** A phone holding `local` saves, in `country` (its SIM), with the stand-in ad plugins wired to the real session. */
-async function open({ local = {}, country = 'us' } = {}) {
+/** A phone holding `local` saves, with the stand-in ad plugins wired to the real session. */
+async function open({ local = {} } = {}) {
   const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 390, height: 844 } });
   page.on('pageerror', error => errors.push(error.message));
-  await page.addInitScript(([local, country]) => {
+  await page.addInitScript(local => {
     if (!sessionStorage.getItem('age-test')) {
       sessionStorage.setItem('age-test', '1');
       localStorage.clear();
       for (const [key, value] of Object.entries(local)) localStorage.setItem(key, value);
       localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true');
     }
-    window.__country = country;
-    window.__regionStub = { get sim() { return window.__country; }, network: '' };
-  }, [local, country]);
+  }, local);
   await page.goto(base);
   await page.waitForFunction(() => window.__game && !window.__game.booting && window.__adGate);
   await page.evaluate(() => {
@@ -48,9 +46,8 @@ async function open({ local = {}, country = 'us' } = {}) {
       addListener(event, fn) { listeners.set(event, [...(listeners.get(event) ?? []), fn]); return { remove: async () => listeners.set(event, (listeners.get(event) ?? []).filter(f => f !== fn)) }; },
     };
     const consent = {
-      cached: async () => yes, update: async () => { calls.push('consent'); return yes; }, showIfRequired: async () => yes, showPrivacyOptions: async () => yes, reset: async () => yes,
-      region: async () => ({ sim: window.__country, network: '' }),
-      configure: async ({ treatment }) => { calls.push(`configure ${treatment}`); return { ok: true, rating: treatment === 'teen' ? 'G' : 'T', treatment: treatment === 'teen' ? 'CHILD' : 'UNSPECIFIED' }; },
+      cached: async () => yes, update: async options => { calls.push(options?.underAgeOfConsent ? 'consent underAge' : 'consent'); return yes; }, showIfRequired: async () => { calls.push('form'); return yes; }, showPrivacyOptions: async () => yes, reset: async () => yes,
+      configure: async ({ treatment }) => { calls.push(`configure ${treatment}`); return { ok: true, rating: treatment === 'child' ? 'G' : 'T', treatment: treatment === 'child' ? 'CHILD' : 'UNSPECIFIED' }; },
     };
     const { createAdMobRewarded, createAdMobSession } = window.__createAdMob, { gate, listen } = window.__adGate;
     const session = createAdMobSession(plugin, consent, true, { gate: gate.eligibility });
@@ -74,101 +71,67 @@ const ids = page => page.evaluate(() => window.__game.hits.map(h => h.id));
 const calls = page => page.evaluate(() => window.__ads.calls.slice());
 const adsOn = page => page.evaluate(() => window.__game.adsOn);
 const request = page => page.evaluate(() => window.__game.options.rewarded.request('coins'));
-/** Pick a birth month on the screen: decade, year, month, confirm. */
-async function answer(page, year, month) {
-  await tap(page, `age:d:${Math.floor(year / 10) * 10}`);
-  await tap(page, `age:y:${year}`);
-  await tap(page, `age:m:${month}`);
-  await tap(page, 'ageOk');
-}
-const thisYear = new Date().getFullYear();
+const BANDS = ['age:under13', 'age:teen', 'age:adult'];
 
 try {
   browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
 
-  // 1. A new install is asked first, with nothing picked; nothing ad-related happens before an answer.
+  // 1. A new install is asked first: three equal buttons, none picked, no skip; back does nothing; nothing ad-related
+  // happens before an answer.
   let page = await open();
-  assert.ok((await ids(page)).includes('ageSkip'), 'the birth-month screen is up');
-  assert.ok(!(await ids(page)).includes('ageOk'), 'confirm waits for a month');
-  assert.equal(await page.evaluate(() => window.__game.hits.filter(h => h.id.startsWith('age:d:')).length), Math.floor(thisYear / 10) - 191, 'every decade from the 1920s on');
+  assert.deepEqual((await ids(page)).filter(id => id.startsWith('age')), BANDS, 'three buttons and nothing else');
+  const sizes = await page.evaluate(() => window.__game.hits.filter(h => h.id.startsWith('age:')).map(h => [h.rect.w, h.rect.h]));
+  assert.ok(sizes.every(([w, h]) => w === sizes[0][0] && h === sizes[0][1]), `same size: ${JSON.stringify(sizes)}`);
   assert.equal(await adsOn(page), false);
+  assert.equal(await page.evaluate(() => window.__game.back()), true);
+  assert.deepEqual((await ids(page)).filter(id => id.startsWith('age')), BANDS, 'back does not skip it');
+  assert.equal(await request(page), 'unavailable');
   assert.deepEqual(await calls(page), [], 'no consent, no SDK, no load');
-  // Skipping: still nothing, and the screen does not come back by itself.
-  await tap(page, 'ageSkip');
-  assert.equal(await page.evaluate(() => window.__ads.gate.state()), 'skipped');
-  assert.equal(await request(page), 'unavailable');
-  assert.deepEqual(await calls(page), []);
   await page.reload(); await page.waitForFunction(() => window.__game && !window.__game.booting);
-  assert.ok(!(await ids(page)).includes('ageSkip'), 'asked once');
-  // Settings let a skipped question be answered: a teen in the UK is set as a child with rating G before the SDK starts.
-  await page.evaluate(() => { window.__game.openPage('homeSettings'); window.__game.draw(); });
-  await tap(page, 'ageOpen');
+  // The sheet's buttons exist once a frame is drawn: wait for it rather than read the first frame's hits.
+  assert.ok(await page.waitForFunction(() => window.__game.ageAsk && window.__game.hits.some(h => h.id === 'age:teen'), null, { timeout: 3000 }).then(() => true, () => false), 'still asked after a restart until answered');
   await page.close();
 
-  page = await open({ country: 'gb' });
-  await tap(page, 'ageSkip');
-  await page.evaluate(() => { window.__game.openPage('homeSettings'); window.__game.draw(); });
-  await tap(page, 'ageOpen');
-  // "Start over" clears what was picked.
-  await tap(page, `age:d:1990`); await tap(page, 'ageBack');
-  assert.ok((await ids(page)).includes('age:d:1990'), 'back at the decades');
-  await answer(page, thisYear - 14, 1);
-  assert.equal(await page.evaluate(() => window.__ads.gate.state()), 'answered');
-  assert.ok(!(await ids(page)).includes('ageOpen'), 'an answer is kept, not changed');
-  await page.waitForTimeout(150);
-  assert.equal(await adsOn(page), true);
-  assert.equal(await page.evaluate(() => window.__game.toast.text || ''), '', 'nothing said about what the age leads to');
-  assert.equal(await request(page), 'completed');
-  const teen = await calls(page);
-  assert.deepEqual(teen.slice(0, 4), ['consent', 'configure teen', 'initialize General', 'configure teen'], `set before the SDK: ${teen.join(' | ')}`);
-  assert.ok(teen.indexOf('load rewarded') > teen.lastIndexOf('configure teen'));
-  // Back from the background in Germany: a 14-year-old there may not see ads; nothing is requested.
-  await page.evaluate(() => { window.__country = 'de'; window.__ads.calls.length = 0; Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); });
-  await page.waitForTimeout(150);
-  assert.equal(await adsOn(page), false);
-  assert.equal(await request(page), 'unavailable');
-  assert.deepEqual(await calls(page), [], 'nothing loads or shows after the change');
-  await page.close();
-
-  // 2. Under 13: never any ads; the screen says nothing about it.
-  page = await open({ country: 'us' });
-  await answer(page, thisYear - 9, 1);
-  await page.waitForTimeout(150);
-  assert.equal(await adsOn(page), false);
-  assert.equal(await request(page), 'unavailable');
-  assert.deepEqual(await calls(page), []);
-  assert.equal(await page.evaluate(() => window.__game.toast.text || ''), '');
-  await page.close();
-
-  // 3. A teen where no rule is written down (India), and in the US (studio standard 2026-11-29: the UK only): no ads.
-  for (const country of ['in', 'us']) for (const age of [14, 17]) {
-    page = await open({ country });
-    await answer(page, thisYear - age, 1);
+  // 2. Under 18 (12 or under, and 13–17): children's ads — consent tagged under age with no form, CHILD + G before the
+  // SDK starts. No settings entry to change it, nothing said about what the answer leads to.
+  for (const band of ['age:under13', 'age:teen']) {
+    page = await open();
+    await tap(page, band);
+    assert.equal(await page.evaluate(() => window.__ads.gate.state()), 'answered');
     await page.waitForTimeout(150);
-    assert.equal(await adsOn(page), false, `${country} ${age}`);
-    assert.deepEqual(await calls(page), [], `${country} ${age}`);
+    assert.equal(await adsOn(page), true, band);
+    assert.equal(await page.evaluate(() => window.__game.toast.text || ''), '', 'nothing said about what the age leads to');
+    assert.equal(await request(page), 'completed', band);
+    const child = await calls(page);
+    assert.deepEqual(child.slice(0, 4), ['consent underAge', 'configure child', 'initialize General', 'configure child'], `${band}: ${child.join(' | ')}`);
+    assert.ok(!child.includes('form'), 'no consent form');
+    assert.ok(child.indexOf('load rewarded') > child.lastIndexOf('configure child'));
+    await page.evaluate(() => { window.__game.openPage('homeSettings'); window.__game.draw(); });
+    assert.ok(!(await ids(page)).some(id => id.startsWith('age')), 'no way to change the answer in settings');
     await page.close();
   }
 
-  // 4. An adult: ads with rating T and no TEEN treatment, wherever the phone is.
-  page = await open({ country: '' });
-  await answer(page, 1990, 6);
+  // 3. 18 and over: consent (form when required), then rating T and no age treatment.
+  page = await open();
+  await tap(page, 'age:adult');
   await page.waitForTimeout(150);
   assert.equal(await adsOn(page), true);
   assert.equal(await request(page), 'completed');
-  assert.deepEqual((await calls(page)).slice(0, 4), ['consent', 'configure adult', 'initialize Teen', 'configure adult']);
+  assert.deepEqual((await calls(page)).slice(0, 5), ['consent', 'form', 'configure adult', 'initialize Teen', 'configure adult']);
   await page.close();
 
-  // 5. An old save with No Ads: asked too; skipping keeps the save and the free entries, still with no ad SDK.
+  // 4. An old save: a birth month answered before 1.1.2 counts as its band, not asked again; a skip is asked again.
+  page = await open({ local: { 'wood-blocks.age.v1': JSON.stringify({ v: 1, year: 1990, month: 6, at: 1 }) } });
+  assert.ok(!(await ids(page)).some(id => id.startsWith('age')), 'an old answer stands');
+  assert.equal(await page.evaluate(() => window.__ads.gate.eligibility().treatment), 'adult');
+  await page.close();
   const ids10 = LEVELS.slice(0, 10).map(level => level.id);
   page = await open({ local: {
+    'wood-blocks.age.v1': JSON.stringify({ v: 1, skipped: true, at: 1 }),
     'wood-blocks.campaign.v1': JSON.stringify({ version: 1, completed: ids10 }),
     'wood-blocks.economy.v1': JSON.stringify({ version: 1, coins: 500, inventory: { hint: 1, rotate: 1, refresh: 1, bomb: 0, bulldozer: 0 }, levels: {}, claimedRuns: [], doubledRuns: [], pendingDoubles: [], purchases: { tokens: ['t1'], noAds: true, superPack: false } }),
   } });
-  assert.ok((await ids(page)).includes('ageSkip'), 'an old save is asked once too');
-  // Android back on the question skips it, like its skip button.
-  assert.equal(await page.evaluate(() => window.__game.back()), true);
-  assert.equal(await page.evaluate(() => window.__ads.gate.state()), 'skipped');
+  assert.ok((await ids(page)).includes('age:teen'), 'an old skip is asked again');
   assert.equal(await page.evaluate(() => window.__game.campaignProgress.completed.length), 10, 'the save is kept');
   assert.equal(await adsOn(page), true, 'No Ads entries stay (free)');
   assert.equal(await page.evaluate(() => window.__game.requestReward('doubleCoins')), 'completed', 'a No Ads reward needs no video');
@@ -176,7 +139,7 @@ try {
   await page.close();
 
   assert.deepEqual(errors, []);
-  console.log('Age smoke passed: asked once (new install and old save) with nothing picked, skip and settings answer, an answer kept; unknown and under 13 start nothing; a teen in the UK is set as a child with rating G before the SDK; teens in the US and India get none; a country change on return drops ads; no rule (IN) means none; adults get rating T; No Ads stays free.');
+  console.log('Age smoke passed: asked once with three equal buttons and no skip (back does nothing), nothing before an answer; 12 or under and 13-17 get children\'s ads (consent under age, no form, CHILD + G before the SDK) with no settings entry; adults get consent then rating T; an old birth month stands, an old skip is asked again; No Ads stays free.');
 } finally {
   await browser?.close();
   server.close();

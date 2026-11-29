@@ -213,21 +213,18 @@ function readConsentDebug(): ConsentDebug {
  */
 const consentPlugin = admob ? nativeConsent() : null;
 const agePreview = typeof __STORE_BUILD__ === 'undefined' && previewParams.get('agegate') === '1';
-const AGE_TEST_KEY = 'wood-blocks.age-test.v1';
 const ageListeners: (() => void)[] = [];
 const adGate = admob || agePreview ? createAdGate({
   read: () => { try { return localStorage.getItem(AGE_KEY); } catch { return null; } },
   write: value => localStorage.setItem(AGE_KEY, value),
-  region: async () => admob ? (consentPlugin ? consentPlugin.region() : null) : (window as any).__regionStub ?? null,
-  ...(typeof __AD_TESTING__ !== 'undefined' && __AD_TESTING__ ? { regionOverride: () => { try { const v = localStorage.getItem(AGE_TEST_KEY); return v === null ? undefined : v; } catch { return undefined; } } } : {}),
   onChange: () => { for (const listener of ageListeners) try { listener(); } catch { /* next */ } },
 }) : null;
-// Store app: Firebase Analytics, collecting only while the age answer and country would allow ads (no answer, under
-// 13, or a teen without a rule for their country: nothing). Analytics smoke: a stand-in plugin in preview builds.
+// Store app: Firebase Analytics, collecting only for players who answered 18 or over (studio rule 2026-11-29: no
+// answer or under 18, nothing). Analytics smoke: a stand-in plugin in preview builds.
 const analyticsPlugin = STORE_BUILD ? nativeAnalyticsPlugin() : typeof __STORE_BUILD__ === 'undefined' && previewParams.has('debug') ? (window as any).__analyticsPlugin ?? null : null;
-const analytics = analyticsPlugin ? createAnalytics(analyticsPlugin, () => adGate?.eligibility().ads ?? false) : undefined;
+const analytics = analyticsPlugin ? createAnalytics(analyticsPlugin, () => adGate?.eligibility().analytics ?? false) : undefined;
 if (analytics) ageListeners.push(() => analytics.sync());
-// Store app: age and country first, then consent (UMP, every launch), then the SDK only if canRequestAds. Rewarded
+// Store app: the age answer first, then consent (UMP, every launch), then the SDK only if canRequestAds. Rewarded
 // videos only (user 2026-11-29: no interstitials; 0.5.0–1.1.0 kept one preloaded).
 const adSession = admob && AD_UNITS ? createAdMobSession(admob, consentPlugin, AD_UNITS.testing, { log: adLog?.add, debug: readConsentDebug, ...(adGate ? { gate: adGate.eligibility } : {}) }) : null;
 const adDiagnostics: AdDiagnostics | undefined = adLog && adSession ? {
@@ -236,9 +233,7 @@ const adDiagnostics: AdDiagnostics | undefined = adLog && adSession ? {
   recheck: reset => adSession.restart(reset),
   privacyOptions: adSession.showPrivacyOptions,
   ...(typeof __AD_TESTING__ !== 'undefined' && __AD_TESTING__ && adGate ? { age: {
-    summary: () => { const e = adGate.eligibility(); return `${adGate.state()} · ${e.band} · ${e.region ?? '—'} · ${e.ads ? `放行 ${e.treatment}` : '不请求'}（${e.reason}）`; },
-    region: () => { try { return localStorage.getItem(AGE_TEST_KEY) ?? undefined; } catch { return undefined; } },
-    setRegion(code: string | undefined) { try { if (code === undefined) localStorage.removeItem(AGE_TEST_KEY); else localStorage.setItem(AGE_TEST_KEY, code); } catch { /* private mode */ } void adGate.refreshRegion(); },
+    summary: () => { const e = adGate.eligibility(); return `${adGate.state()} · ${e.band ?? '—'} · ${e.ads ? `放行 ${e.treatment}` : '不请求'} · 统计${e.analytics ? '开' : '关'}（${e.reason}）`; },
     resetAge() { try { localStorage.removeItem(AGE_KEY); } catch { /* private mode */ } location.reload(); },
   } } : {}),
 } : undefined;
@@ -315,12 +310,9 @@ void cloudSync?.start();
 // A changed age answer or country: the session redoes its setting and drops what loaded before; entries follow.
 // Allowed now: consent (UMP) and the SDK follow at once, as at launch, so the form comes right after the answer.
 ageListeners.push(() => { adSession?.refresh(); app.ageChanged(); if (adSession && adGate?.eligibility().ads) void adSession.start().catch(() => undefined).finally(() => app.adsChanged()); });
-// The country first (a moment), then consent at every launch without holding up play (the tutorial works offline);
-// a refusal or an age that may not see ads hides the ad entries.
-void (adGate?.refreshRegion() ?? Promise.resolve()).catch(() => undefined).finally(() => {
-  analytics?.sync();
-  if (adSession) void adSession.start().catch(() => undefined).finally(() => app.adsChanged());
-});
+// Consent at every launch without holding up play (the tutorial works offline); before an age answer nothing starts.
+analytics?.sync();
+if (adSession) void adSession.start().catch(() => undefined).finally(() => app.adsChanged());
 const point = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 let activePointer: number | null = null;
 canvas.addEventListener('pointerdown', e => { if (e.button !== 0 || activePointer !== null) return; e.preventDefault(); activePointer = e.pointerId; canvas.focus(); canvas.setPointerCapture(e.pointerId); const p = point(e); app.pointerDown(p.x, p.y, e.pointerType === 'touch'); });
@@ -339,7 +331,7 @@ try { nativeApp?.addListener('backButton', () => { if (!app.back()) void nativeA
 // game is in front again (owned purchases are checked then).
 try { nativeApp?.addListener('pause', () => { app.foreground(false); void cloudSync?.flush(); }); nativeApp?.addListener('resume', () => app.foreground(true)); } catch { /* Optional plugin. */ }
 // Back in front: the SIM or network may have changed while away (the gate redoes the setting if who-may-see-ads did).
-document.addEventListener('visibilitychange', () => { if (document.hidden) { activePointer = null; app.pause(); void cloudSync?.flush(); } else { app.resume(); void adGate?.refreshRegion(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { activePointer = null; app.pause(); void cloudSync?.flush(); } else app.resume(); });
 window.addEventListener('pagehide', e => { activePointer = null; if (e.persisted) app.pause(); else { observer.disconnect(); app.destroy(); } });
 window.addEventListener('pageshow', e => { if (e.persisted) app.resume(); });
 // Preview diagnostics are opt-in and excluded from the WeChat entry points.

@@ -351,12 +351,10 @@ const catalog: readonly string[] = [
   "Masuk",
   "Sinkron {0}",
   "Aktif",
-  "Bulan lahirmu",
-  "Pilih tahun dan bulan kelahiranmu",
-  "OK",
-  "Lewati",
-  "Ulangi",
-  "Bulan lahir",
-  "Belum diisi",
+  "Usiamu",
+  "Pilih kelompok usiamu",
+  "12 atau di bawahnya",
+  "13–17",
+  "18 atau lebih",
 ];
 export default catalog;
