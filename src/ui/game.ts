@@ -143,6 +143,8 @@ const C = { ink: '#5a3322', muted: '#8d634d', cream: '#fff3e2', good: '#4f8a35',
 type ButtonArt = 'btn_terracotta' | 'btn_mint' | 'btn_orange' | 'btn_cream' | 'btn_moss' | 'btn_disabled';
 /** One part of a label row (GameApp.row): an icon in a w × h box, or lines of words. */
 type RowPart = { icon: PageSprite; w: number; h: number } | { lines: { text: string; size: number; color: string }[] };
+/** A column of rows (row(), rowColumn()): the lead slot's width and the words' width every row shares. */
+type RowColumn = { lead: number; words: number; scale: number };
 const BUTTON_INK: Record<ButtonArt, string> = { btn_terracotta: C.cream, btn_orange: C.cream, btn_moss: C.cream, btn_mint: C.ink, btn_cream: C.ink, btn_disabled: '#8f7d71' };
 const BUTTON_FILL: Record<ButtonArt, string> = { btn_terracotta: '#c8583f', btn_orange: '#e3701f', btn_moss: '#41674e', btn_mint: '#a9cfac', btn_cream: '#f6dcc0', btn_disabled: '#c9bab0' };
 const TONES = [
@@ -1630,7 +1632,28 @@ export class GameApp {
    * the row within maxWidth. User 2026-11-22/27: an icon pinned to a frame's end with the words centred in what was
    * left sat far from them and pulled the whole label off centre.
    */
-  private row(cx: number, cy: number, parts: RowPart[], maxWidth: number, gap = 8) {
+  private row(cx: number, cy: number, parts: RowPart[], maxWidth: number, gap = 8, column?: RowColumn) {
+    const c = this.ctx, sized = this.rowSizes(parts, maxWidth, gap);
+    // In a column the first part takes the shared lead slot and the words its shared width, read from the left.
+    const lead = column && sized.length > 1 ? column.lead : 0;
+    const total = column ? column.lead + gap + column.words : sized.reduce((sum, p) => sum + p.w, 0) + gap * (sized.length - 1);
+    let x = cx - total / 2;
+    sized.forEach((p, i) => {
+      const slot = i === 0 && lead ? lead : p.w, left = !!column && i > 0;
+      if ('icon' in p.part) this.pageArt.fit(c, p.part.icon, x + slot / 2, cy, p.w, p.h);
+      else {
+        const lines = p.part.lines;
+        // A column's words share one scale and one width, so the titles stay the same size whatever the language.
+        const scaled = left ? lines.map(line => ({ ...line, size: line.size * column!.scale })) : lines;
+        const heights = scaled.map(line => line.size * 1.2), block = heights.reduce((a, b) => a + b, 0);
+        let y = cy - block / 2;
+        scaled.forEach((line, k) => { this.words(line.text, left ? x : x + slot / 2, y + heights[k] / 2, line.size, line.color, left ? 'left' : 'center', left ? column!.words + 1 : p.w); y += heights[k]; });
+      }
+      x += slot + gap;
+    });
+  }
+  /** Each part's width as row() draws it: icons by their picture, words by their ink, squeezed to fit maxWidth. */
+  private rowSizes(parts: RowPart[], maxWidth: number, gap = 8) {
     const c = this.ctx;
     const sized = parts.map(part => {
       if ('icon' in part) { const s = this.pageArt.size(part.icon), k = Math.min(part.w / s.w, part.h / s.h); return { part, w: s.w * k, h: s.h * k }; }
@@ -1647,17 +1670,26 @@ export class GameApp {
     const words = sized.filter(p => !('icon' in p.part)).reduce((sum, p) => sum + p.w, 0);
     const squeeze = words > 0 ? Math.min(1, Math.max(0, maxWidth - icons) / words) : 1;
     for (const p of sized) if (!('icon' in p.part)) p.w *= squeeze;
-    let x = cx - (icons + words * squeeze) / 2;
-    for (const p of sized) {
-      if ('icon' in p.part) this.pageArt.fit(c, p.part.icon, x + p.w / 2, cy, p.w, p.h);
-      else {
-        const lines = p.part.lines, heights = lines.map(line => line.size * 1.2), block = heights.reduce((a, b) => a + b, 0);
-        let y = cy - block / 2;
-        lines.forEach((line, i) => { this.words(line.text, x + p.w / 2, y + heights[i] / 2, line.size, line.color, 'center', p.w); y += heights[i]; });
-      }
-      x += p.w + gap;
-    }
+    return sized;
   }
+  /**
+   * Rows stacked as one column (user 2026-11-29: the Play triangle and the Endless ∞ out of line): the widest lead
+   * part sets a slot every row's lead centres in, and the widest words a width they all start at. The column as a
+   * whole sits on the middle, so a short label is no longer centred by itself.
+   */
+  private rowColumn(rows: { parts: RowPart[]; maxWidth: number }[], gap = 8): RowColumn {
+    const c = this.ctx;
+    const lead = Math.max(...rows.map(r => r.parts.length > 1 ? this.rowSizes(r.parts.slice(0, 1), r.maxWidth, gap)[0].w : 0));
+    // The words by their advance (what fitFont measures), so drawing them in the shared width never shrinks one more.
+    const advance = (part: RowPart) => 'icon' in part ? 0 : Math.max(0, ...part.lines.map(line => {
+      c.font = `800 ${line.size}px ${FONT}`;
+      return typeof c.measureText === 'function' ? c.measureText(line.text).width : line.text.length * line.size;
+    }));
+    const natural = rows.map(r => r.parts.slice(1).reduce((sum, part) => sum + advance(part), 0) + gap * Math.max(0, r.parts.length - 2));
+    const scale = Math.min(1, ...rows.map((r, i) => natural[i] > 0 ? Math.max(0, r.maxWidth - lead - gap) / natural[i] : 1));
+    return { lead, words: Math.max(...natural) * scale, scale };
+  }
+
   /**
    * Redmi (2026-11-26): its Chinese font has no bold face, so weight 800 drew regular Chinese beside bold digits and every
    * page looked thin. Checked once per font stack by drawing a sample at 400 and 800: a script whose bold adds no ink
@@ -3574,13 +3606,17 @@ export class GameApp {
     this.pageArt.fit(c, 'hero_home', 195, (heroTop + heroBottom) / 2, 390, Math.max(120, heroBottom - heroTop));
     // Each big button's icon and two lines as one group on the middle of its face.
     const face = (sprite: ButtonArt, r: Rect) => this.pageArt.has(sprite) ? this.pageArt.faceMiddle(sprite, r.y, r.w, r.h) : r.y + r.h / 2;
+    // One column (user 2026-11-29): the triangle above the ∞, both titles the same size, the words starting in line.
+    const playParts: RowPart[] = [{ icon: 'icon_play', w: 40, h: 46 }, { lines: [{ text: tx('闯关'), size: 30, color: C.cream }, { text: resume ? tx('继续第{0}关', resume) : tx('第{0}关', next + 1), size: 17, color: C.cream }] }];
+    const endlessParts: RowPart[] = [{ lines: [{ text: '∞', size: 42, color: C.cream }] }, { lines: [{ text: tx('无尽挑战'), size: 30, color: C.ink }, { text: tx('最高分 {0}', this.bestScore), size: 17, color: C.ink }] }];
+    const column = this.rowColumn([{ parts: playParts, maxWidth: play.w - 60 }, { parts: endlessParts, maxWidth: endless.w - 60 }], 10);
     this.pageButton('play', 'btn_terracotta', play, '');
     c.save(); this.pressScale('play', play);
-    this.row(195, face('btn_terracotta', play), [{ icon: 'icon_play', w: 40, h: 46 }, { lines: [{ text: tx('闯关'), size: 36, color: C.cream }, { text: resume ? tx('继续第{0}关', resume) : tx('第{0}关', next + 1), size: 17, color: C.cream }] }], play.w - 60, 12);
+    this.row(195, face('btn_terracotta', play), playParts, play.w - 60, 10, column);
     c.restore();
     this.pageButton('endless', 'btn_mint', endless, '');
     c.save(); this.pressScale('endless', endless);
-    this.row(195, face('btn_mint', endless), [{ lines: [{ text: '∞', size: 42, color: C.cream }] }, { lines: [{ text: tx('无尽挑战'), size: 28, color: C.ink }, { text: tx('最高分 {0}', this.bestScore), size: 16, color: C.ink }] }], endless.w - 60, 12);
+    this.row(195, face('btn_mint', endless), endlessParts, endless.w - 60, 10, column);
     c.restore();
     // Daily, Shop, Tasks, (WeChat: Ranking,) Settings.
     const status = checkinStatus(this.meta, now), ranking = !this.options.leaderboard?.offline;

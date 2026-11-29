@@ -244,6 +244,7 @@ function check(lang, state, events, scale) {
     const fixedOver = f => f.i > t.i && t.clip && JSON.stringify(f.clip) !== JSON.stringify(t.clip);
     if (!frames.some(f => overlap(ink, faceBox(f)) > area * .8)) for (const f of frames) if (!fixedOver(f) && overlap(ink, faceBox(f)) > area * .1) add('words run into a frame', `"${t.text}" onto ${f.name}`);
   }
+  const groups = [];
   for (const f of frames) {
     // What sits on the frame: later words and icons whose middle is on it, unless a later frame holds them.
     const later = frames.filter(o => o.i > f.i && o.rect.w * o.rect.h < f.rect.w * f.rect.h && inside(f.rect, centre(o.rect)));
@@ -258,7 +259,10 @@ function check(lang, state, events, scale) {
     const refX = plus ? (f.rect.x + plus.rect.x) / 2 : f.rect.x + f.rect.w / 2;
     const dx = (g.x + g.r) / 2 - refX, fy = faceY(f), wordsY = (Math.min(...words.map(w => w.ink.y)) + Math.max(...words.map(w => w.ink.y + w.ink.h))) / 2, dy = wordsY - fy;
     const where = `${f.name} "${label}"`;
-    if (Math.abs(dx) > Math.max(2, f.rect.w * .02)) add('off centre (across)', `${dx > 0 ? '+' : ''}${dx.toFixed(1)} px`, where);
+    // The part furthest left when it stands before the words (an icon, or one glyph such as ∞), for columns below.
+    const first = [...words.map(e => ({ e, box: e.ink })), ...icons.map(e => ({ e, box: e.rect }))].sort((a, b) => a.box.x - b.box.x)[0];
+    const leads = first.box.x + first.box.w <= Math.min(...words.filter(w => w !== first.e).map(w => w.ink.x)) && (first.e.kind === 'fit' || [...first.e.text].length === 1);
+    groups.push({ f, g, refX, dx, where, lead: leads ? first.box.x + first.box.w / 2 : null, title: Math.max(...words.filter(w => w !== first.e).map(w => w.size)), lines: new Set(words.filter(w => w !== first.e).map(w => Math.round(w.ink.y + w.ink.h / 2))).size });
     if (Math.abs(dy) > Math.max(1.5, f.rect.h * .05)) add('off centre (up/down)', `${dy > 0 ? '+' : ''}${dy.toFixed(1)} px from the face's middle`, where);
     if (g.x < f.rect.x + 2 || g.r > f.rect.x + f.rect.w - 2) add('overflows its frame', `${(g.r - g.x).toFixed(0)} in ${f.rect.w.toFixed(0)}`, where);
     // Small words on a big face, by type size (Latin ink is shorter than Chinese at the same size), or by the block's
@@ -277,6 +281,24 @@ function check(lang, state, events, scale) {
       if (icon.rect.h < near.w.ink.h * 1.1) add('icon smaller than its words', `${icon.name} ${icon.rect.h.toFixed(0)} vs ink ${near.w.ink.h.toFixed(0)}`, where);
     }
   }
+  // Big buttons stacked one over the other with an icon before a title and a second line (Play over Endless) read as one column
+  // (user 2026-11-29: "the Play icon is not in line with the Endless one; is 闯关 bigger than 无尽挑战?"): their icons
+  // in line, their titles the same size, and the column as a whole, its widest row, on the middle.
+  const stacked = a => a.lead !== null && a.lines > 1 && /^btn_/.test(a.f.name);
+  const columns = groups.filter(stacked).map(a => [a, ...groups.filter(b => b !== a && stacked(b) && Math.abs(b.refX - a.refX) <= 2 && b.f.rect.y > a.f.rect.y && b.f.rect.y - (a.f.rect.y + a.f.rect.h) < 40)]).filter(c => c.length > 1);
+  const inColumn = new Set();
+  for (const column of columns) {
+    const [top, ...rest] = column;
+    for (const other of rest) {
+      const where = `${top.where} / ${other.where}`;
+      if (Math.abs(other.lead - top.lead) > 2) add('stacked icons out of line', `${(other.lead - top.lead).toFixed(1)} px`, where);
+      if (Math.abs(other.title - top.title) > .5) add('stacked titles differ in size', `${top.title} vs ${other.title} px`, where);
+    }
+    const left = Math.min(...column.map(c => c.g.x)), right = Math.max(...column.map(c => c.g.r)), dx = (left + right) / 2 - top.refX;
+    if (Math.abs(dx) > Math.max(2, top.f.rect.w * .02)) add('off centre (across)', `${dx > 0 ? '+' : ''}${dx.toFixed(1)} px`, `${top.where} (column)`);
+    column.forEach(c => inColumn.add(c));
+  }
+  for (const a of groups) if (!inColumn.has(a) && Math.abs(a.dx) > Math.max(2, a.f.rect.w * .02)) add('off centre (across)', `${a.dx > 0 ? '+' : ''}${a.dx.toFixed(1)} px`, a.where);
 }
 
 // Report: each problem once, with the languages it shows in.
