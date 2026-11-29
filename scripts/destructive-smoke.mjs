@@ -235,6 +235,33 @@ try {
   assert.equal((await read()).economy.inventory.bulldozer, 0);
   await page.waitForTimeout(80); await page.screenshot({ path: '.local/qa/bulldozer-applied.png' });
 
+  // Coins, items and a store order that arrive while the animation plays stay: the tool takes one item from the wallet
+  // as it is at impact (0.8.8 wrote back the wallet from before the animation, wiping a 600-coin purchase).
+  for (const index of [0, 1]) {
+    const kind = index === 0 ? 'bomb' : 'bulldozer';
+    await fixture(); await deferred();
+    await page.evaluate(kind => { const g = window.__game; g.economy.inventory[kind] = 2; g.invalidate(); }, kind);
+    const start = (await read()).economy;
+    const point = await page.evaluate(index => {
+      const g = window.__game, canvas = document.querySelector('canvas').getBoundingClientRect(), r = g.destructiveButtons()[index];
+      return { x: canvas.left + g.offsetX + (r.x + r.w / 2) * g.scale, y: canvas.top + g.offsetY + (r.y + r.h / 2) * g.scale };
+    }, index);
+    await page.mouse.click(point.x, point.y);
+    assert.ok(await page.evaluate(() => !!window.__game.pendingDestruction), `${kind} animation under way`);
+    await page.evaluate(() => {
+      const g = window.__game, e = structuredClone(g.economy);
+      e.coins += 600; e.inventory.hint += 2; e.purchases.tokens.push('mid-animation-order');
+      g.saveEconomy(e);
+    });
+    await page.waitForFunction(() => !window.__game.pendingDestruction);
+    const end = (await read()).economy;
+    assert.equal(end.coins, start.coins + 600, `${kind}: the coins that arrived meanwhile stay`);
+    assert.equal(end.inventory.hint, start.inventory.hint + 2, `${kind}: so do other items`);
+    assert.equal(end.inventory[kind], 1, `${kind}: one taken`);
+    assert.ok(end.purchases.tokens.includes('mid-animation-order'), `${kind}: and the order stays in the ledger`);
+    assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('wood-blocks.economy.v1'))), end, `${kind}: saved as played`);
+  }
+
   // Owned tools are checked for efficacy before stock is consumed.
   for (const [index, value] of [[0, 'empty'], [1, 'top-only']]) {
     await fixture(value); await deferred();
@@ -326,7 +353,7 @@ try {
   await page.evaluate(() => window.__finishDestructive('completed')); await page.waitForTimeout(30);
   unchanged(before, await read(), 'an ad completion after unload cannot grant stock');
   assert.deepEqual(errors, []);
-  console.log('Destructive UI smoke passed: five-tool responsive dock, explicit ad acquisition and one-stock consumption, campaign/endless live use, in-bounds 3×3 bomb, bottom-three-row bulldozer, objectives and wins, stale/duplicate callbacks, no-op guards, unlimited rescues beyond the move estimate with stale zero clock data.');
+  console.log('Destructive UI smoke passed: five-tool responsive dock, explicit ad acquisition and one-stock consumption (taken from the wallet at impact, keeping coins/items/orders that arrive mid-animation), campaign/endless live use, in-bounds 3×3 bomb, bottom-three-row bulldozer, objectives and wins, stale/duplicate callbacks, no-op guards, unlimited rescues beyond the move estimate with stale zero clock data.');
 } finally {
   await browser?.close();
   await new Promise(resolve => server.close(resolve));

@@ -297,7 +297,7 @@ export class GameApp {
   /** Lab bombs: blast centres in chain order, each offset by BLAST_STAGGER. */
   private blastFx: { at: number; centers: Cell[] } | null = null;
   private destructionFx: { kind: DestructivePower; at: number; area: Cell[] } | null = null;
-  private pendingDestruction: { kind: DestructivePower; at: number; impactMs: number; before: GameState; currentBoard: number[][]; column: number; charged: boolean; effect: Destruction; economy: EconomyState; version: number } | null = null;
+  private pendingDestruction: { kind: DestructivePower; at: number; impactMs: number; before: GameState; currentBoard: number[][]; column: number; charged: boolean; effect: Destruction; version: number } | null = null;
   private levelClockAt: number | null = null;
   private levelClockTimer: ReturnType<typeof setTimeout> | null = null;
   private levelClockStarted = false;
@@ -1370,12 +1370,14 @@ export class GameApp {
       this.stopRotation();
       const destructive = kind === 'bomb' ? applyBomb(this.state) : applyBulldozer(this.state);
       if (!destructive) return;
-      const next = consumeInventory(this.economy, kind); if (!next) return;
+      // Only checked here: the item is taken at impact from the wallet as it is then (coins or items that arrive during
+      // the animation, a purchase among them, stay).
+      if (!consumeInventory(this.economy, kind)) return;
       this.noteTask('booster');
       const at = Date.now();
       this.pendingDestruction = { kind, at, impactMs: kind === 'bomb' ? 460 : 650,
         before: this.state, currentBoard: this.state.board, column: -1, charged: false,
-        effect: destructive, economy: next, version: this.sessionVersion };
+        effect: destructive, version: this.sessionVersion };
       this.rewardBusy = true; this.stopLevelClock(); this.pointerCancel();
       this.selected = -1; this.hint = null; this.clearFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null;
       this.destructionFx = { kind, at, area: destructive.area };
@@ -1439,7 +1441,7 @@ export class GameApp {
       this.state = effect.state;
       if (this.state.level && remaining !== undefined) this.state = { ...this.state, level: { ...this.state.level, timeRemainingMs: remaining } };
       pending.currentBoard = this.state.board;
-      if (!pending.charged) { this.saveEconomy(pending.economy); pending.charged = true; }
+      if (!pending.charged) { const next = consumeInventory(this.economy, pending.kind); if (next) this.saveEconomy(next); pending.charged = true; }
       if (cleared.length) {
         this.flash = cleared; this.flashAt = now; this.goalPulseAt = now;
         this.burst(cleared.map(cell => ({ ...cell, tone: Math.max(0, pending.before.board[cell.y][cell.x] - 1) })), 2);
