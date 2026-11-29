@@ -146,7 +146,7 @@ try {
   assert.equal(await h.g(() => window.__game.meta.tasks.claimed[0]), false);
   await h.fresh(); await h.mode('reward');
   await h.tap('taskTriple:0'); await h.settled();
-  assert.equal(await h.coins(), before + 150, 'task ×3: watched, 150');
+  assert.equal(await h.coins(), before + 60, 'task ×3: watched, 60 (20 a task since 0.8.8)');
   assert.deepEqual(await h.results(), ['rewarded taskTriple: completed']);
 
   // ---- Daily Bonus ×2.
