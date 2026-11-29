@@ -50,7 +50,7 @@ type Options = {
   onFeedback?: (kind: FeedbackKind) => void; onStatus?: (text: string) => void;
   /** Loading screen finished (art loaded or timed out); `ms` since the app was created. */
   onBooted?: (ms: number) => void;
-  audioFactory?: () => AudioContext | null; initialSound?: boolean; onSoundChange?: (on: boolean) => void; version?: string;
+  audioFactory?: () => AudioContext | null; /** A recorded sound's bytes (assets/audio/<name>.wav); none: synthesised tones (src/ui/sound.ts). */ audioLoad?: (name: string) => Promise<ArrayBuffer>; initialSound?: boolean; onSoundChange?: (on: boolean) => void; version?: string;
   /** Language (src/i18n): the saved choice, else the system language. Absent = Simplified Chinese. */
   locale?: string; onLocaleChange?: (locale: Locale) => void;
   /** Stamina / check-in / shop limits (docs/SYSTEMS.md). */
@@ -383,7 +383,7 @@ export class GameApp {
     if (this.state.tutorial) { try { options.onTutorialSeen?.(); } catch { /* Local storage must not block play. */ } }
     this.bestScore = Number.isFinite(options.initialBest) ? Math.max(0, Math.floor(options.initialBest!)) : 0;
     this.bestAtRun = this.bestScore;
-    this.sound = new Sound(options.audioFactory ?? (() => null));
+    this.sound = new Sound(options.audioFactory ?? (() => null), options.audioLoad);
     setLocale(isLocale(options.locale) ? options.locale : 'zh-Hans'); FONT = fontStack();
     const packs = options.imageFactory ? options.assetPacks : undefined;
     const arrived = () => { this.checkBoot(); this.invalidate(); };

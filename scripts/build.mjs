@@ -42,6 +42,12 @@ export async function copyRuntimeAssets() {
   }
   // Bundled bold CJK fonts (scripts/fonts-build.mjs) for the web page and the store app, as scripts so a page opened
   // from a file (the desktop trial) can load them too: each one hands its bytes to window.__blockFont(locale, base64).
+  // Recorded sounds (src/ui/sound.ts) and their licences: web and Android only (the WeChat builds keep the synthesised tones).
+  const sounds = (await readdir(path.join(root, 'assets/audio'))).filter(name => /\.(wav|txt)$/.test(name));
+  for (const dir of ['dist/web/assets/audio', 'dist/mobile/assets/audio']) {
+    await mkdir(path.join(root, dir), { recursive: true });
+    await Promise.all(sounds.map(name => copyFile(path.join(root, 'assets/audio', name), path.join(root, dir, name))));
+  }
   const fonts = JSON.parse(await readFile(path.join(root, 'assets/fonts/fonts.json'), 'utf8'));
   for (const dir of ['dist/web/assets/fonts', 'dist/mobile/assets/fonts']) {
     await rm(path.join(root, dir), { recursive: true, force: true });

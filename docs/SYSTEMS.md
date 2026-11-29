@@ -97,3 +97,9 @@
 - 可用可不用:原来 3 块用完照常补 3 块,不管第 4 格;第 4 格只有用掉后才换新的一根。
 - 失败判定:原来 3 块都放不下、但第 4 格的直条还能放时,不算输;第 4 格放不下也不会单独导致失败。
 - 广告位键名 `extraSlot`(src/config/ads.ts)。
+
+## 音效(`src/ui/sound.ts`,1.0.5 起)
+用户 2026-11-29:果园集市(star-ring-mobile)的局内音效和过关动画更好,拿来替换。音效文件从它的 `client/assets/resources/audio/` 拷到 `assets/audio/`(只读拷贝,不改那边),构建时放进网页版和安卓包的 `assets/audio/`;微信两个版本不带文件,仍用原来的合成音。文件读不到或解不开的那一个也退回合成音。
+- 来源与许可(随文件放在 `assets/audio/`):点中 `bo_*`、落位 `bowl_*`、消除 `pop_*`、连击音 `hit_0…10`、按钮 `tap`、`firework` 是它用 numpy 合成的原创音(client/tools/audio/synth.py、prepare.py);`win`、`lose`、`star`、`coins`、`tier_*` 用 FluidR3_GM 乐器采样渲染(MIT,`LICENSE-fluidr3.txt`);它的 Kenney CC0 拟音(`LICENSE-kenney.txt`)本游戏这一批没用到,许可一并带上备查。
+- 播放:点中、落位、消除各有 3 个音高略不同的版本,随机挑一个;消除先「啵」一声,再响连击音,连击每多一次升一级五声音阶(消多行起点更高,到 hit_10 封顶),一次消 2 行以上叠一声升档 `tier_*`;全清 `tier_4`;炸弹推土机 `firework`;过关 `win`、失败 `lose`;结算页星星 `star` + 逐个升高的音、金币 `coins`。
+- 第一次触屏时创建音频并开始读文件:先读开局就会响的,其余随后,同时读 3 个。

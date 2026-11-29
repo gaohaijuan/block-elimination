@@ -317,13 +317,15 @@ try {
   assert.ok(await page.evaluate(() => window.__game.shake.power) >= 2.5, 'one line shakes the board');
   assert.ok(await page.evaluate(() => { const g = window.__game, s = g.boardShift(g.shake.at + 40); return Math.hypot(s.x, s.y); }) > 1, 'the shake moves the board');
   assert.equal(await page.evaluate(() => window.__buzz.at(-1)), 60, 'a clear buzzes 60 ms (long enough for a plain phone motor)');
+  // The recorded sounds (src/ui/sound.ts, from star-ring-mobile) load after the first touch and decode in a real browser.
+  await page.waitForFunction(() => window.__game.sound.loaded() === 30, null, { timeout: 15000 });
   await page.waitForTimeout(70);
   await page.screenshot({ path: '.local/qa/unblocked-after-clear.png' });
   await page.mouse.move(gray.x, gray.y); await page.mouse.down();
   assert.equal(await page.evaluate(() => window.__game.drag?.index), 1, 'the restored candidate can be picked up');
   await page.mouse.up();
   assert.deepEqual(errors, []);
-  console.log(`UI smoke passed: ${playedMoves}-step real-input run, score beyond 210 without a win, ${neededLossFixture ? 'separate loss fixture' : 'natural loss'}, saved best score, dynamic gray candidates, return animation, touch and responsive layout.`);
+  console.log(`UI smoke passed: ${playedMoves}-step real-input run, score beyond 210 without a win, ${neededLossFixture ? 'separate loss fixture' : 'natural loss'}, saved best score, the 30 recorded sounds loaded and decoded, dynamic gray candidates, return animation, touch and responsive layout.`);
 } finally {
   await browser?.close();
   await new Promise(resolve => server.close(resolve));
