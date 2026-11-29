@@ -12,6 +12,7 @@ import { existsSync } from 'node:fs';
 import { once } from 'node:events';
 import { buildAll } from './build.mjs';
 import { serve } from './server.mjs';
+import { LEVELS } from '../src/core/levels.ts';
 
 await buildAll();
 const server = serve(0); await once(server, 'listening');
@@ -23,16 +24,17 @@ const DENIED = ['consent AD_STORAGE DENIED', 'consent AD_USER_DATA DENIED', 'con
 let browser;
 
 /** A fresh phone in `country` (its SIM); the stand-in plugin is there before the game boots, as in the store app. */
-async function open(country = 'us') {
+async function open(country = 'us', { tutorial = false, age = null } = {}) {
   const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 390, height: 844 } });
   page.on('pageerror', error => errors.push(error.message));
-  await page.addInitScript(country => {
+  await page.addInitScript(opts => {
     if (!sessionStorage.getItem('analytics-test')) {
       sessionStorage.setItem('analytics-test', '1');
       localStorage.clear();
-      localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true');
+      if (!opts.tutorial) localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true');
+      if (opts.age) localStorage.setItem('wood-blocks.age.v1', JSON.stringify({ v: 1, ...opts.age, at: Date.now() }));
     }
-    window.__country = window.__country ?? country;
+    window.__country = window.__country ?? opts.country;
     window.__regionStub = { get sim() { return window.__country; }, network: '' };
     const calls = window.__analyticsCalls = [];
     window.__analyticsPlugin = {
@@ -40,7 +42,7 @@ async function open(country = 'us') {
       async setConsent({ type, status }) { calls.push(`consent ${type} ${status}`); },
       async logEvent({ name, params }) { calls.push(`event ${name}${params ? ' ' + JSON.stringify(params) : ''}`); },
     };
-  }, country);
+  }, { country, tutorial, age });
   await page.goto(base);
   await page.waitForFunction(() => window.__game && !window.__game.booting && window.__adGate);
   await page.waitForTimeout(150);
@@ -116,8 +118,48 @@ try {
     await page.close();
   }
 
+  // 5. The studio's common events (2026-11-29) through the game's own paths, for a measured adult: level_start / level_end
+  // with level_name and success; a rewarded video's ending (ad_rewarded) apart from the reward actually paid
+  // (reward_granted); a video not finished pays nothing; with No Ads the reward is paid with no video at all.
+  page = await open('us');
+  await answer(page, 1990, 6);
+  await page.evaluate(() => { const g = window.__game; g.options.rewarded = { request: async () => window.__adAnswer ?? 'completed', dispose() {} }; });
+  await clear(page);
+  await page.evaluate(id => window.__game.startLevel(id), LEVELS[0].id);
+  await page.waitForTimeout(100);
+  let events = (await calls(page)).filter(c => c.startsWith('event '));
+  assert.deepEqual(events, ['event level_start {"level":1,"level_name":"level_1"}'], `level_start: ${events.join(' | ')}`);
+  await clear(page);
+  await page.evaluate(() => { const g = window.__game; g.state = { ...g.state, status: 'won' }; g.noteResultTasks(); g.state = { ...g.state, status: 'lost' }; g.noteResultTasks(); });
+  events = (await calls(page)).filter(c => /^event level_end/.test(c)).map(c => JSON.parse(c.slice('event level_end '.length)));
+  assert.deepEqual(events.map(e => [e.level, e.level_name, e.success, e.result]), [[1, 'level_1', 1, 'won'], [1, 'level_1', 0, 'lost']], JSON.stringify(events));
+  const rewardEvents = async () => (await calls(page)).filter(c => /^event (ad_rewarded|reward_granted) /.test(c));
+  await clear(page);
+  await page.evaluate(() => window.__game.pageAction('free'));
+  await page.waitForTimeout(100);
+  assert.deepEqual(await rewardEvents(), ['event ad_rewarded {"placement":"freeCoins","result":"completed"}', 'event reward_granted {"placement":"freeCoins","via":"video"}'], 'video watched, then the coins paid');
+  await clear(page);
+  await page.evaluate(() => { window.__adAnswer = 'cancelled'; return window.__game.pageAction('free'); });
+  await page.waitForTimeout(100);
+  assert.deepEqual(await rewardEvents(), ['event ad_rewarded {"placement":"freeCoins","result":"cancelled"}'], 'not finished: nothing paid');
+  await clear(page);
+  await page.evaluate(() => { const g = window.__game; g.economy = { ...g.economy, purchases: { ...g.economy.purchases, noAds: true } }; return g.pageAction('staminaAd'); });
+  await page.waitForTimeout(100);
+  assert.deepEqual(await rewardEvents(), ['event reward_granted {"placement":"stamina","via":"no_ads"}'], 'No Ads: paid with no video');
+  await page.close();
+
+  // 6. The tutorial: a new install opens straight into it, before the age question (asked on the home screen), so
+  // tutorial_begin is dropped like any event before an answer; with an answer already on record it arrives.
+  page = await open('us', { tutorial: true });
+  assert.ok(await page.evaluate(() => window.__game.state.tutorial), 'a new install starts in the tutorial');
+  assert.ok(!(await calls(page)).some(c => c.startsWith('event ')), 'before the age answer: no tutorial event');
+  await page.close();
+  page = await open('us', { tutorial: true, age: { year: 1990, month: 6 } });
+  assert.ok((await calls(page)).includes('event tutorial_begin'), `answered before: ${(await calls(page)).join(' | ')}`);
+  await page.close();
+
   assert.deepEqual(errors, []);
-  console.log('Analytics smoke passed: off before an answer and after a skip (events dropped); an adult and a UK teen measured; US and Indian teens not with ad consent denied first; a country change on return switches it at once; under 13 and a teen without a country rule never measured; an answer survives a restart.');
+  console.log('Analytics smoke passed: tutorial_begin (dropped before the age answer on a new install, sent once answered); level_start / level_end with level_name and success, ad_rewarded apart from reward_granted (none when the video is not finished; No Ads paid without a video); off before an answer and after a skip (events dropped); an adult and a UK teen measured; US and Indian teens not with ad consent denied first; a country change on return switches it at once; under 13 and a teen without a country rule never measured; an answer survives a restart.');
 } finally {
   await browser?.close();
   server.close();

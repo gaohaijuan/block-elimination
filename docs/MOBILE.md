@@ -40,7 +40,9 @@
 
   回归测试:`tests/billing-concurrency.test.ts` 和 `npm run test:store` 第 9 段。第 9 段覆盖五种情况:已付款但报取消(订单 1.5 秒后才列出)、回调丢失、真取消、待付款后批准、正常购买,外加重复回前台、两次恢复、切后台。去掉这次的改动,第 9 段会在等 +600 时超时。
 - **数据统计**(0.7.9 起):Firebase 项目 `block-spree-660c6`(独立于 Play 游戏服务的 Cloud 项目,删 Firebase 不会连带删云存档登录),登记了正式包 `com.tengdagames.blockspree` 和测试包 `dev.blockspree.debug` 两个应用;插件 `@capacitor-firebase/analytics` 7.5.0,统计库 23.2.0(`variables.gradle`)。
-  - 埋点(`src/services/analytics.ts`):level_start / level_end / endless_end / tutorial_complete / ad_rewarded / ad_interstitial / shop_open / purchase_granted;不带个人信息,不设用户 ID。AdMob 已关联 Firebase 并开了展示层级收入,广告 SDK 自动记 ad_impression(含估算收入)。
+  - 埋点(`src/services/analytics.ts`):level_start / level_end / endless_end / tutorial_begin / tutorial_complete / ad_rewarded / reward_granted / ad_interstitial / shop_open / purchase_granted;不带个人信息,不设用户 ID。
+  - **工作室统一口径(2026-11-29,1.0.9 起)**:level_start、level_end 带 `level_name`(`level_<关号>`)和 `success`(过关 1、失败 0,Firebase 的 SUCCESS 是整数),原有 level/result/score/stars 照留;有教学就记 tutorial_begin / tutorial_complete;激励广告分两条:`ad_rewarded`(视频结果 completed/cancelled/unavailable/busy/error)和 `reward_granted`(奖励真正发到存档后才记,`placement` 同上,`via` = video / no_ads,买了去广告不看视频直接领也记);广告展示只靠 AdMob SDK 的 ad_impression,ad_interstitial 是自定义名,不重复。
+  - **已知:新装用户的教学事件收不到**。第一次打开直接进教学局,年龄题在主页上(教学后才出现),按已批准的规则答前不收集、事件不排队,所以 tutorial_begin / tutorial_complete 只有在答过年龄的情况下才发(统计冒烟第 6 段)。要看教学漏斗只能把年龄题挪到教学之前,属产品决定,未改。AdMob 已关联 Firebase 并开了展示层级收入,广告 SDK 自动记 ad_impression(含估算收入)。
   - **谁被统计**和广告同一规则:`adGate.eligibility().ads` 为真才开(年龄未知、未满 13、所在国没规则的青少年都不收集,事件直接丢弃不排队);回到前台国家变了立即跟着开关。清单里默认关收集、关 ADID、拒绝广告存储/广告用户数据/广告个性化,开启前再把三项广告同意设为拒绝,统计永不用于广告。
   - **`google-services.json` 不进公开仓库**(`android/.gitignore`):放在 `android/app/`,备份在本机 `.local/`,丢了从 Firebase 控制台 › 项目设置 › 你的应用重新下载(含两个应用)。正式包缺它或里面没有正式包名会被 `checkStoreRelease` 拦下。
   - 测试:`tests/analytics.test.ts`、`npm run test:analytics`(真实年龄屏+年龄判定+替身插件);核包检查两个包各带自己包名的 Firebase 应用。

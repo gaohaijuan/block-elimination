@@ -10,6 +10,12 @@
  * Analytics data is never used for ads (ad storage, ad user data and ad personalisation stay denied, no advertising ID).
  */
 export type AnalyticsParams = Record<string, string | number>;
+/**
+ * The studio's common event names (2026-11-29, all games before launch): level_start / level_end carry level_name and
+ * success (1 won, 0 lost: Firebase's SUCCESS is a long), tutorial_begin / tutorial_complete, ad_rewarded (how the video
+ * ended) apart from reward_granted (the reward actually paid). Impressions come only from the ads SDK (ad_impression).
+ */
+export const levelName = (level: number) => `level_${level}`;
 export interface AnalyticsGateway { log(name: string, params?: AnalyticsParams): void }
 
 /** The plugin calls used here (@capacitor-firebase/analytics). */

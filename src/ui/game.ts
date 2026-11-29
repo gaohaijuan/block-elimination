@@ -8,7 +8,7 @@ import type { LevelDefinition, LevelGoalKind } from '../core/level-types';
 import type { RewardedGateway, RewardPlacement, RewardResult } from '../services/rewarded';
 import { getNextLevelIndex, isLevelUnlocked, markLessonSeen, markLevelComplete, sanitizeCampaign, type CampaignProgress } from '../services/campaign';
 import { completeLevel, rateLevelStars, consumeInventory, doubleReward, grantInventory, purchaseInventory, sanitizeEconomy, TOOL_PRICES, type CompletionReward, type EconomyState, type InventoryKind } from '../services/economy';
-import type { AnalyticsGateway, AnalyticsParams } from '../services/analytics';
+import { levelName, type AnalyticsGateway, type AnalyticsParams } from '../services/analytics';
 import { claimTask, recordTask, sanitizeTasks, taskOrder, tasksBadge, tasksFor, TASK_COINS, TASK_VIDEO_TIMES, type TaskKind } from '../services/tasks';
 import { adShown, countBreak, interstitialDue, startPacing, type AdPacing, type InterstitialGateway } from '../services/interstitial';
 import type { CloudState } from '../services/cloud-save';
@@ -384,7 +384,7 @@ export class GameApp {
     this.leaderboard = options.leaderboard ?? createUnavailableLeaderboard();
     this.state = createGame('endless', !options.tutorialSeen);
     this.runPrefix = `${Date.now().toString(36)}-${this.state.seed.toString(36)}-${++appSequence}`;
-    if (this.state.tutorial) { try { options.onTutorialSeen?.(); } catch { /* Local storage must not block play. */ } }
+    if (this.state.tutorial) { try { options.onTutorialSeen?.(); } catch { /* Local storage must not block play. */ } this.track('tutorial_begin'); }
     this.bestScore = Number.isFinite(options.initialBest) ? Math.max(0, Math.floor(options.initialBest!)) : 0;
     this.bestAtRun = this.bestScore;
     this.sound = new Sound(options.audioFactory ?? (() => null), options.audioLoad);
@@ -605,6 +605,8 @@ export class GameApp {
     return !!this.levelDefinition && this.levelDefinition.learning && !this.campaignProgress.lessonsSeen.includes(this.lessonKey());
   }
   private track(name: string, params?: AnalyticsParams) { try { this.options.analytics?.log(name, params); } catch { /* Never blocks play. */ } }
+  /** A rewarded entry's reward has actually been paid (ad_rewarded only says how the video went). */
+  private rewardGranted(placement: RewardPlacement) { this.track('reward_granted', { placement, via: this.noAds ? 'no_ads' : this.testConvenience ? 'test' : 'video' }); }
   /** Today's tasks (a stored set from an earlier day reads as a fresh one). */
   private tasksToday() { const today = dayKey(Date.now()); return this.meta.tasks.date === today ? this.meta.tasks : sanitizeTasks(null, today); }
   /** Daily-task progress; a new day starts a fresh set. Tutorial moves never count (the check-in is not a move). */
@@ -622,7 +624,7 @@ export class GameApp {
       if (rateLevelStars(this.levelDefinition.id, this.state.score) >= 3) this.noteTask('stars3');
     }
     if (this.state.status === 'lost' && this.state.mode === 'endless') this.noteTask('endless', this.state.score);
-    if (this.levelDefinition) this.track('level_end', { level: this.levelDefinition.number, result: this.state.status, score: this.state.score,
+    if (this.levelDefinition) this.track('level_end', { level: this.levelDefinition.number, level_name: levelName(this.levelDefinition.number), success: this.state.status === 'won' ? 1 : 0, result: this.state.status, score: this.state.score,
       stars: this.state.status === 'won' ? rateLevelStars(this.levelDefinition.id, this.state.score) : 0 });
     else this.track('endless_end', { score: this.state.score, lines: this.state.lines });
   }
@@ -716,7 +718,7 @@ export class GameApp {
         this.acquireMessage = result === 'cancelled' ? tx('视频未看完，道具和金币均未变化') : result === 'busy' ? tx('视频正在播放，请稍后再试') : tx('广告暂不可用，可稍后重试或使用金币');
         this.announce(this.acquireMessage); this.invalidate(); return;
       }
-      this.saveEconomy(grantInventory(this.economy, kind));
+      this.saveEconomy(grantInventory(this.economy, kind)); this.rewardGranted(kind);
     } else return;
     this.acquiredKind = kind; this.acquiredAt = Date.now(); this.acquireKind = null; this.overlay = null;
     this.postponeGuide(); this.notify(tx('{0} +1，点击道具即可使用', tx(TOOL_NAMES[kind])));
@@ -755,7 +757,7 @@ export class GameApp {
     // The level under way (left for the home page, or restored after the app was closed) continues: its stamina was paid.
     if (this.state.mode === 'level' && this.state.status === 'playing' && this.state.level?.id === id) { this.resumeLevel(); return; }
     if (!this.spendStamina()) return;
-    this.track('level_start', { level: LEVELS[index].number });
+    this.track('level_start', { level: LEVELS[index].number, level_name: levelName(LEVELS[index].number) });
     this.screen = 'game';
     if (this.state.mode !== 'level') this.suspendedEndless = { state: this.originalState(), uses: { ...this.powerUses }, grants: { ...this.powerGrants } };
     this.reset(createLevel(id));
@@ -1216,7 +1218,7 @@ export class GameApp {
     const next = unlockExtraSlot(this.state);
     if (!next) return;
     // Saved at once: a watched video's slot survives the app being closed before the next move.
-    this.state = next; this.saveRun(); this.sound.button();
+    this.state = next; this.saveRun(); this.sound.button(); this.rewardGranted('extraSlot');
     this.notify(tx('额外格已开启：每次一根随机直条，本关有效，可用可不用'));
   }
   private reset(nextState = this.state.level ? createLevel(this.state.level.id) : createGame('endless', false)) {
@@ -1392,6 +1394,7 @@ export class GameApp {
       const next = consumeInventory(this.economy, 'refresh'); if (!next) return; this.saveEconomy(next); this.noteTask('booster');
     }
     this.state = effect!.state; this.powerUses[kind]++; this.rotationMode = false; this.rotationOriginals = null;
+    if (kind === 'revive') this.rewardGranted('revive');
     this.pointerCancel(); this.selected = -1; this.hint = null; this.overlay = null; this.powerMessage = ''; this.resultAt = 0; this.pop.at = 0;
     this.flash = effect!.cleared; this.flashAt = Date.now();
     if (effect!.cleared.length) this.burst(effect!.cleared);
@@ -1412,7 +1415,7 @@ export class GameApp {
     // What happened is a toast over the sheet (a line under the reward card ran into the next-level button).
     if (result !== 'completed') { this.notify(result === 'cancelled' ? tx('未看完广告，金币未变化') : tx('广告暂不可用，金币未变化')); return; }
     const doubled = doubleReward(this.economy, reward.runId);
-    if (doubled) { this.saveEconomy(doubled.state); this.settlement = { ...reward, canDouble: false }; this.doubledBonus = doubled.coinsGranted; this.notify(tx('双倍已领取，额外 +{0} 金币', doubled.coinsGranted)); }
+    if (doubled) { this.saveEconomy(doubled.state); this.rewardGranted('doubleCoins'); this.settlement = { ...reward, canDouble: false }; this.doubledBonus = doubled.coinsGranted; this.notify(tx('双倍已领取，额外 +{0} 金币', doubled.coinsGranted)); }
     this.invalidate();
   }
 
@@ -3393,6 +3396,7 @@ export class GameApp {
       const claimed = claimCheckin(this.meta, this.economy, Date.now(), id === 'claimDouble');
       if (!claimed) return;
       this.saveMeta(claimed.meta); this.saveEconomy(claimed.economy); this.noteTask('checkin');
+      if (id === 'claimDouble') this.rewardGranted('checkinDouble');
       this.sound.win(); this.feedback('win');
       this.notify(tx('签到成功:{0}', this.rewardText(CHECKIN_REWARDS[claimed.index], id === 'claimDouble' ? 2 : 1)));
       return;
@@ -3403,7 +3407,7 @@ export class GameApp {
       const result = await this.requestReward('stamina');
       this.rewardBusy = false;
       if (result !== 'completed') { this.notify(result === 'unavailable' ? tx('视频暂不可用') : tx('视频未看完,没有发放体力')); return; }
-      this.saveMeta(addStamina(this.meta, 1, Date.now())); this.sound.button(); this.notify(tx('体力 +1'));
+      this.saveMeta(addStamina(this.meta, 1, Date.now())); this.rewardGranted('stamina'); this.sound.button(); this.notify(tx('体力 +1'));
       return;
     }
     if (id === 'staminaBuy') {
@@ -3431,7 +3435,7 @@ export class GameApp {
       this.rewardBusy = false;
       if (result !== 'completed') { this.notify(result === 'unavailable' ? tx('视频暂不可用') : tx('视频未看完,没有发放金币')); return; }
       const done = claimFreeCoins(this.meta, this.economy, Date.now());
-      if (done) { this.saveMeta(done.meta); this.saveEconomy(done.economy); this.sound.win(); this.notify(tx('金币 +{0}', FREE_COINS)); }
+      if (done) { this.saveMeta(done.meta); this.saveEconomy(done.economy); this.rewardGranted('freeCoins'); this.sound.win(); this.notify(tx('金币 +{0}', FREE_COINS)); }
     }
   }
   /** A task row's buttons: claim its coins when done (×3 after a rewarded video), otherwise go where it can be played. */
@@ -3450,6 +3454,7 @@ export class GameApp {
       if (!claimed) return;
       const times = triple ? TASK_VIDEO_TIMES : 1, paid = applyReward(this.meta, this.economy, { coins: claimed.coins }, Date.now(), times);
       this.saveMeta({ ...paid.meta, tasks: claimed.day }); this.saveEconomy(paid.economy);
+      if (triple) this.rewardGranted('taskTriple');
       this.sound.win(); this.feedback('win'); this.notify(tx('金币 +{0}', claimed.coins * times)); return;
     }
     // Not done yet: the check-in task opens the check-in, endless scores go to Endless, everything else to the level map.
