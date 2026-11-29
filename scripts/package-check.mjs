@@ -87,6 +87,8 @@ try {
   const releasePkg = JSON.parse(readFileSync(new URL('../store-release.json', import.meta.url), 'utf8')).packageName, releaseApp = firebaseApp(releasePkg);
   const manifestPb = readFileSync(path.join(release, 'base/manifest/AndroidManifest.xml'), 'latin1');
   line('Firebase Analytics for this package, off until the age answer allows it', !!releaseApp && readFileSync(path.join(release, 'base/resources.pb'), 'latin1').includes(releaseApp) && dex.includes('FirebaseAnalyticsPlugin') && ['firebase_analytics_collection_enabled', 'google_analytics_adid_collection_enabled', 'google_analytics_default_allow_ad_personalization_signals'].every(k => manifestPb.includes(k)));
+  // Nothing of the ads SDK at launch and no Privacy Sandbox ad permissions (studio checklist, 2026-11-29).
+  line('no ads SDK init provider, no ad services permissions', !manifestPb.includes('MobileAdsInitProvider') && !manifestPb.includes('ACCESS_ADSERVICES_'));
   // Privacy policy (Play 应用内容 requires it): the settings row links to store-release.json's page.
   line('settings links the privacy policy page', !!POLICY && releaseJs.includes(JSON.stringify(POLICY)));
   await page(releasePublic);
@@ -100,6 +102,8 @@ try {
   const debug = unpack(apk);
   const ids = publishers(readFileSync(path.join(debug, 'assets/public/app.js'), 'utf8') + (aapt ? execFileSync(aapt, ['dump', 'xmltree', '--file', 'AndroidManifest.xml', apk], { encoding: 'utf8' }) : ''));
   line('only Google test ad IDs in the page code and manifest', ids.size > 0 && [...ids].every(id => id === TEST_PUBLISHER), `${ids.size} publisher`);
+  const debugManifest = aapt ? execFileSync(aapt, ['dump', 'xmltree', '--file', 'AndroidManifest.xml', apk], { encoding: 'utf8' }) : '';
+  line('no ads SDK init provider, no ad services permissions', !!debugManifest && !debugManifest.includes('MobileAdsInitProvider') && !debugManifest.includes('ACCESS_ADSERVICES_'));
   // The QA app's package is not the Play Games project's: it carries no project, so its cloud save row stays hidden.
   const gamesId = JSON.parse(readFileSync(new URL('../store-release.json', import.meta.url), 'utf8')).playGamesProjectId;
   line('no Play Games project (debug package cannot sign in)', !gamesId || !readFileSync(apk, 'latin1').includes(String(gamesId)));
