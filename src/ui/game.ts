@@ -18,6 +18,7 @@ import { sanitizeRun, type SavedRun } from '../services/run';
 import { createUnavailableLeaderboard, type LeaderboardGateway, type LeaderboardResult, type LeaderboardScope } from '../services/leaderboard';
 import { COLOR_NAMES, TILE_IDS, STAR_TILE_IDS } from '../core/colors';
 import { UiAssets } from './assets';
+import { WIN, clamp01, drawWinFx, easeOutBack, easeOutBounce, easeOutQuad, makeWinFx, type WinFx } from './win-fx';
 import { isLevelUntimed } from '../core/game';
 import { Sound } from './sound';
 import { PraiseArt, digitSprites, wordSprite } from './praise';
@@ -358,6 +359,9 @@ export class GameApp {
   private mapNodesCache: MapNode[] | null = null;
   private suspendedEndless: { state: GameState; uses: Record<'refresh' | 'rotate' | 'revive', number>; grants: Record<'refresh' | 'rotate', number> } | null = null;
   private resultAt = 0;
+  /** The win celebration (src/ui/win-fx.ts) and the sounds of the win sequence already played for this result. */
+  private winFx: WinFx | null = null;
+  private winCues = { at: 0, played: new Set<string>() };
   private keyboardCell = { x: 0, y: 0 };
   private guideAt: number | null = null;
   private guideTimer: ReturnType<typeof setTimeout> | null = null;
@@ -475,7 +479,7 @@ export class GameApp {
       if (this.paused || this.disposed) return;
       this.draw();
       const now = Date.now();
-      if ((this.rotationMode && !this.overlay && this.state.status === 'playing') || (this.overlay === 'leaderboard' && this.rankingResult?.presentation === 'open-data') || (this.guideVisible() && now - this.guideAt! < GUIDE_ANIMATION_MS) || this.particles.length || now - this.flashAt < 320 || now - this.pop.at < 1000 || now - this.toast.at < 2300 || now - this.scoreAt < 420 || now - this.goalPulseAt < 700 || now - this.earnedStarAt < 850 || now - this.acquiredAt < 700 || now - this.rejected.at < 280 || (this.clearFx && now - this.clearFx.at < 1400) || (this.destructionFx && now - this.destructionFx.at < 1200) || (this.blastFx && now - this.blastFx.at < 700 + this.blastFx.centers.length * BLAST_STAGGER) || (this.placeFx && now - this.placeFx.at < FEEL.landMs) || (this.gainFx && now - this.gainFx.at < 780) || (this.returnFx && now - this.returnFx.at < 230) || (this.state.status !== 'playing' && now - this.resultAt < 1300) || this.floats.length || now - this.shake.at < FEEL.shakeMs || Math.round(this.displayScore) !== this.state.score || (this.drag?.moved && now - this.drag.liftAt < FEEL.liftMs + 30) || (this.overlay === 'stamina' && this.meta.stamina < STAMINA_MAX) || (this.overlay === 'levels' && this.mapFling)) this.invalidate();
+      if ((this.rotationMode && !this.overlay && this.state.status === 'playing') || (this.overlay === 'leaderboard' && this.rankingResult?.presentation === 'open-data') || (this.guideVisible() && now - this.guideAt! < GUIDE_ANIMATION_MS) || this.particles.length || now - this.flashAt < 320 || now - this.pop.at < 1000 || now - this.toast.at < 2300 || now - this.scoreAt < 420 || now - this.goalPulseAt < 700 || now - this.earnedStarAt < 850 || now - this.acquiredAt < 700 || now - this.rejected.at < 280 || (this.clearFx && now - this.clearFx.at < 1400) || (this.destructionFx && now - this.destructionFx.at < 1200) || (this.blastFx && now - this.blastFx.at < 700 + this.blastFx.centers.length * BLAST_STAGGER) || (this.placeFx && now - this.placeFx.at < FEEL.landMs) || (this.gainFx && now - this.gainFx.at < 780) || (this.returnFx && now - this.returnFx.at < 230) || (this.state.status !== 'playing' && now - this.resultAt < (this.state.status === 'won' ? WIN.endMs : 1300)) || (this.winFx && now - this.winFx.at < WIN.endMs) || this.floats.length || now - this.shake.at < FEEL.shakeMs || Math.round(this.displayScore) !== this.state.score || (this.drag?.moved && now - this.drag.liftAt < FEEL.liftMs + 30) || (this.overlay === 'stamina' && this.meta.stamina < STAMINA_MAX) || (this.overlay === 'levels' && this.mapFling)) this.invalidate();
       else this.prebakeSoon();
     });
   }
@@ -1220,7 +1224,7 @@ export class GameApp {
     this.rotationGuideAt = 0;
     this.sessionVersion++; this.powerUses = { refresh: 0, rotate: 0, revive: 0 }; this.powerGrants = { refresh: 3, rotate: 3 }; this.rewardBusy = false; this.powerMessage = ''; this.rotationMode = false; this.rotationOriginals = null;
     this.levelRunId = `${this.runPrefix}-${this.sessionVersion}`; this.settlement = null; this.doubledBonus = 0; this.taskRunNoted = false;
-    this.state = nextState; this.layoutSlots(); this.selected = -1; this.ghost = null; this.hint = null; this.drag = null; this.overlay = null; this.acquireKind = null; this.acquireMessage = ''; this.particles = []; this.floats = []; this.shake = { at: 0, power: 0 }; this.newBestShown = false; this.bestAtRun = this.bestScore; this.displayScore = nextState.score; this.lastStatus = nextState.status; this.flash = []; this.clearFx = null; this.blastFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; this.rejected.at = 0; this.flashAt = 0; this.pop.at = 0; this.toast.at = 0; this.resultAt = 0; this.keyboardCell = { x: 0, y: 0 }; this.pendingButton = -1; this.pendingBoard = false; this.postponeGuide();
+    this.state = nextState; this.layoutSlots(); this.selected = -1; this.ghost = null; this.hint = null; this.drag = null; this.overlay = null; this.acquireKind = null; this.acquireMessage = ''; this.particles = []; this.floats = []; this.winFx = null; this.shake = { at: 0, power: 0 }; this.newBestShown = false; this.bestAtRun = this.bestScore; this.displayScore = nextState.score; this.lastStatus = nextState.status; this.flash = []; this.clearFx = null; this.blastFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; this.rejected.at = 0; this.flashAt = 0; this.pop.at = 0; this.toast.at = 0; this.resultAt = 0; this.keyboardCell = { x: 0, y: 0 }; this.pendingButton = -1; this.pendingBoard = false; this.postponeGuide();
     this.resize(this.width, this.height, this.ratio, this.resizeMetrics.safeTop, this.resizeMetrics.safeBottom, this.resizeMetrics.headerCenterY);
     if (this.needsLesson()) this.overlay = 'lesson';
     this.announce(this.levelDefinition ? `${this.levelSummary()} · ${this.difficultyLabel()}` : tx('已从空棋盘重新开始无限挑战。'));
@@ -1899,6 +1903,7 @@ export class GameApp {
       if (this.state.status !== 'playing') this.noteResultTasks();
       this.lastStatus = this.state.status;
     }
+    this.playWinCues(now);
     this.displayScore += (this.state.score - this.displayScore) * .22;
     if (Math.abs(this.state.score - this.displayScore) < .6) this.displayScore = this.state.score;
     this.hits = []; this.hitsFloor = 0;
@@ -1919,7 +1924,7 @@ export class GameApp {
     else if (this.overlay === 'language') this.drawLanguage();
     else if (this.overlay === 'tuner') { if (this.tunerView === 'grid') this.drawTunerGrid(); else this.drawTunerPage(); }
     else if (this.overlay === 'adDiag') this.drawAdDiagnostics();
-    else if (this.screen === 'game' && this.state.status !== 'playing' && now - this.resultAt > 520) {
+    else if (this.screen === 'game' && this.state.status !== 'playing' && now - this.resultAt > (this.state.status === 'won' ? WIN.sheetMs : 520)) {
       this.drawModal();
       // A win's toasts (doubling the coins) sit at the top, over the dimmed board, clear of the sheet.
       if (this.state.status === 'won') this.drawPageToast(now, true);
@@ -1976,6 +1981,7 @@ export class GameApp {
     }
     this.drawReturn(now);
     this.drawParticles(now);
+    if (this.winFx && !drawWinFx(c, this.winFx, now, { x: -this.offsetX / this.scale, y: 0, w: this.width / this.scale, h: this.logicalH }, (x, y, r, color) => this.spark(x, y, r, color))) this.winFx = null;
     this.drawGain(now);
     this.drawPop(now);
     this.drawFloats(now);
@@ -2960,27 +2966,50 @@ export class GameApp {
   private drawLevelResult(won: boolean) {
     const c = this.ctx, level = this.levelDefinition!, goals = getLevelGoals(this.state), { b, k } = this.resultLayout();
     const buttons = this.resultButtons(b), bottom = b.y + b.h;
+    // A win's sheet pops in after the celebration (WIN timeline, src/ui/win-fx.ts); a loss's is there at once.
+    const a = won ? this.winSheetAge() : 9, pop = clamp01(a / WIN.popS), grow = .7 + .3 * easeOutBack(pop);
+    c.save(); c.globalAlpha = clamp01(a / .2);
     c.fillStyle = '#5d312077'; c.fillRect(-this.offsetX / this.scale, 0, this.width / this.scale, this.logicalH);
-    c.save(); c.translate(195, b.y); c.scale(k, k); c.translate(-195, -b.y);
+    c.globalAlpha = clamp01(a / .15);
+    c.translate(195, b.y); c.scale(k, k); c.translate(-195, -b.y);
+    if (pop < 1) { const mid = b.y + b.h / 2; c.translate(195, mid); c.scale(grow, grow); c.translate(-195, -mid); }
     this.drawLevelResultSheet(b, won, level, goals, buttons, bottom);
     c.restore();
   }
+  /** Seconds since a win's sheet began to come in (WIN.sheetMs after the win). */
+  private winSheetAge() { return (Date.now() - this.resultAt - WIN.sheetMs) / 1000; }
   private drawLevelResultSheet(b: Rect, won: boolean, level: LevelDefinition, goals: ReturnType<typeof getLevelGoals>, buttons: Rect[], bottom: number) {
-    const c = this.ctx;
+    const c = this.ctx, a = won ? this.winSheetAge() : 9;
     if (!this.pageArt.nine(c, 'panel_dialog', b.x, b.y, b.w, b.h)) this.panel(b, '#fbe7d4', 26, '#d9b59b');
     // Terracotta ribbon for a win, mint for a loss (P07, P08); the words are written on them.
     // The words on the middle of the ribbon's raised band (a third of the way down the art, b.y - 15 here; at b.y - 8
     // they sat 6 px low, user 2026-11-27).
+    // A win's ribbon drops in and bounces (its words with it).
+    const drop = (1 - easeOutBounce(clamp01((a - WIN.ribbonAt) / WIN.ribbonS))) * 36;
+    c.save(); if (drop) { c.translate(0, -drop); c.globalAlpha *= clamp01((a - WIN.ribbonAt) / .1); }
     const ribbonArt = won ? 'ribbon_win' : 'ribbon_lose', ribbon = this.pageArt.fit(c, ribbonArt, 195, b.y - 2, 300, 84);
     const ribbonY = ribbon.h ? this.pageArt.faceMiddle(ribbonArt, b.y - 2 - ribbon.h / 2, ribbon.w, ribbon.h, true) : b.y - 15;
     this.text(won ? tx('过关啦') : tx('挑战失败'), 195, ribbonY, 28, won ? C.cream : C.ink, 'center', 800, (ribbon.w || 300) * .62);
+    c.restore();
+    // A win's buttons pop in last, one after another (next, double, retry, map); a loss's are there.
+    const order = [0, 2, 3, 1, 4], buttonIn = (i: number) => won ? clamp01((a - WIN.buttonsAt - (order[i] ?? 0) * WIN.buttonGap) / WIN.buttonS) : 1;
+    const enter = (i: number, r: Rect) => {
+      const t = buttonIn(i);
+      if (t >= 1) return true;
+      if (t <= 0) return false;
+      const x = r.x + r.w / 2, y = r.y + r.h / 2, s = Math.max(.01, easeOutBack(t));
+      c.globalAlpha *= Math.min(1, t * 3); c.translate(x, y); c.scale(s, s); c.translate(-x, -y);
+      return true;
+    };
     const pill = (i: number, sprite: ButtonArt, label: string, size: number, icon?: PageSprite, dim = false) => {
-      const r = buttons[i]; c.save(); if (dim) c.globalAlpha = .6;
+      const r = buttons[i]; c.save(); if (dim) c.globalAlpha *= .6;
+      if (!enter(i, r)) { c.restore(); return; }
       if (this.pendingButton === i) { const x = r.x + r.w / 2, y = r.y + r.h / 2; c.translate(x, y); c.scale(.95, .95); c.translate(-x, -y); }
       this.pageButton(null, sprite, r, label, size, icon); c.restore();
     };
     const round = (i: number, icon: PageSprite, dim = false) => {
-      const r = buttons[i]; c.save(); if (dim) c.globalAlpha = .6;
+      const r = buttons[i]; c.save(); if (dim) c.globalAlpha *= .6;
+      if (!enter(i, r)) { c.restore(); return; }
       if (this.pendingButton === i) { const x = r.x + r.w / 2, y = r.y + r.h / 2; c.translate(x, y); c.scale(.95, .95); c.translate(-x, -y); }
       this.pageArt.fit(c, 'btn_round_small', r.x + r.w / 2, r.y + r.h / 2, r.w, r.h);
       this.pageArt.fit(c, icon, r.x + r.w / 2, r.y + r.h / 2 - 1, r.w * .5, r.h * .5);
@@ -3003,12 +3032,12 @@ export class GameApp {
     };
     if (won) {
       const all = this.campaignProgress.completed.length === LEVELS.length, stars = this.settlement?.stars ?? 1;
-      // Stars pop in one after another once the sheet appears; a full house gets the gold burst behind them.
-      const age = Date.now() - this.resultAt - 520;
+      // Stars land one after another (each with its chime, playWinCues); a full house gets the gold burst behind them.
+      const age = (a - WIN.starAt) * 1000;
       if (stars === 3) this.starGlow(b.y + 105, Math.max(0, Math.min(1, (age - 360) / 300)));
       this.text(all ? tx('{0} 关全部完成', LEVELS.length) : tx('第 {0} 关', level.number), 195, b.y + 46, 16, C.muted, 'center', 800);
       for (let i = 0; i < 3; i++) {
-        const t = Math.max(0, Math.min(1, (age - i * 140) / 260)), pop = t < 1 ? 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2 : 1;
+        const t = Math.max(0, Math.min(1, (age - i * WIN.starGap * 1000) / (WIN.starS * 1000))), pop = t < 1 ? 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2 : 1;
         if (pop <= 0) continue;
         const x = 120 + i * 75, y = b.y + (i === 1 ? 92 : 100), size = i === 1 ? 72 : 62;
         this.pageArt.fit(c, i < stars ? 'star_on' : 'star_off', x, y, size * pop, size * pop);
@@ -3016,12 +3045,14 @@ export class GameApp {
       const plate = { x: 89, y: b.y + 141, w: 213, h: 48 };
       const plateDrawn = this.pageArt.nine(c, 'plate_score', plate.x, plate.y, plate.w, plate.h);
       if (!plateDrawn) this.panel(plate, '#fbe7d4', 24, '#d9b59b');
-      this.text(tx('{0} 分', this.state.score), 195, plateDrawn ? this.pageArt.faceMiddle('plate_score', plate.y, plate.w, plate.h) : plate.y + plate.h / 2, 26, C.ink, 'center', 800, plate.w - 30);
+      // The score and the coins roll up from zero.
+      const roll = (at: number, length: number, value: number) => Math.round(value * easeOutQuad(clamp01((a - at) / length)));
+      this.text(tx('{0} 分', roll(WIN.scoreAt, WIN.scoreS, this.state.score)), 195, plateDrawn ? this.pageArt.faceMiddle('plate_score', plate.y, plate.w, plate.h) : plate.y + plate.h / 2, 26, C.ink, 'center', 800, plate.w - 30);
       // Mint reward pill (P07) right under the score: coins on top, the three-star chest below.
       const card = { x: b.x + 34, y: bottom - 280, w: 258, h: 66 }, coins = (this.settlement?.coinsGranted ?? 0) + this.doubledBonus, chest = this.settlement?.chest;
       if (!this.pageArt.nine(c, 'card_reward', card.x, card.y, card.w, card.h)) this.panel(card, '#bfdcbf', 24, '#8fbf94');
       this.pageArt.fit(c, 'icon_coin', card.x + 34, card.y + 22, 28, 28);
-      this.text(coins ? tx('+{0} 金币', coins) : tx('奖励已领取'), card.x + 56, card.y + 22, 19, C.ink, 'left', 800, card.w - 70);
+      this.text(coins ? tx('+{0} 金币', roll(WIN.coinsAt, WIN.coinsS, coins)) : tx('奖励已领取'), card.x + 56, card.y + 22, 19, C.ink, 'left', 800, card.w - 70);
       c.save(); if (!chest) c.globalAlpha = .55; this.pageArt.fit(c, 'icon_chest', card.x + 34, card.y + 47, 30, 24); c.restore();
       this.text(chest ? tx('三星宝箱：{0} ×{1}', this.inventoryName(chest.kind), chest.count) : stars === 3 ? tx('三星宝箱已领取') : tx('达到三星，可获得关卡宝箱'), card.x + 56, card.y + 47, 13, C.ink, 'left', 800, card.w - 70);
       const doubled = this.economy.doubledRuns.includes(this.settlement?.runId ?? ''), canDouble = !!this.settlement?.canDouble && !doubled;
@@ -4394,10 +4425,33 @@ export class GameApp {
     }
     this.particles = this.particles.slice(-200);
   }
+  /**
+   * The win celebration after star-ring-mobile (src/ui/win-fx.ts): a flash, rays and a ring from the board, confetti
+   * cannons from both bottom corners and four fireworks (their sounds and taps in playWinCues), the board shaken.
+   */
   private celebrate() {
-    const now = Date.now();
-    for (let i = 0; i < 45; i++) this.particles.push({ x: 50 + Math.random() * 290, y: this.board.y + Math.random() * 60, vx: (Math.random() - .5) * 130, vy: -30 - Math.random() * 140, size: 2 + Math.random() * 4, color: ['#f75e58', '#fdc321', '#75d239', '#2d86ef', '#b857e9'][i % 5], born: now, life: 900 + Math.random() * 500 });
-    this.particles = this.particles.slice(-160);
+    const now = Date.now(), left = -this.offsetX / this.scale;
+    this.winFx = makeWinFx(now, this.board.x + this.board.w / 2, this.board.y + this.board.h / 2, this.board.y + this.board.h + 20, left, this.width / this.scale, this.logicalH);
+    this.shake = { at: now, power: 7 };
+  }
+  /**
+   * The win sequence's sounds, each once per result at its moment: the fireworks; on the level sheet each earned star as
+   * it lands and the coins as they roll (WIN timeline). A moment long past (the app was away) stays silent.
+   */
+  private playWinCues(now: number) {
+    if (this.state.status !== 'won' || !this.resultAt) return;
+    if (this.winCues.at !== this.resultAt) this.winCues = { at: this.resultAt, played: new Set() };
+    const cue = (key: string, ms: number, play: () => void) => {
+      const age = now - this.resultAt - ms;
+      if (age < 0 || this.winCues.played.has(key)) return;
+      this.winCues.played.add(key);
+      if (age < 400) try { play(); } catch { /* Sound is optional. */ }
+    };
+    if (this.winFx?.at === this.resultAt) for (let i = 0; i < 4; i++) cue(`firework${i}`, (WIN.fireworkAt + i * WIN.fireworkGap) * 1000, () => { this.sound.firework(); this.feedback('tick'); });
+    if (!this.levelDefinition || this.overlay) return;
+    const sheet = WIN.sheetMs, stars = this.settlement?.stars ?? 1;
+    for (let i = 0; i < stars; i++) cue(`star${i}`, sheet + (WIN.starAt + i * WIN.starGap + WIN.starS * .6) * 1000, () => this.sound.star(i));
+    if ((this.settlement?.coinsGranted ?? 0) + this.doubledBonus > 0) cue('coins', sheet + WIN.coinsAt * 1000, () => this.sound.coins());
   }
   private drawParticles(now: number) {
     const c = this.ctx; this.particles = this.particles.filter(p => now - p.born < p.life);

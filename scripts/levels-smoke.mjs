@@ -215,12 +215,18 @@ try {
     assert.equal(snapshot.savedBest, '10');
 
     if ([1, 3, 9, 14, 49, 100].includes(definition.number)) {
-      await page.waitForTimeout(650); await page.screenshot({ path: `.local/qa/campaign-${definition.id}-won.png` });
+      // The win sequence (src/ui/win-fx.ts) has settled by 2 s: the celebration, then the sheet rolling in.
+      await page.waitForTimeout(2000); await page.screenshot({ path: `.local/qa/campaign-${definition.id}-won.png` });
     }
     if ([1, 14].includes(definition.number)) {
+      // The win sequence played its sounds at their moments: four fireworks, each of the three stars, the coins.
+      const cues = await page.evaluate(() => [...window.__game.winCues.played].sort());
+      assert.deepEqual(cues, ['coins', 'firework0', 'firework1', 'firework2', 'firework3', 'star0', 'star1', 'star2'], 'win sequence cues');
       const labels = await page.evaluate(() => {
         const g = window.__game, labels = [], original = g.ctx.fillText;
         g.ctx.fillText = function (value, ...args) { labels.push(String(value)); return original.call(this, value, ...args); };
+        // Once the sheet's score has rolled up (WIN timeline).
+        g.resultAt = Math.min(g.resultAt, Date.now() - 2500);
         try { g.draw(); g.finishCampaignVictory(); g.draw(); } finally { g.ctx.fillText = original; }
         return labels;
       });
