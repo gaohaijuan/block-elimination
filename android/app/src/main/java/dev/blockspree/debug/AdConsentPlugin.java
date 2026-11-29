@@ -27,7 +27,7 @@ import java.security.MessageDigest;
  * SDK has stored (canRequestAds) and never to a guess. Debug overrides (test region, reset) work only in a debuggable
  * build; a release ignores them. Nothing here returns or logs a device or ad ID.
  * Also the age side of ads (docs/ADS_AGE.md): the phone's country from SIM and network, and the SDK's request setting
- * (content rating T; the TEEN treatment for teens), applied before any ad request.
+ * (teens: CHILD treatment and content rating G; adults: rating T), applied before any ad request.
  */
 @CapacitorPlugin(name = "AdConsent")
 public class AdConsentPlugin extends Plugin {
@@ -137,8 +137,9 @@ public class AdConsentPlugin extends Plugin {
     }
 
     /**
-     * { treatment: "teen" | "adult" }: content rating T for every request, and the TEEN treatment for a teen
-     * (UNSPECIFIED for an adult); everything else the SDK holds stays. Answers what the SDK now holds.
+     * { treatment: "teen" | "adult" }: a teen is treated as a child (CHILD treatment, content rating G: no personalised
+     * ads, no advertising ID, no third-party ad services; studio standard, user 2026-11-29), an adult gets rating T and
+     * no treatment; everything else the SDK holds stays. Answers what the SDK now holds.
      */
     @PluginMethod
     public void configure(PluginCall call) {
@@ -146,8 +147,8 @@ public class AdConsentPlugin extends Plugin {
         JSObject out = new JSObject();
         try {
             RequestConfiguration next = MobileAds.getRequestConfiguration().toBuilder()
-                .setMaxAdContentRating(RequestConfiguration.MAX_AD_CONTENT_RATING_T)
-                .setAgeRestrictedTreatment(teen ? AgeRestrictedTreatment.TEEN : AgeRestrictedTreatment.UNSPECIFIED)
+                .setMaxAdContentRating(teen ? RequestConfiguration.MAX_AD_CONTENT_RATING_G : RequestConfiguration.MAX_AD_CONTENT_RATING_T)
+                .setAgeRestrictedTreatment(teen ? AgeRestrictedTreatment.CHILD : AgeRestrictedTreatment.UNSPECIFIED)
                 .build();
             MobileAds.setRequestConfiguration(next);
             RequestConfiguration now = MobileAds.getRequestConfiguration();

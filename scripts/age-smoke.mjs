@@ -2,7 +2,7 @@
  * Ads by age and country (coordinator #26; docs/ADS_AGE.md), through the real birth-month screen, the real gate and
  * the real AdMob session over stand-in plugins that record every call. A new install (or an old save) is asked once
  * and may skip; skipped or under 13 means no consent, no SDK, no load and no ad entries, while No Ads stays free; a
- * teen in a country with a rule gets rating T and the TEEN treatment before the SDK starts; a teen whose country
+ * teen in a country with a rule (the UK) is set as a child with rating G before the SDK starts, a teen in the US gets no ads; a teen whose country
  * changes (back from the background) loses ads at once; an adult gets ads with rating T.
  *   node scripts/age-smoke.mjs
  */
@@ -51,7 +51,7 @@ async function open({ local = {}, country = 'us' } = {}) {
     const consent = {
       cached: async () => yes, update: async () => { calls.push('consent'); return yes; }, showIfRequired: async () => yes, showPrivacyOptions: async () => yes, reset: async () => yes,
       region: async () => ({ sim: window.__country, network: '' }),
-      configure: async ({ treatment }) => { calls.push(`configure ${treatment}`); return { ok: true, rating: 'T', treatment: treatment === 'teen' ? 'TEEN' : 'UNSPECIFIED' }; },
+      configure: async ({ treatment }) => { calls.push(`configure ${treatment}`); return { ok: true, rating: treatment === 'teen' ? 'G' : 'T', treatment: treatment === 'teen' ? 'CHILD' : 'UNSPECIFIED' }; },
     };
     const { createAdMobRewarded, createAdMobSession, createAdMobInterstitial } = window.__createAdMob, { gate, listen } = window.__adGate;
     const session = createAdMobSession(plugin, consent, true, { gate: gate.eligibility });
@@ -103,12 +103,12 @@ try {
   assert.deepEqual(await calls(page), []);
   await page.reload(); await page.waitForFunction(() => window.__game && !window.__game.booting);
   assert.ok(!(await ids(page)).includes('ageSkip'), 'asked once');
-  // Settings let a skipped question be answered: a teen in the US gets rating T and TEEN before the SDK starts.
+  // Settings let a skipped question be answered: a teen in the UK is set as a child with rating G before the SDK starts.
   await page.evaluate(() => { window.__game.openPage('homeSettings'); window.__game.draw(); });
   await tap(page, 'ageOpen');
   await page.close();
 
-  page = await open({ country: 'us' });
+  page = await open({ country: 'gb' });
   await tap(page, 'ageSkip');
   await page.evaluate(() => { window.__game.openPage('homeSettings'); window.__game.draw(); });
   await tap(page, 'ageOpen');
@@ -123,7 +123,7 @@ try {
   assert.equal(await page.evaluate(() => window.__game.toast.text || ''), '', 'nothing said about what the age leads to');
   assert.equal(await request(page), 'completed');
   const teen = await calls(page);
-  assert.deepEqual(teen.slice(0, 4), ['consent', 'configure teen', 'initialize Teen TFUA', 'configure teen'], `set before the SDK: ${teen.join(' | ')}`);
+  assert.deepEqual(teen.slice(0, 4), ['consent', 'configure teen', 'initialize General', 'configure teen'], `set before the SDK: ${teen.join(' | ')}`);
   assert.ok(teen.indexOf('load rewarded') > teen.lastIndexOf('configure teen'));
   // Back from the background in Germany: a 14-year-old there may not see ads; the loaded interstitial is dropped.
   await page.evaluate(() => { window.__country = 'de'; window.__ads.calls.length = 0; Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); });
@@ -144,13 +144,15 @@ try {
   assert.equal(await page.evaluate(() => window.__game.toast.text || ''), '');
   await page.close();
 
-  // 3. A teen where no rule is written down (India): no ads.
-  page = await open({ country: 'in' });
-  await answer(page, thisYear - 17, 1);
-  await page.waitForTimeout(150);
-  assert.equal(await adsOn(page), false);
-  assert.deepEqual(await calls(page), []);
-  await page.close();
+  // 3. A teen where no rule is written down (India), and in the US (studio standard 2026-11-29: the UK only): no ads.
+  for (const country of ['in', 'us']) for (const age of [14, 17]) {
+    page = await open({ country });
+    await answer(page, thisYear - age, 1);
+    await page.waitForTimeout(150);
+    assert.equal(await adsOn(page), false, `${country} ${age}`);
+    assert.deepEqual(await calls(page), [], `${country} ${age}`);
+    await page.close();
+  }
 
   // 4. An adult: ads with rating T and no TEEN treatment, wherever the phone is.
   page = await open({ country: '' });
@@ -178,7 +180,7 @@ try {
   await page.close();
 
   assert.deepEqual(errors, []);
-  console.log('Age smoke passed: asked once (new install and old save) with nothing picked, skip and settings answer, an answer kept; unknown and under 13 start nothing; a teen in the US gets rating T and TEEN before the SDK; a country change on return drops ads and the loaded interstitial; no rule (IN) means none; adults get rating T; No Ads stays free.');
+  console.log('Age smoke passed: asked once (new install and old save) with nothing picked, skip and settings answer, an answer kept; unknown and under 13 start nothing; a teen in the UK is set as a child with rating G before the SDK; teens in the US and India get none; a country change on return drops ads and the loaded interstitial; no rule (IN) means none; adults get rating T; No Ads stays free.');
 } finally {
   await browser?.close();
   server.close();

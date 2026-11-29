@@ -4,10 +4,10 @@
  * currency or account. The country comes from the phone's SIM and mobile network.
  * - Age unknown (skipped, an old save never asked, a broken record) or under 13: no ads at all — the SDK is not
  *   started, nothing preloads, ad entries hide; the game and its basic claims work as with ads switched off.
- * - 13–17: only in a country listed in TEEN_MIN_AGE, at or above its age, as a teen (AdMob TEEN treatment, no
- *   personalised ads); an unknown country, a country with no rule here, or a younger age: no ads.
- * - 18 and over: ads as consent allows (UMP decides, as before).
- * Every request is capped at content rating T, the app's ceiling.
+ * - 13–17: only in a country listed in TEEN_MIN_AGE, at or above its age, treated as a child by AdMob (CHILD treatment,
+ *   content rating G: no personalised ads, no advertising ID, no third-party ad services); an unknown country, a country
+ *   with no rule here, or a younger age: no ads. Studio standard (game-studio-pipeline 07, user 2026-11-29): the UK only.
+ * - 18 and over: ads as consent allows (UMP decides, as before), capped at content rating T.
  */
 
 export const AGE_KEY = 'wood-blocks.age.v1';
@@ -55,22 +55,15 @@ export function bandOf(age: number | null): AgeBand {
 }
 
 /**
- * The youngest age at which a 13–17 player may see ads (as a teen, not personalised), per country (ISO 3166 alpha-2).
- * Only countries with a basis written down in docs/ADS_AGE.md; any other country, and an unknown one, is closed to
- * players under 18. 16 is the highest age the EU's GDPR Art. 8 lets a country set for consenting alone, so it opens
- * 16–17 in every EEA country whatever its own choice; 13–15 opens only where the threshold is 13 and certain.
+ * The youngest age at which a 13–17 player may see ads (as a child to AdMob: CHILD treatment, rating G), per country
+ * (ISO 3166 alpha-2). Only countries with a basis written down in docs/ADS_AGE.md; any other country, and an unknown
+ * one, is closed to players under 18. User 2026-11-29 (studio standard): the UK only. Until 0.8.5 the US and the UK
+ * opened at 13 and the EEA, CH, CA, JP and KR at 16, with the TEEN treatment and rating T.
  */
 export const TEEN_MIN_AGE: Readonly<Record<string, number>> = {
-  // United States: COPPA covers under 13. United Kingdom: Data Protection Act 2018 s.9 sets 13 (Children's Code:
-  // no profiling by default for under 18, which the TEEN treatment keeps).
-  US: 13, GB: 13,
-  // EU member states and EEA (GDPR Art. 8: 13 to 16 by country; 16 is safe in all of them).
-  AT: 16, BE: 16, BG: 16, HR: 16, CY: 16, CZ: 16, DK: 16, EE: 16, FI: 16, FR: 16, DE: 16, GR: 16, HU: 16, IE: 16,
-  IT: 16, LV: 16, LT: 16, LU: 16, MT: 16, NL: 16, PL: 16, PT: 16, RO: 16, SK: 16, SI: 16, ES: 16, SE: 16,
-  IS: 16, LI: 16, NO: 16,
-  // Switzerland (revFADP, capacity of judgement), Canada (PIPEDA; Quebec Law 25 asks parents under 14), Japan (APPI
-  // guidance: parents for roughly under 15), South Korea (PIPA: parents under 14): 16 is above each.
-  CH: 16, CA: 16, JP: 16, KR: 16,
+  // United Kingdom: Data Protection Act 2018 s.9 sets 13; the Children's Code asks for no profiling by default under
+  // 18, which the CHILD treatment keeps.
+  GB: 13,
 };
 
 /** ISO country from the SIM and the network; null when neither is there or they disagree. */

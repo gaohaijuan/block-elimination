@@ -35,7 +35,7 @@ function fakeAdMob(options: { consent?: 'required' | 'none' | 'blocked' | 'error
       async showPrivacyOptions() { calls.push('privacy'); return state(true, 'OBTAINED', true, true); },
       async reset() { calls.push('reset'); return state(true, 'UNKNOWN', false); },
       async region() { return { sim: 'us', network: 'us' }; },
-      async configure({ treatment }: { treatment: string }) { return { ok: true, rating: 'T', treatment: treatment === 'teen' ? 'TEEN' : 'UNSPECIFIED' }; },
+      async configure({ treatment }: { treatment: string }) { return { ok: true, rating: treatment === 'teen' ? 'G' : 'T', treatment: treatment === 'teen' ? 'CHILD' : 'UNSPECIFIED' }; },
     },
     plugin: {
       async initialize() { calls.push('init'); },

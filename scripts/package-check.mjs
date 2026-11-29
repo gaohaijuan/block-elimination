@@ -76,11 +76,11 @@ try {
   line(`all ${PRODUCTS.length} products`, PRODUCTS.every(p => releaseJs.includes(`"${p.id}"`)));
   line(`version ${version}`, releaseJs.includes(`"${version}"`));
   // Ads by age and country (docs/ADS_AGE.md): the birth-month gate is in; the QA app's test country is not; the ads
-  // SDK carries the TEEN treatment (play-services-ads 25.3.0 or later) and the app sets it.
+  // SDK carries the age treatment (play-services-ads 25.3.0 or later) and the app sets it (teens: CHILD, rating G).
   line('birth-month gate before any ad', releaseJs.includes('wood-blocks.age.v1'));
   line('no age or country test override', !releaseJs.includes('wood-blocks.age-test'));
   const dex = readdirSync(path.join(release, 'base/dex')).map(f => readFileSync(path.join(release, 'base/dex', f), 'latin1')).join('');
-  line('ads SDK with the TEEN age treatment, set by the app', dex.includes('setAgeRestrictedTreatment') && dex.includes('AdConsentPlugin'));
+  line('ads SDK with the age treatment, set by the app', dex.includes('setAgeRestrictedTreatment') && dex.includes('AdConsentPlugin'));
   // Cloud save (docs/MOBILE.md「云存档」): the release carries store-release.json's Play Games project (compared, not printed).
   const games = JSON.parse(readFileSync(new URL('../store-release.json', import.meta.url), 'utf8')).playGamesProjectId;
   line('Play Games project for the cloud save', !!games && readFileSync(path.join(release, 'base/resources.pb'), 'latin1').includes(String(games)));

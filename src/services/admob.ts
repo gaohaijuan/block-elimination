@@ -47,8 +47,8 @@ export type ConsentPlugin = {
   /** The phone's SIM and mobile-network country codes ('' when there is none). */
   region(): Promise<{ sim: string; network: string }>;
   /**
-   * The SDK's request setting for every later request: content rating T, and the TEEN treatment for a teen (keeps
-   * what else is set). Answers what the SDK now holds.
+   * The SDK's request setting for every later request: for a teen the CHILD treatment and content rating G, for an
+   * adult no treatment and rating T (keeps what else is set). Answers what the SDK now holds.
    */
   configure(options: { treatment: AdTreatment }): Promise<{ ok: boolean; rating: string; treatment: string }>;
 };
@@ -86,6 +86,8 @@ export type AdMobSession = {
   /** Bumps on each such change: an ad loaded under an older generation is never shown. */
   generation(): number;
 };
+/** What the SDK must hold for each treatment (AdConsentPlugin.configure): teens as children with rating G, adults T. */
+export const EXPECTED: Record<AdTreatment, { rating: string; treatment: string }> = { teen: { rating: 'G', treatment: 'CHILD' }, adult: { rating: 'T', treatment: 'UNSPECIFIED' } };
 export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin | null, testing: boolean, options: { log?: (step: string) => void; debug?: () => ConsentDebug; gate?: () => Eligibility } = {}): AdMobSession {
   const log = options.log ?? (() => undefined);
   /** Who may see ads now (src/services/ad-eligibility.ts); without a gate (older tests) everyone, as an adult. */
@@ -97,6 +99,9 @@ export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin |
     if (!consent) return;
     const done = await consent.configure({ treatment }).catch(() => null);
     if (!done?.ok) throw new Error('configure');
+    // Read back: the SDK must hold exactly this player's setting, or nothing is requested.
+    const want = EXPECTED[treatment];
+    if (done.rating !== want.rating || done.treatment !== want.treatment) { log(`ads.configure ${treatment} readback rating=${done.rating} treatment=${done.treatment} -> blocked`); throw new Error('configure'); }
     configured = treatment;
     log(`ads.configure ${treatment} -> rating=${done.rating} treatment=${done.treatment}`);
   };
@@ -142,7 +147,8 @@ export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin |
       const treatment = gate().ads ? (gate() as { treatment: AdTreatment }).treatment : 'teen';
       log(`ads.initialize ${treatment}`);
       initialized = configure(treatment)
-        .then(() => plugin.initialize({ initializeForTesting: testing, maxAdContentRating: 'Teen', ...(treatment === 'teen' ? { tagForUnderAgeOfConsent: true } : {}) }))
+        // No old child tags with the age treatment (Google takes the strictest when both are set; the treatment says it).
+        .then(() => plugin.initialize({ initializeForTesting: testing, maxAdContentRating: treatment === 'teen' ? 'General' : 'Teen' }))
         .then(() => { configured = null; return configure(treatment); })
         .catch(error => { initialized = null; configured = null; throw error; });
     }

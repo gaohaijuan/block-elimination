@@ -132,7 +132,7 @@ Free preview of all 8 in-app products (no purchase, no account, repeatable):
 
 - 应用内容 › 目标受众和内容:13–15、16–17、18+(不含 13 岁以下)。游戏首次进主页问一次出生年月(中立、可跳过);未满 13 和未知年龄不初始化广告 SDK。
 - 数据安全:出生年月只存在手机本地(`wood-blocks.age.v1`),不上传、不进云存档,不算"收集";国家取自 SIM/网络,只在本机判定,也不上传。
-- 广告素材上限:代码对所有请求设 T(和 AdMob 后台一致);青少年加 TEEN 待遇(不个性化)。
+- 广告素材上限:成人请求设 T(和 AdMob 后台一致);青少年(0.8.6 起只在英国)按儿童对待:CHILD 待遇 + 素材 G(不个性化、不传广告 ID、不用第三方广告服务)。
 
 ## 8. 还缺的(公司提供)
 1. ~~隐私政策公开网址~~ 已上线(2026-11-28):https://tengda-games-studio.pages.dev/games/block-spree/privacy/en/ 与 /zh/,源文件 store/privacy/。

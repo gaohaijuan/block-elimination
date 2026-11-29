@@ -51,7 +51,7 @@ const installAds = page => page.evaluate(() => {
     },
   };
   const yes = { ok: true, status: 'NOT_REQUIRED', canRequestAds: true, privacyOptions: false };
-  const consent = { cached: async () => yes, update: async () => yes, showIfRequired: async () => yes, showPrivacyOptions: async () => yes, reset: async () => yes, region: async () => ({ sim: 'us', network: 'us' }), configure: async ({ treatment }) => { log.push(`configure ${treatment}`); return { ok: true, rating: 'T', treatment: treatment === 'teen' ? 'TEEN' : 'UNSPECIFIED' }; } };
+  const consent = { cached: async () => yes, update: async () => yes, showIfRequired: async () => yes, showPrivacyOptions: async () => yes, reset: async () => yes, region: async () => ({ sim: 'us', network: 'us' }), configure: async ({ treatment }) => { log.push(`configure ${treatment}`); return { ok: true, rating: treatment === 'teen' ? 'G' : 'T', treatment: treatment === 'teen' ? 'CHILD' : 'UNSPECIFIED' }; } };
   const { createAdMobRewarded, createAdMobSession } = window.__createAdMob;
   const session = createAdMobSession(plugin, consent, true, { log: step => log.push(step) });
   window.__game.options.rewarded = createAdMobRewarded(plugin, 'unit', true, session, step => log.push(step));
