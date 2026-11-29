@@ -5,7 +5,7 @@
  * (src/platform/browser.ts wires them; android CloudSavePlugin.java is the plugin).
  */
 import { CAMPAIGN_STORAGE_KEY, sanitizeCampaign } from './campaign.ts';
-import { ECONOMY_STORAGE_KEY, sanitizeEconomy } from './economy.ts';
+import { ECONOMY_STORAGE_KEY, sanitizeEconomy, trimLedger } from './economy.ts';
 
 /** The saves that are the player's progress (the free preview sets the same ones aside). Settings are not among them. */
 export const BEST_SCORE_KEY = 'wood-blocks.best.v1';
@@ -14,8 +14,11 @@ export const META_KEY = 'wood-blocks.meta.v1';
 export const RUN_KEY = 'wood-blocks.run.v1';
 export const PROGRESS_SAVE_KEYS = [BEST_SCORE_KEY, TUTORIAL_SEEN_KEY, CAMPAIGN_STORAGE_KEY, ECONOMY_STORAGE_KEY, META_KEY, RUN_KEY] as const;
 export type Saves = Partial<Record<string, string | null>>;
-/** What the saved game holds; `dev` names the install that wrote it (absent before 0.9.1). */
-export type CloudCopy = { v: 1; at: number; dev?: string; saves: Saves };
+/**
+ * What the saved game holds; `dev` names the install that wrote it (absent before 0.9.1); `ledger: 2` marks a copy whose
+ * purchase ledger never drops an open order (written by 0.9.9 and later; see withLedger).
+ */
+export type CloudCopy = { v: 1; at: number; dev?: string; ledger?: 2; saves: Saves };
 
 const parse = (raw: string | null | undefined) => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
 
@@ -42,13 +45,36 @@ export function isFresh(saves: Saves): boolean {
   const orders = new Set([...bought.tokens, ...(bought.open ?? [])]).size;
   return progressOf(saves) === 0 && economy.coins === 0 && !tools && !bought.superPack && orders <= (bought.noAds ? 1 : 0);
 }
+/**
+ * The cloud copy's saves to put on this phone, keeping this phone's purchase ledger too, so a restore can never let Play's
+ * report of an order pay it a second time (Codex retest of 0.9.6: a 0.9.4 backup had lost a still-unconsumed order's
+ * token though its coins included it; restoring it paid 600 again). One-time unlocks stay on if either side has them;
+ * the rest of the wallet is the cloud's.
+ * - Every order this phone finished stays on record (Play never reports it again; the record costs nothing).
+ * - An order still open on this phone: kept on record if the copy may have dropped it (no `ledger: 2`: written before
+ *   0.9.9, 0.8.1 included), so it is not paid twice. A copy marked `ledger: 2` never drops an open order, so one it lacks
+ *   came after it: left off, and Play's next report pays it onto the restored wallet (its coins were in the wallet the
+ *   restore replaced).
+ */
+export function withLedger(copy: CloudCopy, local: Saves): Saves {
+  const cloud = copy.saves;
+  if (local[ECONOMY_STORAGE_KEY] == null) return cloud;
+  const theirs = sanitizeEconomy(cloud[ECONOMY_STORAGE_KEY] ?? null), mine = sanitizeEconomy(local[ECONOMY_STORAGE_KEY]).purchases;
+  const known = new Set(theirs.purchases.tokens), mineOpen = new Set(mine.open ?? []);
+  const carried = mine.tokens.filter(token => !mineOpen.has(token) || known.has(token) || copy.ledger !== 2);
+  const tokens = [...new Set([...theirs.purchases.tokens, ...carried])];
+  const open = [...new Set([...(theirs.purchases.open ?? []), ...(mine.open ?? [])])].filter(token => tokens.includes(token));
+  const purchases = { tokens: trimLedger(tokens, open), ...(open.length ? { open } : {}), noAds: theirs.purchases.noAds || mine.noAds, superPack: theirs.purchases.superPack || mine.superPack };
+  if (JSON.stringify(purchases) === JSON.stringify(theirs.purchases)) return cloud;
+  return { ...cloud, [ECONOMY_STORAGE_KEY]: JSON.stringify({ ...theirs, purchases }) };
+}
 /** A saved game's text, or null when it is empty or not ours. */
 export function readCopy(data: string): CloudCopy | null {
   const copy = parse(data);
   if (!copy || copy.v !== 1 || !copy.saves || typeof copy.saves !== 'object') return null;
   const saves: Saves = {};
   for (const key of PROGRESS_SAVE_KEYS) { const value = copy.saves[key]; saves[key] = typeof value === 'string' ? value : null; }
-  return { v: 1, at: Number(copy.at) || 0, ...(typeof copy.dev === 'string' && copy.dev ? { dev: copy.dev } : {}), saves };
+  return { v: 1, at: Number(copy.at) || 0, ...(typeof copy.dev === 'string' && copy.dev ? { dev: copy.dev } : {}), ...(copy.ledger === 2 ? { ledger: 2 as const } : {}), saves };
 }
 const same = (a: Saves, b: Saves) => PROGRESS_SAVE_KEYS.every(key => (a[key] ?? null) === (b[key] ?? null));
 const walletOf = (saves: Saves) => sanitizeEconomy(saves[ECONOMY_STORAGE_KEY] ?? null);
@@ -133,7 +159,7 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
     const saves = store.read(), progress = progressOf(saves);
     // Never wind the cloud back past what it holds, unless the player chose to keep this phone's saves.
     if (isFresh(saves) || (progress < cloudProgress && !keepPhone)) return false;
-    const data = JSON.stringify({ v: 1, at: now(), ...(device ? { dev: device } : {}), saves });
+    const data = JSON.stringify({ v: 1, at: now(), ...(device ? { dev: device } : {}), ledger: 2, saves });
     state.busy = true; changed();
     try {
       await plugin.write({ data, progress, description: options.describe(saves), expected: over });
@@ -156,7 +182,7 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
     // After a conflict the kept copy is compared even if this phone saw it: the other copy was dropped meanwhile.
     if (data === seen && !conflict) return write(data);
     const local = store.read(), action = decide(local, cloud, device);
-    if (action === 'restore' && cloud) { store.replace(cloud.saves); return false; }
+    if (action === 'restore' && cloud) { store.replace(withLedger(cloud, local)); return false; }
     seen = data;
     if (action === 'offer' && cloud) {
       offered = cloud;
@@ -192,7 +218,7 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
       timer = setTimeout(() => { void upload(); }, delay);
     },
     async flush() { return state.signedIn && !state.offer ? upload() : false; },
-    acceptOffer() { if (offered) store.replace(offered.saves); },
+    acceptOffer() { if (offered) store.replace(withLedger(offered, store.read())); },
     // The player chose this phone over the copy offered (`seen`): written over it, unless the cloud changed again since.
     async declineOffer() { state.offer = null; offered = null; keepPhone = true; changed(); return upload(); },
   };

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CAMPAIGN_STORAGE_KEY } from '../src/services/campaign.ts';
 import { ECONOMY_STORAGE_KEY, sanitizeEconomy } from '../src/services/economy.ts';
-import { BEST_SCORE_KEY, createCloudSync, decide, isFresh, progressOf, readCopy, type CloudCopy, type CloudPlugin, type Saves } from '../src/services/cloud-save.ts';
+import { grantPurchase } from '../src/services/purchases.ts';
+import { BEST_SCORE_KEY, createCloudSync, decide, isFresh, progressOf, readCopy, withLedger, type CloudCopy, type CloudPlugin, type Saves } from '../src/services/cloud-save.ts';
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `level-${String(i + 1).padStart(2, '0')}`);
 const saves = (levels: number, coins = 0, best = 0): Saves => ({
@@ -261,8 +262,36 @@ test('coins bought and spent on tools, or any store order on record, is not a ne
   assert.equal(isFresh(noAdsBack), true, '"no ads" Play handed back is still a new install');
 });
 
+test('a restore keeps this phone\'s purchase ledger: an older copy cannot let a still-open order pay twice', async () => {
+  const order = 'still-open-order';
+  const phone: Saves = { ...saves(2), [ECONOMY_STORAGE_KEY]: JSON.stringify({ ...JSON.parse(saves(2, 90_600)[ECONOMY_STORAGE_KEY]!), purchases: { tokens: [order, 'local-only'], open: [order], noAds: true, superPack: false } }) };
+  // A backup further along whose ledger lost the order (0.9.4 trimmed it) though its coins include it.
+  const backup = saves(8, 90_600);
+  const restored = withLedger(copy(backup), phone);
+  const wallet = sanitizeEconomy(restored[ECONOMY_STORAGE_KEY]!);
+  assert.equal(wallet.coins, 90_600, 'the backup\'s wallet');
+  assert.deepEqual(new Set(wallet.purchases.tokens), new Set([order, 'local-only']));
+  assert.deepEqual(wallet.purchases.open, [order]);
+  assert.equal(wallet.purchases.noAds, true);
+  assert.equal(grantPurchase(wallet, { productId: 'coins_600', token: order, state: 'purchased', acknowledged: false }), null, 'Play reporting it again pays nothing');
+  assert.equal(withLedger(copy(backup), {}), backup, 'nothing on the phone: the backup as it is');
+  // A copy from 0.9.9 on never drops an open order: one it lacks was bought on this phone after it, so Play pays it
+  // again onto the restored wallet (its coins went with the wallet the restore replaced). Finished ones stay on record.
+  const newer = sanitizeEconomy(withLedger({ ...copy(backup), ledger: 2 }, phone)[ECONOMY_STORAGE_KEY]!);
+  assert.deepEqual(new Set(newer.purchases.tokens), new Set(['local-only']));
+  assert.equal(newer.purchases.open, undefined);
+  assert.notEqual(grantPurchase(newer, { productId: 'coins_600', token: order, state: 'purchased', acknowledged: false }), null);
+  assert.equal(newer.purchases.noAds, true);
+  // Through the sync loop: choosing the cloud and a new install's restore both carry the ledger over.
+  const h = harness(backup, phone);
+  await h.sync.start();
+  assert.equal(h.sync.state().offer?.kind, 'further');
+  h.sync.acceptOffer();
+  assert.ok(sanitizeEconomy(h.replaced[0][ECONOMY_STORAGE_KEY]!).purchases.tokens.includes(order));
+});
+
 test('a read that met a conflict (the plugin kept the other phone\'s copy) is compared and asked about, never written over', async () => {
-  const mine = { v: 1 as const, at: 1, dev: 'B', saves: withWallet(5, 50) };
+  const mine = { v: 1 as const, at: 1, dev: 'B', ledger: 2 as const, saves: withWallet(5, 50) };
   let data = JSON.stringify(mine), conflict = false, other = '';
   const writes: string[] = [];
   const plugin: CloudPlugin = {
