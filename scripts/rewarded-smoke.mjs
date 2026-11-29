@@ -42,7 +42,6 @@ const installAds = page => page.evaluate(() => {
         setTimeout(() => emit('onRewardedVideoAdDismissed', {}), 60);
       }, 40));
     },
-    async prepareInterstitial() {}, async showInterstitial() {},
     // JSExport's generated object: the handle comes back at once.
     addListener(event, fn) {
       if (!listeners.has(event)) listeners.set(event, new Set());

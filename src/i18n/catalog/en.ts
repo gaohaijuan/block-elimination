@@ -317,7 +317,6 @@ const catalog: readonly string[] = [
   "Super Pack",
   "{0} Coins + {1} Items",
   "No Ads",
-  "No ad breaks",
   "Instant rewards",
   "Coin Packs",
   "{0} Coins",

@@ -12,15 +12,15 @@
   - `tests/testing.test.ts` 检查开关逻辑和构建产物。
 - **激励视频**:`src/services/admob.ts`,通过原生桥调用 `@capacitor-community/admob`。只有“看完得奖励、再关闭”才算完成,中途关闭算取消,加载失败算不可用;测试在 `tests/admob.test.ts`。
   - **0.6.4 修复(红米 601:看完 +1 格广告不解锁)**:游戏不引入 `@capacitor/core`,用的是安卓生成的 `window.Capacitor.Plugins.AdMob`(JSExport),它的 `addListener` **直接返回 `{remove}`,不是 Promise**。旧代码 `addListener(...).then(...)` 在第一个监听后就抛错,只注册上“发奖励”,“关闭/展示失败”都没注册,请求立刻返回 error(日志:Reward 之后 Dismissed 报 "No listeners found")。插屏同样从没展示过。现在两种形态都 `await`,三个监听注册齐了才加载和展示;关闭时还没收到奖励就再等 0.4 秒接迟到的奖励;每次请求结束都移除自己的监听。+1 格解锁后立即存进进行中关卡(冷启仍开着)。
-  - 回归:`tests/admob.test.ts`、`tests/interstitial.test.ts` 的仿插件改成安卓的同步 `{remove}` 形态(旧代码会失败),外加 Promise 形态;`npm run test:rewarded` 用真实网关 + 仿原生插件 + 真实点击跑 +1 格(看完解锁、冷启保留、只发一次;提前关闭/展示失败不发)、任务 3 倍、签到双倍、商城免费金币。
+  - 回归:`tests/admob.test.ts`的仿插件(1.1.1 起没有插屏测试)改成安卓的同步 `{remove}` 形态(旧代码会失败),外加 Promise 形态;`npm run test:rewarded` 用真实网关 + 仿原生插件 + 真实点击跑 +1 格(看完解锁、冷启保留、只发一次;提前关闭/展示失败不发)、任务 3 倍、签到双倍、商城免费金币。
   - 调试包只用 Google 公开的**测试**广告:App ID `ca-app-pub-3940256099942544~3347511713`,激励视频位 `ca-app-pub-3940256099942544/5224354917`。正式 ID 填在 `store-release.json`,只进正式包(见下面「正式包」)。
 - **隐私同意(0.5.1 起)**:Google UMP 3.2.0(`play-services-ads` 24.7.0 解析到的版本),经应用自带的原生插件 `AdConsentPlugin.java`(`window.Capacitor.Plugins.AdConsent`)调用;AdMob 插件自带的同意接口在更新失败时拿不到 SDK 存的资格,所以不用。门控在 `createAdMobSession`(`src/services/admob.ts`),测试在 `tests/admob.test.ts`:
   - 每次启动先更新同意信息(不挡游戏,离线也能直接玩教学);更新成功后调 `loadAndShowConsentFormIfRequired`,只在 UMP 认为需要时弹表。
-  - 只有 `canRequestAds` 为真才初始化广告 SDK、加载激励和插屏。更新或表单失败时只用 SDK 自己存的资格(`canRequestAds()`);状态未知或不允许就**零广告请求**,看视频提示“视频暂不可用”,下一次看视频时再试更新。
+  - 只有 `canRequestAds` 为真才初始化广告 SDK、加载激励视频(1.1.1 起没有插屏)。更新或表单失败时只用 SDK 自己存的资格(`canRequestAds()`);状态未知或不允许就**零广告请求**,看视频提示“视频暂不可用”,下一次看视频时再试更新。
   - 更新成功但不允许(拒绝)时隐藏看视频入口,直到“隐私选项”改了选择;隐私选项入口按 `privacyOptionsRequirementStatus` 出现在设置里,改完立刻按新状态放行或拦截。
   - 隐私政策:0.7.8 起设置页有「隐私政策」一行,打开 https://tengda-games-studio.pages.dev/games/block-spree/privacy/en/(`store-release.json` 的 `privacyPolicyUrl`)。
   - **测试包诊断**(只在调试包,Google 测试广告位):设置 →“广告同意诊断”。显示 UMP 状态、canRequestAds、隐私选项需要与否、上次结果和错误码,以及同意和广告请求的先后记录(不含任何 ID,也写到 logcat `[ads]`)。可选测试地区(真实网络 / EEA / 其他地区 / 美国受管州,UMP debugGeography)、模拟更新失败或表单失败,以及重置同意后重查。地区覆盖和重置只在可调试的包里生效,正式包的原生插件忽略它们,JS 也不传。
-- **插屏**:规则见 SYSTEMS.md §6;测试位 `ca-app-pub-3940256099942544/1033173712`。
+- **插屏**:1.1.1 起不做(用户 2026-11-29,SYSTEMS.md §6);`store-release.json` 不再有插屏广告位。
 - **内购**:`@capgo/native-purchases` 7.19.3(Play 结算库 8.3)。商品表与规则见 SYSTEMS.md §5;Play 后台按表建一次性商品(id 必须一字不差;1.0.8 起在售 6 个,49.99/99.99 两档已停用)。电脑预览用假结算(立即成功)。**0.5.5 起所有结算调用排队、一次一个**(`src/services/billing.ts`):插件只有一个共用的 BillingClient,每次调用都会新开一个、关掉正在用的,用完再关掉共用的那个;查价格和查已购同时发出就会互相断连。503 红米冷启和进“金币礼包”时,八项都“暂不可用”,原因就是查商品收到 -1“Service connection is disconnected”。现在规则是:
   - 查询失败,原样再问一次;
   - 购买不重试;
@@ -40,7 +40,7 @@
 
   回归测试:`tests/billing-concurrency.test.ts` 和 `npm run test:store` 第 9 段。第 9 段覆盖五种情况:已付款但报取消(订单 1.5 秒后才列出)、回调丢失、真取消、待付款后批准、正常购买,外加重复回前台、两次恢复、切后台。去掉这次的改动,第 9 段会在等 +600 时超时。
 - **数据统计**(0.7.9 起):Firebase 项目 `block-spree-660c6`(独立于 Play 游戏服务的 Cloud 项目,删 Firebase 不会连带删云存档登录),登记了正式包 `com.tengdagames.blockspree` 和测试包 `dev.blockspree.debug` 两个应用;插件 `@capacitor-firebase/analytics` 7.5.0,统计库 23.2.0(`variables.gradle`)。
-  - 埋点(`src/services/analytics.ts`):level_start / level_end / endless_end / tutorial_begin / tutorial_complete / ad_rewarded / reward_granted / ad_interstitial / shop_open / purchase_granted;不带个人信息,不设用户 ID。
+  - 埋点(`src/services/analytics.ts`):level_start / level_end / endless_end / tutorial_begin / tutorial_complete / ad_rewarded / reward_granted / shop_open(ad_interstitial 1.1.1 起没有) / purchase_granted;不带个人信息,不设用户 ID。
   - **工作室统一口径(2026-11-29,1.0.9 起)**:level_start、level_end 带 `level_name`(`level_<关号>`)和 `success`(过关 1、失败 0,Firebase 的 SUCCESS 是整数),原有 level/result/score/stars 照留;有教学就记 tutorial_begin / tutorial_complete;激励广告分两条:`ad_rewarded`(视频结果 completed/cancelled/unavailable/busy/error)和 `reward_granted`(奖励真正发到存档后才记,`placement` 同上,`via` = video / no_ads,买了去广告不看视频直接领也记);广告展示只靠 AdMob SDK 的 ad_impression,ad_interstitial 是自定义名,不重复。
   - **已知:新装用户的教学事件收不到**。第一次打开直接进教学局,年龄题在主页上(教学后才出现),按已批准的规则答前不收集、事件不排队,所以 tutorial_begin / tutorial_complete 只有在答过年龄的情况下才发(统计冒烟第 6 段)。要看教学漏斗只能把年龄题挪到教学之前,属产品决定,未改。AdMob 已关联 Firebase 并开了展示层级收入,广告 SDK 自动记 ad_impression(含估算收入)。
   - **谁被统计**和广告同一规则:`adGate.eligibility().ads` 为真才开(年龄未知、未满 13、所在国没规则的青少年都不收集,事件直接丢弃不排队);回到前台国家变了立即跟着开关。清单里默认关收集、关 ADID、拒绝广告存储/广告用户数据/广告个性化,开启前再把三项广告同意设为拒绝,统计永不用于广告。
@@ -97,10 +97,10 @@
 公司给的正式信息只填一个文件 `store-release.json`(仓库根目录,不是密钥,可以提交):
 ```
 { "packageName": "com.xxx.blockspree", "admobAppId": "ca-app-pub-<16位>~<10位>",
-  "rewardedUnitId": "ca-app-pub-<16位>/<10位>", "interstitialUnitId": "ca-app-pub-<16位>/<10位>",
+  "rewardedUnitId": "ca-app-pub-<16位>/<10位>",
   "privacyPolicyUrl": "https://…" }
 ```
-AdMob 用公司现有账号,方块消除单独建 Android 应用和两个广告位(激励视频、插屏)。
+AdMob 用公司现有账号,方块消除单独建 Android 应用和两个广告位(激励视频、插屏);1.1.1 起只用激励视频。
 `privacyPolicyUrl` 可先不填:填了(须 https 公开网址,格式不对 `build:release` 报错)调试包和正式包的设置页就多一行「隐私政策」,点开交给手机浏览器(Capacitor 把应用外的网址转给系统),游戏本身不跳走;网页版和微信版不显示。
 
 | | 调试包 `npm run mobile:apk` | 正式包 `npm run mobile:release` |

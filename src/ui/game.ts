@@ -10,7 +10,6 @@ import { getNextLevelIndex, isLevelUnlocked, markLessonSeen, markLevelComplete, 
 import { completeLevel, rateLevelStars, consumeInventory, doubleReward, grantInventory, purchaseInventory, sanitizeEconomy, TOOL_PRICES, type CompletionReward, type EconomyState, type InventoryKind } from '../services/economy';
 import { levelName, type AnalyticsGateway, type AnalyticsParams } from '../services/analytics';
 import { claimTask, recordTask, sanitizeTasks, taskOrder, tasksBadge, tasksFor, TASK_COINS, TASK_VIDEO_TIMES, type TaskKind } from '../services/tasks';
-import { adShown, countBreak, interstitialDue, startPacing, type AdPacing, type InterstitialGateway } from '../services/interstitial';
 import type { CloudState } from '../services/cloud-save';
 import { closePurchase, coinBonus, COIN_PACKS, grantPurchase, hasPurchase, onSale, reopenPurchase, productDef, PRODUCTS, superPackLeft, type BillingGateway, type ProductId, type Purchase, type StorePrice } from '../services/purchases';
 import type { AdDiagnostics, ConsentDebug } from '../services/admob';
@@ -85,8 +84,6 @@ type Options = {
   ageGate?: { state(): 'ask' | 'answered' | 'skipped'; answer(year: number, month: number): void; skip(): void };
   /** When owned purchases are asked again after a purchase that was not delivered (ms after it); PURCHASE_CHECKS_MS. */
   purchaseChecksMs?: readonly number[];
-  /** Store app: interstitials between results (src/services/interstitial.ts). */
-  interstitial?: InterstitialGateway;
   /** Store app: play events (src/services/analytics.ts). */
   analytics?: AnalyticsGateway;
   /** Store app: Google UMP privacy options (a settings entry appears when the region requires it). */
@@ -267,7 +264,6 @@ export class GameApp {
   private reconciling = false;
   private reconcileAgain = false;
   private purchaseChecks: ReturnType<typeof setTimeout>[] = [];
-  private adPacing: AdPacing = startPacing(Date.now());
   /** This run already counted toward the "play N games" task. */
   private taskRunNoted = false;
   private sessionVersion = 0;
@@ -1290,7 +1286,6 @@ export class GameApp {
     if (this.testConvenience || this.noAds) return Promise.resolve('completed');
     if (!this.options.rewarded) return Promise.resolve('unavailable');
     return this.options.rewarded.request(kind).then(result => {
-      if (result === 'completed') this.adPacing = adShown(Date.now());
       this.track('ad_rewarded', { placement: kind, result });
       return result;
     });
@@ -2909,18 +2904,8 @@ export class GameApp {
     if (this.state.status === 'won' || index === 1) void this.leaveResult(() => this.reset());
     else this.openPower('revive');
   }
-  /** Leaving a result screen is the only moment an interstitial may play; the action runs after it closes. */
-  private async leaveResult(action: () => void) {
-    this.adPacing = countBreak(this.adPacing);
-    const ad = this.options.interstitial, now = Date.now();
-    if (ad && interstitialDue(this.adPacing, this.campaignProgress.completed.length, now, this.noAds)) {
-      this.rewardBusy = true; this.sound.suspend(); this.invalidate();
-      try { if (await ad.show()) { this.adPacing = adShown(Date.now()); this.track('ad_interstitial'); } } catch { /* No ad: carry on. */ }
-      finally { this.rewardBusy = false; if (!this.paused) this.sound.resume(); }
-      if (this.disposed) return;
-    }
-    action();
-  }
+  /** Leaving a result screen (user 2026-11-29: no interstitial ads; 0.5.0–1.1.0 could show one here). */
+  private async leaveResult(action: () => void) { action(); }
   private drawModal() {
     const won = this.state.status === 'won';
     if (this.levelDefinition) { this.drawLevelResult(won); return; }
@@ -4297,10 +4282,9 @@ export class GameApp {
           this.pageArt.fit(c, 'art_no_ads', card.x + 84, card.y + card.h / 2, 130, 92);
           this.line(card.x + 164, card.y + 14, card.x + 164, card.y + card.h - 14, C.rule, 2);
           this.text(tx('去广告'), card.x + 268, card.y + 22, 22, C.ink, 'center', 800, 190);
-          [tx('不再播放插屏广告'), tx('看视频的奖励直接领取')].forEach((line, i) => {
-            this.pageArt.fit(c, 'icon_check', card.x + 186, card.y + 50 + i * 20, 16, 14);
-            this.text(line, card.x + 198, card.y + 50 + i * 20, 13, C.ink, 'left', 800, 170);
-          });
+          // One benefit since 1.1.1 (no interstitials any more): rewarded entries pay out without a video.
+          this.pageArt.fit(c, 'icon_check', card.x + 186, card.y + 56, 16, 14);
+          this.text(tx('看视频的奖励直接领取'), card.x + 198, card.y + 56, 13, C.ink, 'left', 800, 170);
           moss('no_ads', { x: card.x + 196, y: card.y + 82, w: 150, h: 36 });
           y += card.h + 10;
         }

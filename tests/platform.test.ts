@@ -355,7 +355,7 @@ function browserStorageHarness(storedCampaign?: unknown, failStorage = false, st
     GameApp: class { constructor(options: any) { instances.push({ options }); } },
     createUnavailableRewarded: () => ({}), CAMPAIGN_STORAGE_KEY, sanitizeCampaign, ECONOMY_STORAGE_KEY, sanitizeEconomy, createUnavailableLeaderboard, isBrowserTestUnlock, isBrowserTestConvenience,
     detectLocale, isLocale, LOCALE_STORAGE_KEY, setLocale, t, LEVELS, BUNDLED_FONTS, bundledFamily, hasBundledFont, markBundledFont, BEST_SCORE_KEY, TUTORIAL_SEEN_KEY, META_KEY, RUN_KEY, PROGRESS_SAVE_KEYS, createCloudSync, PRODUCTS, navigator: { language: 'zh-CN' },
-    STORE_BUILD: false, nativeAdMob: () => null, createAdMobRewarded: () => ({}), nativePurchases: () => null, createPlayBilling: () => ({}), createPreviewBilling: () => undefined, nativeAnalytics: () => null, createAdMobSession: () => ({}), createAdMobInterstitial: () => ({}),
+    STORE_BUILD: false, nativeAdMob: () => null, createAdMobRewarded: () => ({}), nativePurchases: () => null, createPlayBilling: () => ({}), createPreviewBilling: () => undefined, nativeAnalytics: () => null, createAdMobSession: () => ({}),
     document: { documentElement: {}, querySelector: (selector: string) => selector === '#game' ? canvas : { appendChild() {} }, querySelectorAll: () => [], addEventListener() {}, createElement: () => ({ style: {}, setAttribute() {} }) },
     window: { devicePixelRatio: 1, addEventListener() {} },
     localStorage: {

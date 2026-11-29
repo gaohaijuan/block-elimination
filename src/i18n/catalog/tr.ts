@@ -317,7 +317,6 @@ const catalog: readonly string[] = [
   "Süper paket",
   "{0} altın + {1} öğe",
   "Reklamsız",
-  "Ara reklam yok",
   "Anında ödüller",
   "Altın paketleri",
   "{0} altın",

@@ -317,7 +317,6 @@ const catalog: readonly string[] = [
   "Gói siêu hời",
   "{0} xu + {1} vật phẩm",
   "Không quảng cáo",
-  "Không quảng cáo chen ngang",
   "Nhận thưởng ngay",
   "Gói xu",
   "{0} xu",

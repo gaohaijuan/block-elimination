@@ -36,7 +36,7 @@
 | 项目 | 填什么 |
 |---|---|
 | 隐私政策 | ★ 公司放到公开网址后填入;同一网址写进 `store-release.json` 的 `privacyPolicyUrl`(须 https,`build:release` 会检查),应用设置页随即出现「隐私政策」一行,点开用手机浏览器打开。草稿:`docs/privacy-policy.md`(英文) |
-| 广告 | **含广告**(激励视频 + 插屏) |
+| 广告 | **含广告**(只有激励视频;1.1.1 起没有插屏,801 还带插屏,“含广告”照旧勾) |
 | 应用访问权限 | 全部功能无需特殊权限(没有登录) |
 | 内容分级(IARC 问卷) | 类别“游戏 → 益智/解谜”。暴力、恐怖、性、粗口、毒品酒精、低俗幽默:全否;模拟赌博:否;**可用真钱购买的随机物品:否**(三星宝箱随机给 1 个道具,但只能靠玩出来,不能买);用户之间交流或分享内容:否;分享位置:否;**数字商品购买:是**;不受限的上网:否。预计结果:Everyone / PEGI 3 / IARC 3+,附“应用内购买” |
 | 目标受众 | ★ 建议勾 **13–15、16–17、18 岁以上**,不勾 13 岁以下;“商店资料是否可能意外吸引儿童”选否。勾了 13 岁以下就要走“家庭”政策:只能投放面向儿童的广告、不能用广告 ID,广告收入明显下降,代码也要改 |
@@ -78,7 +78,7 @@
 | coins_7500 | 7,500 Coins | 7,500 coins for boosters and life refills in Block Spree. | 7500 金币 | 9.99 |
 | coins_15500 | 15,500 Coins | 15,500 coins for boosters and life refills in Block Spree. | 15500 金币 | 19.99 |
 | super_pack | Super Pack | 3,000 coins + 5 Hint, 5 Rotate, 5 Swap, 3 Bomb and 3 Bulldozer. New-player offer, available for 72 hours after first launch. Once per save. | 3000 金币 + 提示/旋转/换块各 5 + 炸弹/推土机各 3。首次启动后 72 小时内的新手优惠。每份存档限购一次 | 4.99 |
-| no_ads | No Ads | Removes interstitial ads. Rewards that need a video are granted instantly. Restore it with the same Google Play account. | 去掉插屏广告;需要看视频的奖励直接领取;用同一个 Google Play 账号可恢复 | 3.99 |
+| no_ads | No Ads | Rewards that need a video are granted instantly, no video needed. Restore it with the same Google Play account.(1.1.1 起的说明;后台现在仍是旧句 "Removes interstitial ads. …",送 1.1.1 时改) | 去掉插屏广告;需要看视频的奖励直接领取;用同一个 Google Play 账号可恢复 | 3.99 |
 
 - **已下架(用户 2026-11-29)**:coins_41500(49.99)、coins_89000(89000 金币,99.99)。后台两件的购买选项已「停用」(状态「无效」,有效购买选项 0),商品保留不删(删了 id 永远不能再用,停用随时可恢复)。游戏 1.0.8 起不显示、不查价;此前已付或待付款的这两种订单照样到账并 consume(`purchases.ts` 的 `RETIRED`)。801(0.8.1)还带这两张卡,Play 查不到价格就显示“暂不可用”、按钮置灰,点不了。
 
@@ -92,8 +92,8 @@ Free preview of all 6 in-app products (no purchase, no account, repeatable):
    The game now plays on a temporary copy of your save. Nothing is charged.
 3. Every product button now reads "Get Free". Tap any of the 6 products (Super Pack,
    No Ads, 600 / 3,400 / 7,500 / 15,500 Coins). Coins and boosters
-   are added at once, exactly as after a purchase. No Ads stops interstitial ads and
-   makes every "watch a video" reward free.
+   are added at once, exactly as after a purchase. No Ads makes every
+   "watch a video" reward free.
 4. Play any level to see the effect (coins in the top bar, boosters in the bottom row,
    no ads with No Ads).
 5. To finish, tap "Exit Preview" on the card at the top of "Coins & Packs" (or close
@@ -106,7 +106,7 @@ Free preview of all 6 in-app products (no purchase, no account, repeatable):
    - 金币:过关奖励、每日任务、每日签到、商城“免费金币”(看视频);
    - 道具:用金币买,或看视频领。
    商城 → Coins & Packs 里点任一商品,都会弹出 Google Play 付款页,显示商品名和当地价格;直接关掉,不扣钱也不发货。
-   只有买了“去广告”之后的状态(没有插屏、看视频的奖励直接领)看不到,要靠购买或第 2 条的兑换码。
+   只有买了“去广告”之后的状态(看视频的奖励直接领)看不到,要靠购买或第 2 条的兑换码。
 2. **Play 优惠码(一次性兑换码)**。
    - 怎么建:Play 后台 → 营利 → 推广代码(菜单名以后台为准),给 8 个一次性商品各建一次性兑换码。
    - 限制:每季度一共 500 个,季末作废;商品必须是“有效”状态。

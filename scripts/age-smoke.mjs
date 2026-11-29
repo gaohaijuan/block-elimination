@@ -45,7 +45,6 @@ async function open({ local = {}, country = 'us' } = {}) {
       async initialize(options) { calls.push(`initialize ${options.maxAdContentRating}${options.tagForUnderAgeOfConsent ? ' TFUA' : ''}`); },
       async prepareRewardVideoAd() { calls.push('load rewarded'); },
       showRewardVideoAd() { calls.push('show rewarded'); emit('onRewardedVideoAdReward'); emit('onRewardedVideoAdDismissed'); return Promise.resolve({}); },
-      async prepareInterstitial() { calls.push('load interstitial'); }, async showInterstitial() { calls.push('show interstitial'); emit('interstitialAdDismissed'); },
       addListener(event, fn) { listeners.set(event, [...(listeners.get(event) ?? []), fn]); return { remove: async () => listeners.set(event, (listeners.get(event) ?? []).filter(f => f !== fn)) }; },
     };
     const consent = {
@@ -53,13 +52,11 @@ async function open({ local = {}, country = 'us' } = {}) {
       region: async () => ({ sim: window.__country, network: '' }),
       configure: async ({ treatment }) => { calls.push(`configure ${treatment}`); return { ok: true, rating: treatment === 'teen' ? 'G' : 'T', treatment: treatment === 'teen' ? 'CHILD' : 'UNSPECIFIED' }; },
     };
-    const { createAdMobRewarded, createAdMobSession, createAdMobInterstitial } = window.__createAdMob, { gate, listen } = window.__adGate;
+    const { createAdMobRewarded, createAdMobSession } = window.__createAdMob, { gate, listen } = window.__adGate;
     const session = createAdMobSession(plugin, consent, true, { gate: gate.eligibility });
-    const g = window.__game, interstitial = createAdMobInterstitial(plugin, 'unit', true, session);
+    const g = window.__game;
     g.options.rewarded = createAdMobRewarded(plugin, 'unit', true, session);
-    g.options.interstitial = interstitial;
-    listen(() => { session.refresh(); interstitial.preload(); });
-    interstitial.preload();
+    listen(() => session.refresh());
     window.__ads = { calls, gate, session };
   });
   await page.waitForTimeout(100);
@@ -125,12 +122,11 @@ try {
   const teen = await calls(page);
   assert.deepEqual(teen.slice(0, 4), ['consent', 'configure teen', 'initialize General', 'configure teen'], `set before the SDK: ${teen.join(' | ')}`);
   assert.ok(teen.indexOf('load rewarded') > teen.lastIndexOf('configure teen'));
-  // Back from the background in Germany: a 14-year-old there may not see ads; the loaded interstitial is dropped.
+  // Back from the background in Germany: a 14-year-old there may not see ads; nothing is requested.
   await page.evaluate(() => { window.__country = 'de'; window.__ads.calls.length = 0; Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); });
   await page.waitForTimeout(150);
   assert.equal(await adsOn(page), false);
   assert.equal(await request(page), 'unavailable');
-  assert.equal(await page.evaluate(() => window.__game.options.interstitial.show()), false);
   assert.deepEqual(await calls(page), [], 'nothing loads or shows after the change');
   await page.close();
 
@@ -180,7 +176,7 @@ try {
   await page.close();
 
   assert.deepEqual(errors, []);
-  console.log('Age smoke passed: asked once (new install and old save) with nothing picked, skip and settings answer, an answer kept; unknown and under 13 start nothing; a teen in the UK is set as a child with rating G before the SDK; teens in the US and India get none; a country change on return drops ads and the loaded interstitial; no rule (IN) means none; adults get rating T; No Ads stays free.');
+  console.log('Age smoke passed: asked once (new install and old save) with nothing picked, skip and settings answer, an answer kept; unknown and under 13 start nothing; a teen in the UK is set as a child with rating G before the SDK; teens in the US and India get none; a country change on return drops ads; no rule (IN) means none; adults get rating T; No Ads stays free.');
 } finally {
   await browser?.close();
   server.close();

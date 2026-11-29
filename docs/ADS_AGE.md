@@ -39,10 +39,10 @@
 
 ## 4. 执行顺序(资格先于一切)
 
-1. 启动:读国家 → 判资格。**不放行就到此为止**:不做 UMP、不初始化 SDK、不预加载插屏,所有激励入口隐藏(去广告的仍免看可领)。广告 SDK 在启动时一点都不跑:清单用 `tools:node="remove"` 去掉它自带的 `MobileAdsInitProvider`,也去掉 `ACCESS_ADSERVICES_AD_ID/ATTRIBUTION/TOPICS` 三个权限(0.8.5 起,工作室自查清单;`npm run mobile:check` 两个包都查)。
+1. 启动:读国家 → 判资格。**不放行就到此为止**:不做 UMP、不初始化 SDK,所有激励入口隐藏(去广告的仍免看可领)。广告 SDK 在启动时一点都不跑:清单用 `tools:node="remove"` 去掉它自带的 `MobileAdsInitProvider`,也去掉 `ACCESS_ADSERVICES_AD_ID/ATTRIBUTION/TOPICS` 三个权限(0.8.5 起,工作室自查清单;`npm run mobile:check` 两个包都查)。
 2. 放行:UMP 更新 → 需要时弹同意表单 → `canRequestAds` 才继续。同意流程可能要等一阵(表单、网络),期间资格变了(改了生日、换了国家)就不再初始化 SDK:初始化前、写完设置后各再查一次资格(0.9.3 起;之前等完同意就直接初始化一次)。
 3. 初始化前 `configure`(青少年 G + CHILD,成人 T),AdMob 插件 `initialize` 时再带 `maxAdContentRating`(青少年 General、成人 Teen;0.8.6 起不再带 `tagForUnderAgeOfConsent`,不和新的年龄待遇混用),初始化后再 `configure` 一次(插件的 initialize 会整份覆盖设置)。之后**每次请求前**核对设置与当前资格一致,不一致先重设。
-4. 资格变化(补答年龄、过生日、回前台国家变了):代数 +1;**之前加载好的插屏、加载中的激励视频一律丢弃不展示**;不再放行就回到第 1 步状态。
+4. 资格变化(补答年龄、过生日、回前台国家变了):代数 +1;**加载中的激励视频一律丢弃不展示(1.1.1 起没有插屏)**;不再放行就回到第 1 步状态。
 
 ## 5. 依赖(0.7.6 实际)
 

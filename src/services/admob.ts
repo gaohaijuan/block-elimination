@@ -5,7 +5,6 @@
  * settles when the ad is dismissed ('completed' when the reward came first, otherwise 'cancelled').
  */
 import type { RewardedGateway, RewardPlacement, RewardResult } from './rewarded';
-import type { InterstitialGateway } from './interstitial';
 import type { AdTreatment, Eligibility } from './ad-eligibility';
 
 const LOAD_TIMEOUT_MS = 30_000;
@@ -15,8 +14,6 @@ const LATE_REWARD_MS = 400;
 type Handle = { remove(): Promise<void> | void };
 type AdMobPlugin = {
   initialize(options?: { initializeForTesting?: boolean; maxAdContentRating?: 'General' | 'ParentalGuidance' | 'Teen' | 'MatureAudience'; tagForUnderAgeOfConsent?: boolean }): Promise<void>;
-  prepareInterstitial(options: { adId: string; isTesting?: boolean }): Promise<unknown>;
-  showInterstitial(): Promise<void>;
   prepareRewardVideoAd(options: { adId: string; isTesting?: boolean }): Promise<unknown>;
   showRewardVideoAd(): Promise<unknown>;
   /**
@@ -249,45 +246,6 @@ export function createAdMobRewarded(plugin: AdMobPlugin, unitId: string, testing
   return { request, dispose() { disposed = true; } };
 }
 
-/** Kept loaded in the background; show() never waits for a network load (no ad ready = the game just continues). */
-export function createAdMobInterstitial(plugin: AdMobPlugin, unitId: string, testing: boolean, session: AdMobSession, log: (step: string) => void = () => undefined): InterstitialGateway & { preload(): void } {
-  let loaded = false, loading: Promise<void> | null = null, active = false, loadedIn = -1;
-  const preload = () => {
-    if (loaded || loading) return;
-    const asked = session.generation();
-    loading = session.start().then(() => {
-      // The answer changed while starting: this load is not made (the change itself preloads again).
-      if (asked !== session.generation() || !session.allowed()) { log('interstitial: skipped, eligibility changed'); return; }
-      log('interstitial: load');
-      const generation = session.generation();
-      return plugin.prepareInterstitial({ adId: unitId, isTesting: testing }).then(() => { loaded = true; loadedIn = generation; log('interstitial: loaded'); }, () => log('interstitial: no fill'));
-    }, () => log('interstitial: skipped, ads not allowed')).finally(() => { loading = null; });
-  };
-  async function show(): Promise<boolean> {
-    if (active) return false;
-    // Loaded before the age or country answer changed: dropped, never shown.
-    if (loaded && loadedIn !== session.generation()) { loaded = false; log('interstitial: dropped, eligibility changed'); }
-    if (!loaded) { preload(); return false; }
-    // Privacy options, the age or the country may have withdrawn eligibility since the ad loaded.
-    if (!session.allowed()) { log('interstitial: not shown, ads not allowed'); return false; }
-    active = true; loaded = false;
-    log('interstitial: show');
-    const handles: Handle[] = [];
-    try {
-      const shown = await new Promise<boolean>(resolve => {
-        Promise.all([listen(plugin, handles, 'interstitialAdDismissed', () => resolve(true)), listen(plugin, handles, 'interstitialAdFailedToShow', () => resolve(false))])
-          .then(() => plugin.showInterstitial()).catch(() => resolve(false));
-      });
-      log(shown ? 'interstitial: dismissed' : 'interstitial: failed to show');
-      return shown;
-    } finally {
-      active = false;
-      for (const handle of handles) try { await handle.remove(); } catch { /* best effort */ }
-      preload();
-    }
-  }
-  return { show, preload };
-}
 
 /** Test builds: the consent and ad steps in order, timed from launch. Only states and steps, never an ID. */
 export function createAdLog(now: () => number = Date.now, max = 80) {

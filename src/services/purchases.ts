@@ -23,7 +23,8 @@ export const PRODUCTS: readonly ProductDef[] = [
   // New-player offer (SUPER_PACK_HOURS after the first launch), one per save: consumed like coins and hidden once
   // bought, so nothing is granted twice on restore.
   { id: 'super_pack', coins: 3000, items: { hint: 5, rotate: 5, refresh: 5, bomb: 3, bulldozer: 3 }, consumable: true, usd: 4.99 },
-  // No interstitials, and rewarded entries pay out at once without a video. Restored from the store on a new install.
+  // Rewarded entries pay out at once without a video (the game shows no interstitials since 1.1.1; before, No Ads
+  // also turned those off). Restored from the store on a new install.
   { id: 'no_ads', coins: 0, consumable: false, usd: 3.99 },
 ];
 /**

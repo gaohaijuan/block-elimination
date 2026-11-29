@@ -14,8 +14,8 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // versionName follows package.json; versionCode = major*10000 + minor*100 + patch.
-        versionCode 10100
-        versionName "1.1.0"
+        versionCode 10101
+        versionName "1.1.1"
         manifestPlaceholders = [admobAppId: 'ca-app-pub-3940256099942544~3347511713']
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
@@ -57,7 +57,7 @@ tasks.register('checkStoreRelease') {
         def appId = storeRelease.admobAppId ?: ''
         if (!(appId ==~ /ca-app-pub-\d{16}~\d{10}/) || appId.contains(googleTestPublisher)) problems << "admobAppId '${appId}' in store-release.json"
         def web = webBundle.exists() ? webBundle.text : ''
-        if (!web || web.contains(googleTestPublisher) || !web.contains(storeRelease.rewardedUnitId ?: '-') || !web.contains(storeRelease.interstitialUnitId ?: '-')) problems << 'web bundle is not the release build: run npm run build:release, then npx cap sync android'
+        if (!web || web.contains(googleTestPublisher) || !web.contains(storeRelease.rewardedUnitId ?: '-')) problems << 'web bundle is not the release build: run npm run build:release, then npx cap sync android'
         // Firebase Analytics (docs/MOBILE.md「数据统计」): the config is kept out of the public repo, so a release
         // without it would ship silently unmeasured.
         def services = file('google-services.json')

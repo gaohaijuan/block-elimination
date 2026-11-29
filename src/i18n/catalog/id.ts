@@ -317,7 +317,6 @@ const catalog: readonly string[] = [
   "Paket super",
   "{0} koin + {1} item",
   "Tanpa iklan",
-  "Tanpa jeda iklan",
   "Hadiah langsung",
   "Paket koin",
   "{0} koin",

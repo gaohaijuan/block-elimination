@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ageOn, bandOf, createAdGate, eligibility, readAge, regionOf, TEEN_MIN_AGE, type AgeRecord } from '../src/services/ad-eligibility.ts';
-import { createAdMobInterstitial, createAdMobRewarded, createAdMobSession, type ConsentPlugin } from '../src/services/admob.ts';
+import { createAdMobRewarded, createAdMobSession, type ConsentPlugin } from '../src/services/admob.ts';
 
 const day = new Date(2026, 10, 28); // 28 November 2026
 const born = (year: number, month: number): AgeRecord => ({ v: 1, year, month, at: 0 });
@@ -92,7 +92,6 @@ function stand(answer: { ads: boolean; treatment?: 'teen' | 'adult' }) {
   const listeners = new Map<string, (() => void)[]>(), emit = (event: string) => setTimeout(() => (listeners.get(event) ?? []).forEach(fn => fn()), 1);
   const plugin = {
     initialize: async (options?: object) => { log.push(`initialize ${JSON.stringify(options)}`); },
-    prepareInterstitial: async () => { log.push('prepare interstitial'); }, showInterstitial: async () => { log.push('show interstitial'); emit('interstitialAdDismissed'); },
     prepareRewardVideoAd: async () => { log.push('prepare rewarded'); }, showRewardVideoAd: async () => { log.push('show rewarded'); emit('onRewardedVideoAdReward'); emit('onRewardedVideoAdDismissed'); return {}; },
     addListener: (event: string, fn: () => void) => { listeners.set(event, [...(listeners.get(event) ?? []), fn]); return { remove() { listeners.set(event, (listeners.get(event) ?? []).filter(f => f !== fn)); } }; },
   };
@@ -105,8 +104,6 @@ function stand(answer: { ads: boolean; treatment?: 'teen' | 'adult' }) {
 test('session: nothing starts while the age or country does not allow ads — no consent, no SDK, no load', async () => {
   const s = stand({ ads: false });
   await assert.rejects(s.session.start());
-  const interstitial = createAdMobInterstitial(s.plugin as never, 'unit', true, s.session);
-  interstitial.preload(); await new Promise(r => setTimeout(r, 10));
   assert.equal(await createAdMobRewarded(s.plugin as never, 'unit', true, s.session).request('coins'), 'unavailable');
   assert.deepEqual(s.log, [], 'not even consent ran');
   assert.equal(s.session.allowed(), false);
@@ -147,23 +144,20 @@ test('session: a setting the SDK does not hold as asked (read back) requests not
   }
 });
 
-test('session: a change of answer redoes the setting before the next request and drops what loaded before', async () => {
+test('session: a change of answer redoes the setting before the next request; no longer allowed requests nothing', async () => {
   const s = stand({ ads: true, treatment: 'teen' });
-  const interstitial = createAdMobInterstitial(s.plugin as never, 'unit', true, s.session);
-  interstitial.preload(); await new Promise(r => setTimeout(r, 10));
-  assert.ok(s.log.includes('prepare interstitial'));
-  // Turned 18 (or answered): the loaded one is dropped, a new one loads under the new setting.
+  const rewarded = createAdMobRewarded(s.plugin as never, 'unit', true, s.session);
+  assert.equal(await rewarded.request('coins'), 'completed');
+  assert.ok(s.log.includes('configure teen') && s.log.includes('prepare rewarded'));
+  // Turned 18 (or answered): the next request is set as an adult first.
   s.set({ ads: true, treatment: 'adult' });
   s.log.length = 0;
-  assert.equal(await interstitial.show(), false, 'the old one is not shown');
-  await new Promise(r => setTimeout(r, 10));
-  assert.deepEqual(s.log, ['configure adult', 'prepare interstitial']);
-  assert.equal(await interstitial.show(), true);
-  // The country changed so that ads are not allowed: nothing is shown or loaded.
+  assert.equal(await rewarded.request('coins'), 'completed');
+  assert.equal(s.log[0], 'configure adult', s.log.join(' | '));
+  // The country changed so that ads are not allowed: nothing is set, loaded or shown.
   s.set({ ads: false });
   s.log.length = 0;
-  assert.equal(await interstitial.show(), false);
-  assert.equal(await createAdMobRewarded(s.plugin as never, 'unit', true, s.session).request('coins'), 'unavailable');
+  assert.equal(await rewarded.request('coins'), 'unavailable');
   await new Promise(r => setTimeout(r, 10));
   assert.deepEqual(s.log, []);
 });

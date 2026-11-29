@@ -317,7 +317,6 @@ const catalog: readonly string[] = [
   "Superpacote",
   "{0} moedas + {1} itens",
   "Sem anúncios",
-  "Sem intervalos de anúncio",
   "Recompensas na hora",
   "Pacotes de moedas",
   "{0} moedas",

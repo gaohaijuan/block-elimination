@@ -317,7 +317,6 @@ const catalog: readonly string[] = [
   "Super pack",
   "{0} pièces + {1} objets",
   "Sans pub",
-  "Plus de pubs entre les niveaux",
   "Récompenses immédiates",
   "Packs de pièces",
   "{0} pièces",
