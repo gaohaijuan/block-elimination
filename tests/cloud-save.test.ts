@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CAMPAIGN_STORAGE_KEY } from '../src/services/campaign.ts';
 import { ECONOMY_STORAGE_KEY, sanitizeEconomy } from '../src/services/economy.ts';
-import { BEST_SCORE_KEY, createCloudSync, decide, isFresh, progressOf, readCopy, type CloudPlugin, type Saves } from '../src/services/cloud-save.ts';
+import { BEST_SCORE_KEY, createCloudSync, decide, isFresh, progressOf, readCopy, type CloudCopy, type CloudPlugin, type Saves } from '../src/services/cloud-save.ts';
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `level-${String(i + 1).padStart(2, '0')}`);
 const saves = (levels: number, coins = 0, best = 0): Saves => ({
@@ -162,4 +162,86 @@ test('a failed first read is read again before anything is written', async () =>
   assert.equal(reads, 2);
   assert.equal(writes.length, 0, '650 in the cloud not overwritten by 50');
   assert.equal(sync.state().offer?.kind, 'differs');
+});
+
+/** Codex independent retest of 0.9.4: two phones that both compared once, and a write the plugin refused. */
+function sharedCloud(initial: CloudCopy | null) {
+  let stored = initial ? JSON.stringify(initial) : '';
+  const reads: string[] = [], writes: string[] = [];
+  const plugin = (name: string, refuse?: () => string | null): CloudPlugin => ({
+    status: async () => ({ available: true, signedIn: true }),
+    signIn: async () => ({ signedIn: true }),
+    read: async () => { reads.push(name); return { data: stored }; },
+    // Like CloudSavePlugin.write: refuses when the saved game no longer holds `expected`.
+    write: async options => {
+      const why = refuse?.() ?? (options.expected !== undefined && options.expected !== stored ? 'changed' : null);
+      if (why) throw new Error(why);
+      writes.push(name); stored = options.data;
+    },
+  });
+  return { plugin, reads, writes, coins: () => JSON.parse(readCopy(stored)!.saves[ECONOMY_STORAGE_KEY]!).coins as number, set(copy: CloudCopy) { stored = JSON.stringify(copy); } };
+}
+const client = (plugin: CloudPlugin, phone: () => Saves, device: string) =>
+  createCloudSync(plugin, { read: phone, replace() {} }, { held: () => false, describe: () => '', onChange() {}, delayMs: 5, device });
+
+test('two phones that both compared at start: the second never writes over the first one\'s new coins and order', async () => {
+  let a = withWallet(5, 50), b = withWallet(5, 50);
+  const cloud = sharedCloud({ v: 1, at: 1, dev: 'A', saves: a });
+  const phoneA = client(cloud.plugin('A'), () => a, 'A'), phoneB = client(cloud.plugin('B'), () => b, 'B');
+  await Promise.all([phoneA.start(), phoneB.start()]);
+  a = withWallet(5, 650, ['order-on-A']);
+  assert.equal(await phoneA.flush(), true);
+  assert.equal(cloud.coins(), 650);
+  assert.equal(await phoneB.flush(), false, 'B reads first and sees another phone\'s copy');
+  assert.equal(cloud.coins(), 650, 'not overwritten');
+  assert.equal(phoneB.state().offer?.kind, 'differs', 'B is asked, both wallets shown');
+  assert.deepEqual(phoneB.state().offer?.local, { levels: 5, coins: 50 });
+  // A keeps playing: its own copy is still in the cloud, so it writes as before.
+  a = withWallet(5, 700, ['order-on-A']);
+  assert.equal(await phoneA.flush(), true);
+  assert.equal(cloud.coins(), 700);
+});
+
+test('a write the plugin refused (conflict, or the saved game changed) is compared again on the next sync', async () => {
+  const cloud = sharedCloud({ v: 1, at: 1, dev: 'A', saves: withWallet(5, 50) });
+  let refuse: string | null = null, mine = withWallet(5, 50);
+  const phone = client(cloud.plugin('B', () => { const why = refuse; refuse = null; return why; }), () => mine, 'B');
+  await phone.start();
+  mine = withWallet(5, 60);
+  refuse = 'conflict';
+  assert.equal(await phone.flush(), false, 'Play answered conflict');
+  assert.equal(phone.state().failed, true);
+  // What the conflict was about: another phone's copy, now in the cloud.
+  cloud.set({ v: 1, at: 2, dev: 'A', saves: withWallet(5, 650, ['order-on-A']) });
+  const readsBefore = cloud.reads.length;
+  assert.equal(await phone.flush(), false);
+  assert.equal(cloud.reads.length, readsBefore + 1, 'read again before any retry');
+  assert.equal(cloud.coins(), 650, 'never overwritten with 60');
+  assert.equal(phone.state().offer?.kind, 'differs');
+
+  // The plugin itself refuses a write over a copy the phone did not see (another phone wrote between read and write).
+  const race = sharedCloud({ v: 1, at: 1, dev: 'A', saves: withWallet(5, 50) });
+  let other = withWallet(5, 50);
+  const plugin = race.plugin('B');
+  let racing = false;
+  const slow: CloudPlugin = { ...plugin, read: async () => { const r = await plugin.read(); if (racing) race.set({ v: 1, at: 3, dev: 'A', saves: withWallet(5, 900, ['order-x']) }); return r; } };
+  const p = client(slow, () => other, 'B');
+  await p.start();
+  other = withWallet(6, 60); racing = true;
+  assert.equal(await p.flush(), false, 'refused: changed');
+  assert.equal(race.coins(), 900);
+  assert.equal(p.state().failed, true);
+});
+
+test('single phone: every sync reads, then writes over its own copy', async () => {
+  let phone = withWallet(3, 10);
+  const cloud = sharedCloud(null);
+  const p = client(cloud.plugin('A'), () => phone, 'A');
+  await p.start();
+  assert.deepEqual(cloud.writes, ['A'], 'first upload');
+  phone = withWallet(4, 0);
+  assert.equal(await p.flush(), true, 'spent coins on its own copy: fine');
+  assert.equal(await p.flush(), true, 'again (leaving the app flushes): still its own copy');
+  assert.deepEqual(cloud.writes, ['A', 'A', 'A']);
+  assert.equal(cloud.coins(), 0);
 });

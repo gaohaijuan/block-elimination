@@ -77,7 +77,8 @@ export type CloudPlugin = {
   status(): Promise<{ available: boolean; signedIn: boolean }>;
   signIn(): Promise<{ signedIn: boolean }>;
   read(): Promise<{ data: string; progress?: number; modified?: number }>;
-  write(options: { data: string; progress: number; description: string }): Promise<void>;
+  /** `expected`: the saved game's text as last read or written ("" for none); the write is refused ("changed") if it holds anything else. */
+  write(options: { data: string; progress: number; description: string; expected?: string }): Promise<void>;
 };
 /** The page's storage: the progress saves now, putting saves back (then the page restarts on them). */
 export type CloudStore = { read(): Saves; replace(saves: Saves): void };
@@ -99,16 +100,17 @@ export type CloudSync = {
 /**
  * The sync loop. `held()` is true while uploads must wait (the free preview plays on a temporary copy); `describe`
  * names a save for Play Games' list; `onChange` redraws the settings row and the offer; `device` names this install.
- * Reads and writes run one at a time, each write carrying the saves as they are when it starts, so an older write can
- * never land after a newer one. Nothing is written before the cloud has been read and compared this session: when the
- * first read fails, the next upload reads again first.
+ * Every sync reads the cloud first, and jobs run one at a time, each write carrying the saves as they are when it starts.
+ * The phone writes only over the copy it last read or wrote itself (`seen`, also passed to the plugin as `expected`):
+ * when the cloud holds anything else — another phone wrote, a write failed or met a conflict, the last read failed — it is
+ * compared again (restore, offer or upload) before anything is written.
  */
 export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options: { held(): boolean; describe(saves: Saves): string; onChange(): void; now?: () => number; delayMs?: number; device?: string }): CloudSync {
   const now = options.now ?? Date.now, delay = options.delayMs ?? 20_000, device = options.device;
   const state: CloudState = { available: false, signedIn: false, busy: false, syncedAt: null, failed: false, offer: null };
   let offered: CloudCopy | null = null, timer: ReturnType<typeof setTimeout> | null = null, keepPhone = false, cloudProgress = 0;
-  /** compared: the cloud was read and compared this session, and this phone may write over it. */
-  let compared = false;
+  /** The cloud's text as this phone last read it (and compared it) or wrote it; null: unknown. */
+  let seen: string | null = null;
   const changed = () => { try { options.onChange(); } catch { /* Drawing must not break syncing. */ } };
   /** One job at a time; a job asked for while another waits to start is that same job. */
   let chain: Promise<unknown> = Promise.resolve(), waiting: Promise<boolean> | null = null;
@@ -118,28 +120,36 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
     waiting = run; chain = run.catch(() => undefined);
     return run;
   };
-  const write = async () => {
-    if (!state.signedIn || options.held() || state.offer || !compared) return false;
+  /** Writes the phone's saves over `over` (the cloud's text just read, which this phone has seen). */
+  const write = async (over: string) => {
+    if (!state.signedIn || options.held() || state.offer) return false;
     const saves = store.read(), progress = progressOf(saves);
     // Never wind the cloud back past what it holds, unless the player chose to keep this phone's saves.
     if (isFresh(saves) || (progress < cloudProgress && !keepPhone)) return false;
+    const data = JSON.stringify({ v: 1, at: now(), ...(device ? { dev: device } : {}), saves });
     state.busy = true; changed();
     try {
-      await plugin.write({ data: JSON.stringify({ v: 1, at: now(), ...(device ? { dev: device } : {}), saves }), progress, description: options.describe(saves) });
-      cloudProgress = Math.max(cloudProgress, progress); state.syncedAt = now(); state.failed = false; return true;
-    } catch { state.failed = true; return false; } finally { state.busy = false; changed(); }
+      await plugin.write({ data, progress, description: options.describe(saves), expected: over });
+      seen = data; cloudProgress = Math.max(cloudProgress, progress); state.syncedAt = now(); state.failed = false; return true;
+    } catch {
+      // Refused (changed, conflict) or failed: what the cloud holds now is unknown; the next sync compares again.
+      seen = null; state.failed = true; return false;
+    } finally { state.busy = false; changed(); }
   };
-  /** Reads the cloud and compares it with the phone: restore, offer, upload or nothing. */
-  const check = async () => {
+  /** Reads the cloud; writes over it if it is the copy this phone last saw, otherwise compares: restore, offer, upload or nothing. */
+  const sync = async () => {
     if (!state.signedIn) return false;
     state.busy = true; changed();
-    let cloud: CloudCopy | null;
-    try { cloud = readCopy((await plugin.read()).data ?? ''); state.failed = false; }
+    let data: string;
+    try { data = (await plugin.read()).data ?? ''; state.failed = false; }
     catch { state.failed = true; state.busy = false; changed(); return false; }
     state.busy = false;
+    const cloud = readCopy(data);
     cloudProgress = cloud && !isFresh(cloud.saves) ? progressOf(cloud.saves) : 0;
+    if (data === seen) return write(data);
     const local = store.read(), action = decide(local, cloud, device);
     if (action === 'restore' && cloud) { store.replace(cloud.saves); return false; }
+    seen = data;
     if (action === 'offer' && cloud) {
       offered = cloud;
       const levels = (saves: Saves) => sanitizeCampaign(saves[CAMPAIGN_STORAGE_KEY] ?? null).completed.length;
@@ -147,26 +157,25 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
         local: { levels: levels(local), coins: walletOf(local).coins } };
       changed(); return false;
     }
-    compared = true;
-    if (action === 'upload') return write();
+    if (action === 'upload') return write(data);
     state.syncedAt = now(); changed(); return true;
   };
   const upload = () => {
     if (timer) { clearTimeout(timer); timer = null; }
-    return queue(() => compared ? write() : check());
+    return queue(sync);
   };
   return {
     state: () => state,
     async start() {
       try { const s = await plugin.status(); state.available = s.available; state.signedIn = s.available && s.signedIn; } catch { state.available = false; }
       changed();
-      if (state.signedIn) await queue(check);
+      if (state.signedIn) await queue(sync);
     },
     async signIn() {
       if (!state.available) return false;
       try { state.signedIn = (await plugin.signIn()).signedIn; } catch { state.signedIn = false; }
       changed();
-      if (state.signedIn) await queue(check);
+      if (state.signedIn) await queue(sync);
       return state.signedIn;
     },
     changed() {
@@ -176,6 +185,7 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
     },
     async flush() { return state.signedIn && !state.offer ? upload() : false; },
     acceptOffer() { if (offered) store.replace(offered.saves); },
-    async declineOffer() { state.offer = null; offered = null; keepPhone = true; compared = true; changed(); return upload(); },
+    // The player chose this phone over the copy offered (`seen`): written over it, unless the cloud changed again since.
+    async declineOffer() { state.offer = null; offered = null; keepPhone = true; changed(); return upload(); },
   };
 }

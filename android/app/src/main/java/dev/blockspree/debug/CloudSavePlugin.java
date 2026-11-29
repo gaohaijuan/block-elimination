@@ -92,10 +92,15 @@ public class CloudSavePlugin extends Plugin {
         });
     }
 
-    /** Writes { data, progress, description } over the saved game. */
+    /**
+     * Writes { data, progress, description } over the saved game. With `expected` (the saved game's text as the game last
+     * read or wrote it, "" for none) the write happens only if the saved game still holds exactly that; otherwise it is
+     * rejected "changed" (another phone wrote meanwhile) and the game reads and compares again (src/services/cloud-save.ts).
+     */
     @PluginMethod
     public void write(PluginCall call) {
         String data = call.getString("data");
+        String expected = call.getString("expected");
         Long progress = call.getLong("progress");
         if (!ready || getActivity() == null) { call.reject("unavailable"); return; }
         if (data == null) { call.reject("no data"); return; }
@@ -110,6 +115,22 @@ public class CloudSavePlugin extends Plugin {
                 return;
             }
             Snapshot snapshot = result.getData();
+            if (expected != null) {
+                String current;
+                try {
+                    byte[] bytes = snapshot.getSnapshotContents().readFully();
+                    current = bytes == null ? "" : new String(bytes, StandardCharsets.UTF_8);
+                } catch (IOException e) {
+                    snapshots.discardAndClose(snapshot);
+                    call.reject(message(e));
+                    return;
+                }
+                if (!expected.equals(current)) {
+                    snapshots.discardAndClose(snapshot);
+                    call.reject("changed");
+                    return;
+                }
+            }
             snapshot.getSnapshotContents().writeBytes(data.getBytes(StandardCharsets.UTF_8));
             SnapshotMetadataChange change = new SnapshotMetadataChange.Builder()
                 .setDescription(call.getString("description", "Block Spree"))
