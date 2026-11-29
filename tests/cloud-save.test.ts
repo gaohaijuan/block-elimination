@@ -203,6 +203,41 @@ test('two phones that both compared at start: the second never writes over the f
   assert.equal(cloud.coins(), 700);
 });
 
+/**
+ * Codex independent retest of 0.9.9: Play's saved games have no conditional commit, so two phones can both pass the
+ * `expected` check on the same copy and both commit. Worst case modelled here: both are told it worked and the cloud
+ * silently keeps the last one. Neither phone's saves are touched by that; the phone whose copy was dropped reads first
+ * at its next sync, finds a copy it never saw, and compares (here: asked), so nothing is lost without the player.
+ */
+test('two phones commit over the same copy at once and the cloud keeps only one: the other is asked at its next sync', async () => {
+  let a = withWallet(5, 50), b = withWallet(5, 50);
+  let stored = JSON.stringify({ v: 1, at: 1, dev: 'A', ledger: 2, saves: a }), racing = false, checked = 0, release = () => {};
+  const both = new Promise<void>(resolve => { release = resolve; });
+  const plugin = (name: string): CloudPlugin => ({
+    status: async () => ({ available: true, signedIn: true }),
+    signIn: async () => ({ signedIn: true }),
+    read: async () => ({ data: stored }),
+    write: async options => {
+      if (options.expected !== undefined && options.expected !== stored) throw new Error('changed');
+      if (racing) { if (++checked === 2) release(); await both; if (name === 'B') await wait(5); }
+      stored = options.data;
+    },
+  });
+  const phoneA = client(plugin('A'), () => a, 'A'), phoneB = client(plugin('B'), () => b, 'B');
+  await Promise.all([phoneA.start(), phoneB.start()]);
+  a = withWallet(5, 650, ['order-on-A']); b = withWallet(6, 50);
+  racing = true;
+  assert.deepEqual(await Promise.all([phoneA.flush(), phoneB.flush()]), [true, true], 'both commits reported success');
+  racing = false;
+  assert.equal(readCopy(stored)!.dev, 'B', 'the cloud kept only B\'s copy');
+  assert.equal(await phoneA.flush(), false, 'A reads first: not the copy it wrote, so it compares before writing');
+  assert.equal(readCopy(stored)!.dev, 'B', 'B\'s copy not written over');
+  assert.deepEqual(phoneA.state().offer && { kind: phoneA.state().offer!.kind, local: phoneA.state().offer!.local }, { kind: 'further', local: { levels: 5, coins: 650 } }, 'A is asked; its 600 are still on A');
+  assert.equal(await phoneA.declineOffer(), true, 'A keeps its own saves: written over B\'s copy');
+  assert.equal(await phoneB.flush(), false, 'B in turn finds a copy it never saw');
+  assert.equal(phoneB.state().offer?.kind, 'differs', 'B is asked (A\'s order is in the cloud), its level 6 still on B');
+});
+
 test('a write the plugin refused (conflict, or the saved game changed) is compared again on the next sync', async () => {
   const cloud = sharedCloud({ v: 1, at: 1, dev: 'A', saves: withWallet(5, 50) });
   let refuse: string | null = null, mine = withWallet(5, 50);

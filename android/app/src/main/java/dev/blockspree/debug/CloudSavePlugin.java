@@ -75,7 +75,8 @@ public class CloudSavePlugin extends Plugin {
      * automatic policy (which keeps the higher progress and drops the other phone's wallet): when two phones committed
      * from the same copy, the copy another install wrote is kept (this phone's own copy is still in its local storage)
      * and returned with conflict: true and the dropped copy as `other`; the game then compares it with this phone
-     * (src/services/cloud-save.ts). `device`: this install's name, as written in each copy's "dev".
+     * (src/services/cloud-save.ts), only after Play confirms the resolution. `device`: this install's name, as written in
+     * each copy's "dev".
      */
     @PluginMethod
     public void read(PluginCall call) {
@@ -94,12 +95,21 @@ public class CloudSavePlugin extends Plugin {
                     boolean mineA = !device.isEmpty() && device.equals(devOf(textA)), mineB = !device.isEmpty() && device.equals(devOf(textB));
                     boolean keepB = mineA != mineB ? mineA : b.getMetadata().getProgressValue() > a.getMetadata().getProgressValue();
                     Snapshot keep = keepB ? b : a;
-                    snapshots.resolveConflict(conflict.getConflictId(), keep);
                     out.put("data", keepB ? textB : textA);
                     out.put("other", keepB ? textA : textB);
                     out.put("conflict", true);
                     out.put("progress", keep.getMetadata().getProgressValue());
                     out.put("modified", keep.getMetadata().getLastModifiedTimestamp());
+                    // Answered only once Play has settled it: a failed resolution, or a newer conflict that arrived
+                    // meanwhile, is reported as a failed read (nothing is written; the next sync reads and settles again).
+                    snapshots.resolveConflict(conflict.getConflictId(), keep).addOnCompleteListener(done -> {
+                        if (!done.isSuccessful()) { call.reject(message(done.getException())); return; }
+                        SnapshotsClient.DataOrConflict<Snapshot> settled = done.getResult();
+                        if (settled == null || settled.isConflict()) { call.reject("conflict"); return; }
+                        snapshots.discardAndClose(settled.getData());
+                        call.resolve(out);
+                    });
+                    return;
                 } else {
                     Snapshot snapshot = result.getData();
                     try {
