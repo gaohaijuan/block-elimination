@@ -95,16 +95,17 @@ export function readCopy(data: string): CloudCopy | null {
 const same = (a: Saves, b: Saves) => PROGRESS_SAVE_KEYS.every(key => (a[key] ?? null) === (b[key] ?? null));
 const walletOf = (saves: Saves) => sanitizeEconomy(saves[ECONOMY_STORAGE_KEY] ?? null);
 /**
- * The cloud's wallet holds something the phone's does not and spending cannot explain, so uploading would throw it away:
- * a store order the phone never recorded (bought on another phone), or — when another install wrote the cloud, or one
- * from before installs signed their copies — more coins or more of any item. This phone's own earlier copy may hold
- * more coins: the player spent them since.
+ * Uploading would throw away a wallet the player may want: a store order the phone never recorded (bought on another
+ * phone), or — when another install wrote the cloud, or one from before installs signed their copies — any difference
+ * at all in coins or items. Another phone's copy with fewer coins may hold a legitimate spend there (Codex retest of
+ * 1.0.4: B spent 600, A wrote its 650 back over it unasked), so the player chooses. This phone's own earlier copy is
+ * only its history: it may differ freely.
  */
 export function walletConflict(local: Saves, cloud: CloudCopy, device?: string): boolean {
   const mine = walletOf(local), theirs = walletOf(cloud.saves), ledger = new Set(mine.purchases.tokens);
   if (theirs.purchases.tokens.some(token => !ledger.has(token))) return true;
   if (device && cloud.dev === device) return false;
-  return theirs.coins > mine.coins || (Object.keys(theirs.inventory) as (keyof typeof theirs.inventory)[]).some(kind => theirs.inventory[kind] > mine.inventory[kind]);
+  return theirs.coins !== mine.coins || (Object.keys(theirs.inventory) as (keyof typeof theirs.inventory)[]).some(kind => theirs.inventory[kind] !== mine.inventory[kind]);
 }
 
 /**
@@ -179,7 +180,8 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
   /**
    * A while after each write, the cloud is read again (Codex retest of 1.0.1). Play has no conditional commit, so another
    * phone can commit over the same copy at the same moment and the cloud may keep only its copy: this phone finds out
-   * within seconds, not at its next save, and compares (asks when its wallet would be lost) while its saves are on it.
+   * within seconds, not at its next save, and compares (asks when a wallet would be lost) while its saves are on it. The
+   * check never writes and never schedules another check (sync(true)).
    */
   let check: ReturnType<typeof setTimeout> | null = null;
   const checkSoon = () => {
@@ -222,6 +224,9 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
       state.syncedAt = now(); changed(); return true;
     }
     const local = store.read(), action = decide(local, cloud, device);
+    // The check after a write only reads (Codex retest of 1.0.4: it wrote again over another phone's spend, and over a
+    // stale cache again and again): what an ordinary sync would write or restore is left to the next ordinary sync.
+    if (checking && (action === 'upload' || action === 'restore')) { changed(); return false; }
     if (action === 'restore' && cloud) { store.replace(withLedger(cloud, local)); return false; }
     seen = data;
     if (action === 'offer' && cloud) {

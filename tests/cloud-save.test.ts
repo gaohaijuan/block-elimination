@@ -35,7 +35,8 @@ test('restore a new install, offer a cloud that got further, upload a phone that
   assert.equal(decide(saves(2), copy(saves(5))), 'offer');
   assert.equal(decide(saves(5), copy(saves(2))), 'upload');
   assert.equal(decide(saves(5), copy(saves(5))), 'none');
-  assert.equal(decide(saves(5, 10), copy(saves(5))), 'upload', 'same progress, other coins: the phone wins');
+  assert.equal(decide(saves(5, 10), { ...copy(saves(5)), dev: 'this' }, 'this'), 'upload', 'same progress, other coins than its own earlier copy: the phone wins');
+  assert.equal(decide(saves(5, 10), copy(saves(5))), 'offer', 'other coins than an unsigned copy (maybe another phone\'s spend): asked');
   assert.equal(decide({}, null), 'none');
   assert.equal(decide(saves(1), null), 'upload');
 });
@@ -114,7 +115,9 @@ test('same progress, a richer cloud from another install (or from before install
   assert.equal(decide(phone, { ...copy(cloud), dev: 'other-phone' }, 'this-phone'), 'offer');
   assert.equal(decide(phone, { ...copy(cloud), dev: 'this-phone' }, 'this-phone'), 'upload', "this phone's own earlier copy: the 600 were spent here");
   assert.equal(decide(withWallet(9, 5000), { ...copy(withWallet(5, 650, ['order-b'])), dev: 'this-phone' }, 'this-phone'), 'offer', 'an order this phone never recorded is never thrown away silently');
-  assert.equal(decide(withWallet(9, 5000, ['order-b']), copy(withWallet(5, 650, ['order-b']))), 'upload', 'further, richer and holding every order: the phone wins');
+  assert.equal(decide(withWallet(9, 5000, ['order-b']), { ...copy(withWallet(5, 650, ['order-b'])), dev: 'this-phone' }, 'this-phone'), 'upload', 'further than its own earlier copy: the phone wins');
+  assert.equal(decide(withWallet(9, 5000, ['order-b']), copy(withWallet(5, 650, ['order-b']))), 'offer', 'another phone\'s (or an unsigned) copy with another wallet is never written over unasked (Codex retest of 1.0.4)');
+  assert.equal(decide(withWallet(9, 650, ['order-b']), copy(withWallet(5, 650, ['order-b']))), 'upload', 'the same wallet, further along: uploaded');
   const h = harness(cloud, phone);
   await h.sync.start();
   assert.deepEqual(h.sync.state().offer, { kind: 'differs', progress: progressOf(cloud), levels: 5, coins: 650, at: 1, local: { levels: 5, coins: 50 } });
@@ -241,6 +244,58 @@ test('two phones commit over the same copy at once and the cloud keeps only one:
   assert.equal(phoneB.state().offer?.kind, undefined, 'B has not read since');
   assert.equal(await phoneB.flush(), false, 'B in turn finds a copy it never saw');
   assert.equal(phoneB.state().offer?.kind, 'differs', 'B is asked (A\'s order is in the cloud), its level 6 still on B');
+});
+
+/** Codex independent retest of 1.0.4: the check after a write only reads; another phone's spend is never written over unasked. */
+test('the check after a write never writes: another phone\'s spend, a stale cache, offline then online, repeated syncs', async () => {
+  // Same progress and orders; B spent 600 (50 left) after A wrote its 650.
+  const order = ['order-shared'];
+  let a = withWallet(5, 650, order), stored = '', reads = 0, failing = false;
+  const writes: string[] = [];
+  let staleCopy: string | null = null;
+  const plugin: CloudPlugin = {
+    status: async () => ({ available: true, signedIn: true }),
+    signIn: async () => ({ signedIn: true }),
+    read: async () => { reads++; if (failing) throw new Error('offline'); return { data: staleCopy ?? stored }; },
+    write: async options => { if (options.expected !== undefined && options.expected !== (staleCopy ?? stored)) throw new Error('changed'); writes.push(options.data); stored = options.data; },
+  };
+  const phoneA = client(plugin, () => a, 'A', 20);
+  await phoneA.start();
+  assert.equal(writes.length, 1, 'A wrote its 650');
+  stored = JSON.stringify({ v: 1, at: 2, dev: 'B', ledger: 2, saves: withWallet(5, 50, order) });
+  await wait(60);
+  assert.equal(writes.length, 1, 'the check did not write A\'s 650 back over B\'s spend');
+  assert.equal(readCopy(stored)!.dev, 'B');
+  assert.deepEqual(phoneA.state().offer && { kind: phoneA.state().offer!.kind, coins: phoneA.state().offer!.coins, local: phoneA.state().offer!.local.coins }, { kind: 'differs', coins: 50, local: 650 }, 'A is asked, both wallets shown');
+  // An ordinary sync does not write over it either while the question waits, nor after "keep this phone" is undecided.
+  assert.equal(await phoneA.flush(), false);
+  assert.equal(writes.length, 1);
+
+  // A stale cache: every read returns this phone's own older copy. The check reads, writes nothing, schedules nothing more.
+  let b = withWallet(5, 650, order);
+  stored = ''; writes.length = 0; staleCopy = null;
+  const phoneB = client(plugin, () => b, 'B2', 20);
+  await phoneB.start();
+  assert.equal(writes.length, 1);
+  staleCopy = JSON.stringify({ v: 1, at: 0, dev: 'B2', ledger: 2, saves: withWallet(4, 600, order) });
+  const before = reads;
+  await wait(100);
+  assert.equal(writes.length, 1, 'no write from the check');
+  assert.equal(reads - before, 1, 'one check read, none rescheduled');
+  // The next ordinary sync compares and writes once (over its own older copy), then one check, which writes nothing.
+  b = withWallet(5, 700, order);
+  assert.equal(await phoneB.flush(), true);
+  assert.equal(writes.length, 2);
+  staleCopy = null; await wait(60);
+  assert.equal(writes.length, 2, 'repeated syncs: no extra writes');
+
+  // Offline at the check: it fails quietly, nothing written or rescheduled; back online the next sync writes once.
+  failing = true; b = withWallet(5, 720, order);
+  assert.equal(await phoneB.flush(), false);
+  failing = false; await wait(60);
+  assert.equal(writes.length, 2);
+  assert.equal(await phoneB.flush(), true);
+  assert.equal(writes.length, 3);
 });
 
 test('a write the plugin refused (conflict, or the saved game changed) is compared again on the next sync', async () => {
