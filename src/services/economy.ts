@@ -15,8 +15,9 @@ export type EconomyState = {
 };
 /**
  * `tokens`: orders granted, the last HISTORY_LIMIT finished ones plus every one still `open` (granted, not yet consumed or
- * acknowledged: Play may report it again however many orders come after, so it never leaves the ledger). `open` is left
- * out when empty.
+ * acknowledged: Play may report it again however many orders come after, so it never leaves the ledger, however many
+ * there are). `open` is left out when empty. An order granted before 0.9.2 (in `tokens` only) is opened again when
+ * Play still lists it unfinished (purchases.ts reopenPurchase).
  */
 export type PurchaseLedger = { tokens: string[]; open?: string[]; noAds: boolean; superPack: boolean };
 export type CompletionReward = {
@@ -39,7 +40,6 @@ const validToken = (value: unknown): value is string => typeof value === 'string
 const nonnegative = (value: unknown, fallback = 0): number => Number.isSafeInteger(value) && (value as number) >= 0 ? value as number : fallback;
 const isKind = (kind: unknown): kind is InventoryKind => INVENTORY_KINDS.includes(kind as InventoryKind);
 const add = (value: number, increment: number) => Math.min(Number.MAX_SAFE_INTEGER, value + increment);
-const OPEN_LIMIT = 500;
 /** The ledger's tokens: every open one, and the newest HISTORY_LIMIT of the rest, in order. */
 export function trimLedger(tokens: readonly string[], open: readonly string[]): string[] {
   const keep = new Set(open), out: string[] = [];
@@ -82,7 +82,8 @@ export function sanitizeEconomy(value: unknown): EconomyState {
     }
     const bought = source.purchases && typeof source.purchases === 'object' ? source.purchases : {};
     const all = [...new Set(Array.isArray(bought.tokens) ? bought.tokens.filter(validToken) : [])] as string[];
-    const open = [...new Set(Array.isArray(bought.open) ? bought.open.filter(validToken) : [])].slice(-OPEN_LIMIT) as string[];
+    // Never cut: an open order dropped here could be paid again when Play reports it (each is a real unfinished order).
+    const open = [...new Set(Array.isArray(bought.open) ? bought.open.filter(validToken) : [])] as string[];
     for (const token of open) if (!all.includes(token)) all.push(token);
     const purchases: PurchaseLedger = { tokens: trimLedger(all, open), ...(open.length ? { open } : {}), noAds: bought.noAds === true, superPack: bought.superPack === true };
     return { version: 1, coins: nonnegative(source.coins), inventory, levels, claimedRuns, doubledRuns,

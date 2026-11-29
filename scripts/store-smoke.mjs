@@ -48,7 +48,11 @@ try {
         return { status: 'purchased', purchase };
       },
       async owned() { log.push('owned'); return open.map(p => ({ ...p })); },
-      async finish(p) { log.push(`finish ${p.productId}`); const i = open.findIndex(o => o.token === p.token); if (i >= 0) open.splice(i, 1); },
+      async finish(p) {
+        log.push(`finish ${p.productId}`);
+        if (window.__billing.finishFails > 0) { window.__billing.finishFails--; throw new Error('consume failed'); }
+        const i = open.findIndex(o => o.token === p.token); if (i >= 0) open.splice(i, 1);
+      },
     };
   });
   const hits = () => page.evaluate(() => window.__game.hits.map(h => h.id));
@@ -187,6 +191,27 @@ try {
   await page.waitForTimeout(150);
   assert.equal(await coins(), brokenBefore + 600, 'a later restore grants nothing more');
   await page.evaluate(() => { Storage.prototype.setItem = window.__storage.real; });
+
+  // 6c. An order 0.8.8 granted (in the ledger's tokens, never marked open) that Play still lists unfinished: restore
+  // pays nothing again, records it as open before finishing, keeps it open while finishing fails, closes it once done.
+  await page.evaluate(() => {
+    const g = window.__game, e = structuredClone(g.economy);
+    e.purchases.tokens.push('granted-by-0.8.8'); delete e.purchases.open; g.saveEconomy(e);
+    window.__billing.open.push({ productId: 'coins_600', token: 'granted-by-0.8.8', state: 'purchased', acknowledged: false });
+    window.__billing.finishFails = 1;
+  });
+  const legacyCoins = await coins(), legacyFinishes = await finishes();
+  await tap('restore');
+  await page.waitForFunction(n => window.__billing.log.filter(x => x.startsWith('finish ')).length > n, legacyFinishes);
+  await page.waitForTimeout(80);
+  assert.equal(await coins(), legacyCoins, 'not paid again');
+  assert.deepEqual((await saved()).purchases.open, ['granted-by-0.8.8'], 'on disk as open while its finish failed');
+  assert.equal(await page.evaluate(() => window.__billing.open.length), 1, 'still unfinished in Play');
+  await tap('restore');
+  await page.waitForFunction(() => window.__billing.open.length === 0);
+  await page.waitForTimeout(80);
+  assert.equal(await coins(), legacyCoins, 'still not paid again');
+  assert.equal((await saved()).purchases.open, undefined, 'closed once finished');
 
   // 7. Settings also offers Restore purchases when the store is real.
   await tap('close');
@@ -492,7 +517,7 @@ try {
   await preview.close();
 
   assert.deepEqual(errors, []);
-  console.log('Store smoke passed: shop → Coins tab, loading / failed / localized prices, 8 product buttons, coin pack, super pack, No Ads, pending, restore (shop and settings), storage refusing the wallet (nothing granted or finished; granted once and finished when it works), paid-but-cancelled / lost answer / real cancel / pending / normal purchase each paid once, Play bridge one call at a time on resume, eight promo-code redemptions from the Play Store granted once on a cold start or return, the free paid-item preview (all eight granted with no Play call, exit and closing the app restore the real save, repeatable).');
+  console.log('Store smoke passed: shop → Coins tab, loading / failed / localized prices, 8 product buttons, coin pack, super pack, No Ads, pending, restore (shop and settings), storage refusing the wallet (nothing granted or finished; granted once and finished when it works), an order 0.8.8 granted reopened and never paid twice, paid-but-cancelled / lost answer / real cancel / pending / normal purchase each paid once, Play bridge one call at a time on resume, eight promo-code redemptions from the Play Store granted once on a cold start or return, the free paid-item preview (all eight granted with no Play call, exit and closing the app restore the real save, repeatable).');
 } finally {
   await browser?.close();
   server.close();

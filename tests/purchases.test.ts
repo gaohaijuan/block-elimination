@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COIN_PACKS, PRODUCTS, closePurchase, coinBonus, grantPurchase, hasPurchase, productDef, type Purchase } from '../src/services/purchases.ts';
+import { COIN_PACKS, PRODUCTS, closePurchase, coinBonus, grantPurchase, hasPurchase, productDef, reopenPurchase, type Purchase } from '../src/services/purchases.ts';
 import { createPlayBilling, createPreviewBilling } from '../src/services/billing.ts';
 import { sanitizeEconomy } from '../src/services/economy.ts';
 
@@ -52,6 +52,25 @@ test('an order granted but never finished keeps its place in the ledger however 
   assert.deepEqual(done.purchases.open, undefined);
   assert.equal(grantPurchase(done, order('newer'))!.purchases.tokens.includes('stuck'), false, 'once finished it ages out like the rest');
   assert.equal(closePurchase(done, 'stuck'), null, 'closing twice does nothing');
+});
+
+test('an order granted by 0.8.8 (tokens only) that Play still lists is reopened, and open orders are never cut on reading (Codex retest of 0.9.4)', () => {
+  const order = (token: string): Purchase => ({ productId: 'coins_600', token, state: 'purchased', acknowledged: false });
+  const legacy = sanitizeEconomy({ version: 1, coins: 600, purchases: { tokens: ['from-0.8.8'], noAds: false, superPack: false } });
+  assert.equal(legacy.purchases.open, undefined);
+  let economy = reopenPurchase(legacy, 'from-0.8.8')!;
+  assert.deepEqual(economy.purchases.open, ['from-0.8.8']);
+  assert.equal(reopenPurchase(economy, 'from-0.8.8'), null, 'once');
+  assert.equal(reopenPurchase(economy, 'never-granted'), null, 'only orders already granted');
+  for (let i = 0; i < 150; i++) economy = closePurchase(grantPurchase(economy, order(`later-${i}`))!, `later-${i}`)!;
+  economy = sanitizeEconomy(JSON.parse(JSON.stringify(economy)));
+  assert.equal(grantPurchase(economy, order('from-0.8.8')), null, 'still recorded: no second 600');
+
+  let big = grantPurchase(sanitizeEconomy(null), order('oldest'))!;
+  for (let i = 0; i < 600; i++) big = grantPurchase(big, order(`open-${i}`))!;
+  big = sanitizeEconomy(JSON.parse(JSON.stringify(big)));
+  assert.equal(big.purchases.open!.length, 601, 'every open order survives a save round trip');
+  assert.equal(grantPurchase(big, order('oldest')), null);
 });
 
 test('bonus labels follow the real prices and never round up', () => {

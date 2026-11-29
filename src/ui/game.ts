@@ -12,7 +12,7 @@ import type { AnalyticsGateway, AnalyticsParams } from '../services/analytics';
 import { claimTask, recordTask, sanitizeTasks, taskOrder, tasksBadge, tasksFor, TASK_COINS, TASK_VIDEO_TIMES, type TaskKind } from '../services/tasks';
 import { adShown, countBreak, interstitialDue, startPacing, type AdPacing, type InterstitialGateway } from '../services/interstitial';
 import type { CloudState } from '../services/cloud-save';
-import { closePurchase, coinBonus, COIN_PACKS, grantPurchase, hasPurchase, productDef, PRODUCTS, superPackLeft, type BillingGateway, type ProductId, type Purchase, type StorePrice } from '../services/purchases';
+import { closePurchase, coinBonus, COIN_PACKS, grantPurchase, hasPurchase, reopenPurchase, productDef, PRODUCTS, superPackLeft, type BillingGateway, type ProductId, type Purchase, type StorePrice } from '../services/purchases';
 import type { AdDiagnostics, ConsentDebug } from '../services/admob';
 import { sanitizeRun, type SavedRun } from '../services/run';
 import { createUnavailableLeaderboard, type LeaderboardGateway, type LeaderboardResult, type LeaderboardScope } from '../services/leaderboard';
@@ -3142,13 +3142,22 @@ export class GameApp {
     const def = productDef(purchase.productId);
     if (!def || this.disposed || purchase.state !== 'purchased') return false;
     const granted = grantPurchase(this.economy, purchase);
-    if (!granted) return hasPurchase(this.economy, purchase.token);
+    if (!granted) {
+      if (!hasPurchase(this.economy, purchase.token)) return false;
+      // Granted before and still unfinished in Play: on record as open (saved) before it is finished, so a failed
+      // finish can never let it age out of the ledger (orders granted by 0.9.1 or earlier were never marked open).
+      const reopened = def.consumable || !purchase.acknowledged ? reopenPurchase(this.economy, purchase.token) : null;
+      if (reopened) { const before = this.economy; if (!this.saveEconomy(reopened)) { this.economy = before; return false; } }
+      return true;
+    }
     const before = this.economy;
     if (!this.saveEconomy(granted)) {
       this.economy = before;
       if (buying) this.notify(tx('暂时无法保存,购买稍后自动到账'));
       return false;
     }
+    // No Ads Play hands back again after its order aged out of the ledger: recorded quietly.
+    if (def.id === 'no_ads' && before.purchases.noAds) return true;
     // Saved: nothing after this may keep the order from being finished.
     try {
       this.track('purchase_granted', { product: def.id });

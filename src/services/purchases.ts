@@ -75,6 +75,18 @@ export function grantPurchase(economy: EconomyState, purchase: Purchase): Econom
   return state;
 }
 
+/**
+ * Play lists an order this ledger already granted as unfinished: keep it open until finish() succeeds (an order granted
+ * by 0.9.1 or earlier is only in `tokens` and would otherwise age out). Null when there is nothing to change.
+ */
+export function reopenPurchase(economy: EconomyState, token: string): EconomyState | null {
+  const state = sanitizeEconomy(economy), open = state.purchases.open ?? [];
+  if (!state.purchases.tokens.includes(token) || open.includes(token)) return null;
+  state.purchases.open = [...open, token];
+  state.purchases.tokens = trimLedger(state.purchases.tokens, state.purchases.open);
+  return state;
+}
+
 /** The order was consumed or acknowledged: no longer open, it may age out of the ledger. Null when it was not open. */
 export function closePurchase(economy: EconomyState, token: string): EconomyState | null {
   const state = sanitizeEconomy(economy), open = state.purchases.open ?? [];

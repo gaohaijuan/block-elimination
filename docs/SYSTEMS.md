@@ -89,7 +89,7 @@
 - 正式版没有配置广告位时,看视频入口显示不可用,不发奖励。
 
 ## 9. 存档
-`wood-blocks.run.v1`:进行中的关卡(盘面、候选、得分、步数、本关道具次数、结算编号,src/services/run.ts;格式不对就丢弃)。`wood-blocks.vibration.v1`:震动开关(0.5.3 起保存,和音效开关一样)。安卓震动走 GameHaptics(android HapticsPlugin):放下 40、消除 60、大消除 90 毫秒,过关三下;手机马达不能调强度(红米等)时用这组长度,能调强度的略短但更强(0.8.2 起;之前 12–35 毫秒,红米上记录有但摸不出来)。`wood-blocks.meta.v1`:{ stamina, staminaAt, checkinDay, checkinDate, packBought, freeCoinDate, freeCoinUsed, lastHomeDate, firstSeenAt, tasks }。金币存档 `wood-blocks.economy.v1` 另有 `purchases { tokens, open, noAds, superPack }`:tokens 记已发放的订单,只留最近 100 个已结算的,外加所有还没 consume / acknowledge 的(`open`,结算成功才移出;0.9.2 起,之前固定留最近 100 个,长期没结算的旧订单会被挤掉、再回调时重发)。损坏或缺字段时按默认值修复;读写失败不影响游戏。
+`wood-blocks.run.v1`:进行中的关卡(盘面、候选、得分、步数、本关道具次数、结算编号,src/services/run.ts;格式不对就丢弃)。`wood-blocks.vibration.v1`:震动开关(0.5.3 起保存,和音效开关一样)。安卓震动走 GameHaptics(android HapticsPlugin):放下 40、消除 60、大消除 90 毫秒,过关三下;手机马达不能调强度(红米等)时用这组长度,能调强度的略短但更强(0.8.2 起;之前 12–35 毫秒,红米上记录有但摸不出来)。`wood-blocks.meta.v1`:{ stamina, staminaAt, checkinDay, checkinDate, packBought, freeCoinDate, freeCoinUsed, lastHomeDate, firstSeenAt, tasks }。金币存档 `wood-blocks.economy.v1` 另有 `purchases { tokens, open, noAds, superPack }`:tokens 记已发放的订单,只留最近 100 个已结算的,外加所有还没 consume / acknowledge 的(`open`,结算成功才移出;0.9.2 起,之前固定留最近 100 个,长期没结算的旧订单会被挤掉、再回调时重发)。open 读档时一条不裁(0.9.6 起;0.9.2 读档只留 500 条)。0.9.1 及以前发放、Play 仍列为未结算的订单(只在 tokens 里),再查到时先补记为 open 并落盘再结算(0.9.6 起);补记写不进去就先不结算。去广告被 Play 再次交回时只补记录,不再弹提示。损坏或缺字段时按默认值修复;读写失败不影响游戏。
 
 ## 额外格(看广告开启的第 4 个待选格,0.2.4 起)
 - 只在闯关出现:待选区变成 4 格,第 4 格是金色虚线框“+1格”,点它看一次激励视频,**本关这一次挑战**一直开着;重试或换关要重新看。无尽模式没有。
