@@ -2,7 +2,7 @@
  * Firebase Analytics follows who may see ads (docs/MOBILE.md「数据统计」, docs/ADS_AGE.md): the real birth-month screen,
  * the real age gate and the real game over a stand-in FirebaseAnalytics plugin placed before boot, recording every
  * call. Before an answer, after a skip, under 13, and for a teen in a country without a rule nothing is collected and
- * game events are dropped; an adult, or a teen where their country allows, is measured with ad consent denied first;
+ * game events are dropped; an adult, or a teen where their country allows (the UK only since 0.8.6), is measured with ad consent denied first;
  * a country change on return switches collection at once; an answer survives a restart.
  *   node scripts/analytics-smoke.mjs
  */
@@ -96,19 +96,19 @@ try {
   assert.ok(restarted.includes('enabled true') && restarted.at(-1) === 'event shop_open' && !restarted.slice(0, restarted.indexOf('enabled true')).some(c => c.startsWith('event')), `after a restart: ${restarted.join(' | ')}`);
   await page.close();
 
-  // 3. A 14-year-old in the US is measured; back in front in Germany (16 there) it stops at once; in the US again it resumes.
-  page = await open('us');
+  // 3. A 14-year-old in the UK is measured; back in front in Germany (no rule) it stops at once; in the UK again it resumes.
+  page = await open('gb');
   await answer(page, thisYear - 14, 1);
   await clear(page); await shop(page);
   assert.deepEqual(await calls(page), ['event shop_open'], 'teen where the country allows: measured');
   await clear(page); await backInFront(page, 'de'); await shop(page);
   assert.deepEqual(await calls(page), ['enabled false'], 'teen in Germany: off, the event dropped');
-  await clear(page); await backInFront(page, 'us'); await shop(page);
-  assert.deepEqual(await calls(page), [...DENIED, 'enabled true', 'event shop_open'], 'back in the US: on again');
+  await clear(page); await backInFront(page, 'gb'); await shop(page);
+  assert.deepEqual(await calls(page), [...DENIED, 'enabled true', 'event shop_open'], 'back in the UK: on again');
   await page.close();
 
-  // 4. Under 13, and a teen in a country without a rule (India): nothing.
-  for (const [country, age] of [['us', 9], ['in', 15]]) {
+  // 4. Under 13, and a teen in a country without a rule (India; the US since 0.8.6, the UK only): nothing.
+  for (const [country, age] of [['us', 9], ['in', 15], ['us', 15], ['us', 17]]) {
     page = await open(country);
     await answer(page, thisYear - age, 1);
     await shop(page);
@@ -117,7 +117,7 @@ try {
   }
 
   assert.deepEqual(errors, []);
-  console.log('Analytics smoke passed: off before an answer and after a skip (events dropped); an adult and a US teen measured with ad consent denied first; a country change on return switches it at once; under 13 and a teen without a country rule never measured; an answer survives a restart.');
+  console.log('Analytics smoke passed: off before an answer and after a skip (events dropped); an adult and a UK teen measured; US and Indian teens not with ad consent denied first; a country change on return switches it at once; under 13 and a teen without a country rule never measured; an answer survives a restart.');
 } finally {
   await browser?.close();
   server.close();
