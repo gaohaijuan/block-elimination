@@ -182,8 +182,8 @@ function sharedCloud(initial: CloudCopy | null) {
   });
   return { plugin, reads, writes, coins: () => JSON.parse(readCopy(stored)!.saves[ECONOMY_STORAGE_KEY]!).coins as number, set(copy: CloudCopy) { stored = JSON.stringify(copy); } };
 }
-const client = (plugin: CloudPlugin, phone: () => Saves, device: string) =>
-  createCloudSync(plugin, { read: phone, replace() {} }, { held: () => false, describe: () => '', onChange() {}, delayMs: 5, device });
+const client = (plugin: CloudPlugin, phone: () => Saves, device: string, confirmMs?: number) =>
+  createCloudSync(plugin, { read: phone, replace() {} }, { held: () => false, describe: () => '', onChange() {}, delayMs: 5, device, ...(confirmMs ? { confirmMs } : {}) });
 
 test('two phones that both compared at start: the second never writes over the first one\'s new coins and order', async () => {
   let a = withWallet(5, 50), b = withWallet(5, 50);
@@ -206,10 +206,11 @@ test('two phones that both compared at start: the second never writes over the f
 /**
  * Codex independent retest of 0.9.9: Play's saved games have no conditional commit, so two phones can both pass the
  * `expected` check on the same copy and both commit. Worst case modelled here: both are told it worked and the cloud
- * silently keeps the last one. Neither phone's saves are touched by that; the phone whose copy was dropped reads first
- * at its next sync, finds a copy it never saw, and compares (here: asked), so nothing is lost without the player.
+ * silently keeps the last one. Neither phone's saves are touched by that; the phone whose copy was dropped reads the
+ * cloud again shortly after its write (1.0.4), finds a copy it never saw, and compares (here: asked) without waiting for
+ * its next save, so nothing is lost without the player.
  */
-test('two phones commit over the same copy at once and the cloud keeps only one: the other is asked at its next sync', async () => {
+test('two phones commit over the same copy at once and the cloud keeps only one: the other finds out by itself within seconds', async () => {
   let a = withWallet(5, 50), b = withWallet(5, 50);
   let stored = JSON.stringify({ v: 1, at: 1, dev: 'A', ledger: 2, saves: a }), racing = false, checked = 0, release = () => {};
   const both = new Promise<void>(resolve => { release = resolve; });
@@ -223,17 +224,21 @@ test('two phones commit over the same copy at once and the cloud keeps only one:
       stored = options.data;
     },
   });
-  const phoneA = client(plugin('A'), () => a, 'A'), phoneB = client(plugin('B'), () => b, 'B');
+  const phoneA = client(plugin('A'), () => a, 'A', 30), phoneB = client(plugin('B'), () => b, 'B', 30);
   await Promise.all([phoneA.start(), phoneB.start()]);
   a = withWallet(5, 650, ['order-on-A']); b = withWallet(6, 50);
   racing = true;
   assert.deepEqual(await Promise.all([phoneA.flush(), phoneB.flush()]), [true, true], 'both commits reported success');
   racing = false;
   assert.equal(readCopy(stored)!.dev, 'B', 'the cloud kept only B\'s copy');
-  assert.equal(await phoneA.flush(), false, 'A reads first: not the copy it wrote, so it compares before writing');
-  assert.equal(readCopy(stored)!.dev, 'B', 'B\'s copy not written over');
+  assert.equal(phoneA.state().offer, null);
+  await wait(80);
+  assert.equal(readCopy(stored)!.dev, 'B', 'A\'s check read compares before writing: B\'s copy not written over');
+  assert.equal(phoneB.state().offer, null, 'B\'s check finds its own copy: nothing to do');
   assert.deepEqual(phoneA.state().offer && { kind: phoneA.state().offer!.kind, local: phoneA.state().offer!.local }, { kind: 'further', local: { levels: 5, coins: 650 } }, 'A is asked; its 600 are still on A');
   assert.equal(await phoneA.declineOffer(), true, 'A keeps its own saves: written over B\'s copy');
+  await wait(80);
+  assert.equal(phoneB.state().offer?.kind, undefined, 'B has not read since');
   assert.equal(await phoneB.flush(), false, 'B in turn finds a copy it never saw');
   assert.equal(phoneB.state().offer?.kind, 'differs', 'B is asked (A\'s order is in the cloud), its level 6 still on B');
 });

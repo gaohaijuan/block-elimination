@@ -120,6 +120,9 @@ export function decide(local: Saves, cloud: CloudCopy | null, device?: string): 
   return progressOf(cloud.saves) > progressOf(local) || walletConflict(local, cloud, device) ? 'offer' : 'upload';
 }
 
+/** How long after a write the cloud is read again to confirm it still holds that copy (createCloudSync). */
+export const CONFIRM_MS = 15_000;
+
 /** android CloudSavePlugin (window.Capacitor.Plugins.CloudSave). */
 export type CloudPlugin = {
   status(): Promise<{ available: boolean; signedIn: boolean }>;
@@ -154,20 +157,35 @@ export type CloudSync = {
  * when the cloud holds anything else — another phone wrote, a write failed or met a conflict, the last read failed — it is
  * compared again (restore, offer or upload) before anything is written.
  */
-export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options: { held(): boolean; describe(saves: Saves): string; onChange(): void; now?: () => number; delayMs?: number; device?: string }): CloudSync {
-  const now = options.now ?? Date.now, delay = options.delayMs ?? 20_000, device = options.device;
+export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options: { held(): boolean; describe(saves: Saves): string; onChange(): void; now?: () => number; delayMs?: number; confirmMs?: number; device?: string }): CloudSync {
+  const now = options.now ?? Date.now, delay = options.delayMs ?? 20_000, confirmDelay = options.confirmMs ?? CONFIRM_MS, device = options.device;
   const state: CloudState = { available: false, signedIn: false, busy: false, syncedAt: null, failed: false, offer: null };
   let offered: CloudCopy | null = null, timer: ReturnType<typeof setTimeout> | null = null, keepPhone = false, cloudProgress = 0;
   /** The cloud's text as this phone last read it (and compared it) or wrote it; null: unknown. */
   let seen: string | null = null;
   const changed = () => { try { options.onChange(); } catch { /* Drawing must not break syncing. */ } };
-  /** One job at a time; a job asked for while another waits to start is that same job. */
-  let chain: Promise<unknown> = Promise.resolve(), waiting: Promise<boolean> | null = null;
-  const queue = (job: () => Promise<boolean>) => {
-    if (waiting) return waiting;
-    const run = chain.then(() => { waiting = null; return job(); });
+  /**
+   * One sync at a time; one asked for while another waits to start is that same one. `checking`: only read and compare
+   * (the check after a write); asked for together with an ordinary sync, it becomes one.
+   */
+  let chain: Promise<unknown> = Promise.resolve(), waiting: Promise<boolean> | null = null, waitingCheck = false;
+  const queue = (checking = false) => {
+    if (waiting) { if (!checking) waitingCheck = false; return waiting; }
+    waitingCheck = checking;
+    const run = chain.then(() => { waiting = null; return sync(waitingCheck); });
     waiting = run; chain = run.catch(() => undefined);
     return run;
+  };
+  /**
+   * A while after each write, the cloud is read again (Codex retest of 1.0.1). Play has no conditional commit, so another
+   * phone can commit over the same copy at the same moment and the cloud may keep only its copy: this phone finds out
+   * within seconds, not at its next save, and compares (asks when its wallet would be lost) while its saves are on it.
+   */
+  let check: ReturnType<typeof setTimeout> | null = null;
+  const checkSoon = () => {
+    if (check) clearTimeout(check);
+    check = setTimeout(() => { check = null; if (!options.held() && !state.offer) void queue(true); }, confirmDelay);
+    (check as { unref?: () => void }).unref?.();
   };
   /** Writes the phone's saves over `over` (the cloud's text just read, which this phone has seen). */
   const write = async (over: string) => {
@@ -179,14 +197,17 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
     state.busy = true; changed();
     try {
       await plugin.write({ data, progress, description: options.describe(saves), expected: over });
-      seen = data; cloudProgress = Math.max(cloudProgress, progress); state.syncedAt = now(); state.failed = false; return true;
+      seen = data; cloudProgress = Math.max(cloudProgress, progress); state.syncedAt = now(); state.failed = false; checkSoon(); return true;
     } catch {
       // Refused (changed, conflict) or failed: what the cloud holds now is unknown; the next sync compares again.
       seen = null; state.failed = true; return false;
     } finally { state.busy = false; changed(); }
   };
-  /** Reads the cloud; writes over it if it is the copy this phone last saw, otherwise compares: restore, offer, upload or nothing. */
-  const sync = async () => {
+  /**
+   * Reads the cloud; writes over it if it is the copy this phone last saw (only checks it is, when `checking`), otherwise
+   * compares: restore, offer, upload or nothing.
+   */
+  async function sync(checking: boolean): Promise<boolean> {
     if (!state.signedIn) return false;
     state.busy = true; changed();
     let data: string, conflict = false;
@@ -196,7 +217,10 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
     const cloud = readCopy(data);
     cloudProgress = cloud && !isFresh(cloud.saves) ? progressOf(cloud.saves) : 0;
     // After a conflict the kept copy is compared even if this phone saw it: the other copy was dropped meanwhile.
-    if (data === seen && !conflict) return write(data);
+    if (data === seen && !conflict) {
+      if (!checking) return write(data);
+      state.syncedAt = now(); changed(); return true;
+    }
     const local = store.read(), action = decide(local, cloud, device);
     if (action === 'restore' && cloud) { store.replace(withLedger(cloud, local)); return false; }
     seen = data;
@@ -209,23 +233,23 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
     }
     if (action === 'upload') return write(data);
     state.syncedAt = now(); changed(); return true;
-  };
+  }
   const upload = () => {
     if (timer) { clearTimeout(timer); timer = null; }
-    return queue(sync);
+    return queue();
   };
   return {
     state: () => state,
     async start() {
       try { const s = await plugin.status(); state.available = s.available; state.signedIn = s.available && s.signedIn; } catch { state.available = false; }
       changed();
-      if (state.signedIn) await queue(sync);
+      if (state.signedIn) await queue();
     },
     async signIn() {
       if (!state.available) return false;
       try { state.signedIn = (await plugin.signIn()).signedIn; } catch { state.signedIn = false; }
       changed();
-      if (state.signedIn) await queue(sync);
+      if (state.signedIn) await queue();
       return state.signedIn;
     },
     changed() {
