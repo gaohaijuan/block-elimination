@@ -5,7 +5,7 @@ import { CATALOGS, LOCALES, detectLocale, getLocale, isLocale, setLocale, t } fr
 // @ts-expect-error Plain JS build helpers.
 import { collectSources, placeholders } from '../scripts/i18n-keys.mjs';
 // @ts-expect-error Plain JS build helpers.
-import { catalogSource, keysSource, readTable } from '../scripts/i18n-build.mjs';
+import { catalogSource, keysSource, parseTable, readTable } from '../scripts/i18n-build.mjs';
 
 test('system language tags map to the supported locales', () => {
   const cases: [unknown, string][] = [
@@ -51,11 +51,21 @@ test('every string the game shows has a translation in every language, with the 
   }
 });
 
+/** A Windows checkout may turn line ends into \r\n (Codex review of 0.8.8: the last locale read as "vi\r"). */
+const lf = (text: string) => text.replace(/\r\n/g, '\n');
+test('the table reads the same with Windows line ends', () => {
+  const text = readFileSync(new URL('../src/i18n/strings.tsv', import.meta.url), 'utf8');
+  const crlf = parseTable(lf(text).replace(/\n/g, '\r\n'));
+  assert.deepEqual(crlf, parseTable(lf(text)));
+  assert.equal(crlf.locales.at(-1), 'vi');
+  assert.ok(crlf.rows.every((row: string[]) => row.every(cell => !cell.includes('\r'))));
+});
+
 test('the generated catalogs match the table', () => {
   const { locales, rows } = readTable();
-  assert.equal(readFileSync(new URL('../src/i18n/catalog/keys.ts', import.meta.url), 'utf8'), keysSource(rows), 'run node scripts/i18n-build.mjs (keys)');
+  assert.equal(lf(readFileSync(new URL('../src/i18n/catalog/keys.ts', import.meta.url), 'utf8')), keysSource(rows), 'run node scripts/i18n-build.mjs (keys)');
   locales.forEach((locale: string, i: number) => {
     const file = readFileSync(new URL(`../src/i18n/catalog/${locale}.ts`, import.meta.url), 'utf8');
-    assert.equal(file, catalogSource(locale, rows, i + 1), `run node scripts/i18n-build.mjs (${locale})`);
+    assert.equal(lf(file), catalogSource(locale, rows, i + 1), `run node scripts/i18n-build.mjs (${locale})`);
   });
 });
