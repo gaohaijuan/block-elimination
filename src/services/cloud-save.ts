@@ -5,7 +5,7 @@
  * (src/platform/browser.ts wires them; android CloudSavePlugin.java is the plugin).
  */
 import { CAMPAIGN_STORAGE_KEY, sanitizeCampaign } from './campaign.ts';
-import { ECONOMY_STORAGE_KEY, sanitizeEconomy, trimLedger } from './economy.ts';
+import { ECONOMY_STORAGE_KEY, mayHaveTrimmed, sanitizeEconomy, trimLedger } from './economy.ts';
 
 /** The saves that are the player's progress (the free preview sets the same ones aside). Settings are not among them. */
 export const BEST_SCORE_KEY = 'wood-blocks.best.v1';
@@ -47,21 +47,23 @@ export function isFresh(saves: Saves): boolean {
 }
 /**
  * The cloud copy's saves to put on this phone, keeping this phone's purchase ledger too, so a restore can never let Play's
- * report of an order pay it a second time (Codex retest of 0.9.6: a 0.9.4 backup had lost a still-unconsumed order's
- * token though its coins included it; restoring it paid 600 again). One-time unlocks stay on if either side has them;
- * the rest of the wallet is the cloud's.
+ * report of an order pay it a second time, nor take an order's coins away while keeping it on record (Codex retests of
+ * 0.9.6 and 0.9.9). One-time unlocks stay on if either side has them; the rest of the wallet is the cloud's.
  * - Every order this phone finished stays on record (Play never reports it again; the record costs nothing).
- * - An order still open on this phone: kept on record if the copy may have dropped it (no `ledger: 2`: written before
- *   0.9.9, 0.8.1 included), so it is not paid twice. A copy marked `ledger: 2` never drops an open order, so one it lacks
- *   came after it: left off, and Play's next report pays it onto the restored wallet (its coins were in the wallet the
- *   restore replaced).
+ * - An order still open on this phone that the copy lacks: the copy's wallet holds its coins only if the copy once had
+ *   its token and dropped it (a grant saves both together). A copy that can have dropped none — marked `ledger: 2`
+ *   (0.9.9 on, open orders are never cut), or whose ledger never reached the trim limit (economy.ts mayHaveTrimmed) —
+ *   never had it: the order is left off, and Play's next report pays it onto the restored wallet (its coins were in the
+ *   wallet the restore replaced). Otherwise (an old copy with a full ledger) the coins may be in it: kept on record, so
+ *   it is not paid twice.
  */
 export function withLedger(copy: CloudCopy, local: Saves): Saves {
   const cloud = copy.saves;
   if (local[ECONOMY_STORAGE_KEY] == null) return cloud;
   const theirs = sanitizeEconomy(cloud[ECONOMY_STORAGE_KEY] ?? null), mine = sanitizeEconomy(local[ECONOMY_STORAGE_KEY]).purchases;
   const known = new Set(theirs.purchases.tokens), mineOpen = new Set(mine.open ?? []);
-  const carried = mine.tokens.filter(token => !mineOpen.has(token) || known.has(token) || copy.ledger !== 2);
+  const complete = copy.ledger === 2 || !mayHaveTrimmed(theirs.purchases);
+  const carried = mine.tokens.filter(token => !mineOpen.has(token) || known.has(token) || !complete);
   const tokens = [...new Set([...theirs.purchases.tokens, ...carried])];
   const open = [...new Set([...(theirs.purchases.open ?? []), ...(mine.open ?? [])])].filter(token => tokens.includes(token));
   const purchases = { tokens: trimLedger(tokens, open), ...(open.length ? { open } : {}), noAds: theirs.purchases.noAds || mine.noAds, superPack: theirs.purchases.superPack || mine.superPack };

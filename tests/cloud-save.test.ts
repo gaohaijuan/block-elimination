@@ -265,12 +265,14 @@ test('coins bought and spent on tools, or any store order on record, is not a ne
 test('a restore keeps this phone\'s purchase ledger: an older copy cannot let a still-open order pay twice', async () => {
   const order = 'still-open-order';
   const phone: Saves = { ...saves(2), [ECONOMY_STORAGE_KEY]: JSON.stringify({ ...JSON.parse(saves(2, 90_600)[ECONOMY_STORAGE_KEY]!), purchases: { tokens: [order, 'local-only'], open: [order], noAds: true, superPack: false } }) };
-  // A backup further along whose ledger lost the order (0.9.4 trimmed it) though its coins include it.
-  const backup = saves(8, 90_600);
+  // A backup further along whose ledger lost the order (0.9.4 trimmed it: 150 orders later, its list was full) though
+  // its coins include it.
+  const full = Array.from({ length: 100 }, (_, i) => `older-closed-${i}`);
+  const backup = { ...saves(8, 90_600), [ECONOMY_STORAGE_KEY]: JSON.stringify({ ...JSON.parse(saves(8, 90_600)[ECONOMY_STORAGE_KEY]!), purchases: { tokens: full, noAds: false, superPack: false } }) };
   const restored = withLedger(copy(backup), phone);
   const wallet = sanitizeEconomy(restored[ECONOMY_STORAGE_KEY]!);
   assert.equal(wallet.coins, 90_600, 'the backup\'s wallet');
-  assert.deepEqual(new Set(wallet.purchases.tokens), new Set([order, 'local-only']));
+  assert.ok([order, 'local-only'].every(token => wallet.purchases.tokens.includes(token)), 'both of this phone\'s orders on record (the oldest finished one trimmed)');
   assert.deepEqual(wallet.purchases.open, [order]);
   assert.equal(wallet.purchases.noAds, true);
   assert.equal(grantPurchase(wallet, { productId: 'coins_600', token: order, state: 'purchased', acknowledged: false }), null, 'Play reporting it again pays nothing');
@@ -278,7 +280,7 @@ test('a restore keeps this phone\'s purchase ledger: an older copy cannot let a 
   // A copy from 0.9.9 on never drops an open order: one it lacks was bought on this phone after it, so Play pays it
   // again onto the restored wallet (its coins went with the wallet the restore replaced). Finished ones stay on record.
   const newer = sanitizeEconomy(withLedger({ ...copy(backup), ledger: 2 }, phone)[ECONOMY_STORAGE_KEY]!);
-  assert.deepEqual(new Set(newer.purchases.tokens), new Set(['local-only']));
+  assert.ok(newer.purchases.tokens.includes('local-only') && !newer.purchases.tokens.includes(order));
   assert.equal(newer.purchases.open, undefined);
   assert.notEqual(grantPurchase(newer, { productId: 'coins_600', token: order, state: 'purchased', acknowledged: false }), null);
   assert.equal(newer.purchases.noAds, true);
@@ -288,6 +290,31 @@ test('a restore keeps this phone\'s purchase ledger: an older copy cannot let a 
   assert.equal(h.sync.state().offer?.kind, 'further');
   h.sync.acceptOffer();
   assert.ok(sanitizeEconomy(h.replaced[0][ECONOMY_STORAGE_KEY]!).purchases.tokens.includes(order));
+});
+
+/** Codex independent retest of 0.9.9: an old copy that never trimmed its ledger cannot hold a later order's coins. */
+test('restoring an old copy whose ledger was never full: an order bought after it and still open is paid again, once', () => {
+  const later = 'open-after-backup', paid = (wallet: ReturnType<typeof sanitizeEconomy>) => grantPurchase(wallet, { productId: 'coins_600', token: later, state: 'purchased', acknowledged: false });
+  const phone: Saves = { ...saves(2), [ECONOMY_STORAGE_KEY]: JSON.stringify({ ...JSON.parse(saves(2, 600)[ECONOMY_STORAGE_KEY]!), purchases: { tokens: ['finished-here', later], open: [later], noAds: false, superPack: false } }) };
+  const ledger = (tokens: string[], open?: string[]) => ({ ...saves(8, 50), [ECONOMY_STORAGE_KEY]: JSON.stringify({ ...JSON.parse(saves(8, 50)[ECONOMY_STORAGE_KEY]!), purchases: { tokens, ...(open ? { open } : {}), noAds: false, superPack: false } }) });
+  const restore = (backup: Saves, ledger2 = false) => sanitizeEconomy(withLedger({ ...copy(backup), ...(ledger2 ? { ledger: 2 as const } : {}) }, phone)[ECONOMY_STORAGE_KEY]!);
+  // 0.8.1 to 0.9.8 copies: empty, a few orders, 99 finished plus open ones (0.9.2 on keeps open ones beside the 100).
+  for (const backup of [ledger([]), ledger(['bought-before']), ledger([...Array.from({ length: 99 }, (_, i) => `f-${i}`), 'o-1'], ['o-1'])]) {
+    const wallet = restore(backup);
+    assert.equal(wallet.coins, 50, 'the backup\'s wallet');
+    assert.equal(wallet.purchases.tokens.includes(later), false, 'left off: the backup never had it');
+    assert.ok(wallet.purchases.tokens.includes('finished-here'), 'finished orders stay on record');
+    assert.equal(paid(wallet)?.coins, 650, 'Play reporting it pays it onto the restored wallet');
+  }
+  // The order already in the backup (granted there, so its coins are in that wallet): kept, never paid twice.
+  const inBackup = restore(ledger(['bought-before', later], [later]));
+  assert.equal(paid(inBackup), null);
+  assert.deepEqual(inBackup.purchases.open, [later]);
+  // A full old ledger may have cut it with its coins inside: kept on record (Codex retest of 0.9.6).
+  const full = restore(ledger(Array.from({ length: 100 }, (_, i) => `f-${i}`)));
+  assert.equal(paid(full), null);
+  // A 0.9.9 copy: the same as a never-full one, even when full.
+  assert.equal(paid(restore(ledger(Array.from({ length: 100 }, (_, i) => `f-${i}`)), true))?.coins, 650);
 });
 
 test('a read that met a conflict (the plugin kept the other phone\'s copy) is compared and asked about, never written over', async () => {

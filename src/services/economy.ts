@@ -51,6 +51,16 @@ export function trimLedger(tokens: readonly string[], open: readonly string[]): 
   return out.reverse();
 }
 
+/**
+ * Whether trimming may have dropped tokens from this ledger: it holds HISTORY_LIMIT finished ones (0.9.1 and earlier cut
+ * the whole list at HISTORY_LIMIT). Below that, nothing was ever cut, so a token it lacks was never in it, and since a
+ * grant saves its coins and its token together, neither are that order's coins (cloud-save.ts withLedger).
+ */
+export function mayHaveTrimmed(ledger: PurchaseLedger): boolean {
+  const open = new Set(ledger.open ?? []);
+  return ledger.tokens.filter(token => !open.has(token)).length >= HISTORY_LIMIT;
+}
+
 function initialEconomy(): EconomyState {
   return { version: 1, coins: 0, inventory: { hint: 3, rotate: 3, refresh: 3, bomb: 0, bulldozer: 0 }, levels: {}, claimedRuns: [], doubledRuns: [], pendingDoubles: [], purchases: { tokens: [], noAds: false, superPack: false } };
 }
