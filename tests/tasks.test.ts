@@ -45,7 +45,7 @@ test('claims pay once each, no prize for finishing them all, done tasks listed f
   assert.deepEqual(taskOrder(day), [3, 0, 1, 2, 4], 'a finished task moves to the top');
   day = recordTask(day, defs[1].kind, defs[1].target);
   const first = claimTask(day, 3)!;
-  assert.equal(first.coins, 50);
+  assert.equal(first.coins, 20, "20 coins a task (user 2026-11-29)");
   assert.equal(claimTask(first.day, 3), null, 'once');
   assert.deepEqual(taskOrder(first.day), [1, 3, 0, 2, 4], 'waiting to be claimed, then claimed, then the rest');
   for (const d of defs) day = recordTask(day, d.kind, d.target);

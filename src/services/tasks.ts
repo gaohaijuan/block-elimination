@@ -20,7 +20,8 @@ export const TASK_POOL: Readonly<Record<TaskKind, TaskDef>> = {
   score: { kind: 'score', target: 3000, label: N('累计得 {0} 分') },
   checkin: { kind: 'checkin', target: 1, label: N('完成每日签到') },
 };
-export const TASK_COINS = 50;
+/** Coins per finished task (user 2026-11-29: 50 made the ×3 video pay too much; 20, so 60 with the video). */
+export const TASK_COINS = 20;
 /** A finished task can instead be claimed after a rewarded video for this many times the coins. */
 export const TASK_VIDEO_TIMES = 3;
 export const TASKS_PER_DAY = 5;
