@@ -245,3 +245,25 @@ test('single phone: every sync reads, then writes over its own copy', async () =
   assert.deepEqual(cloud.writes, ['A', 'A', 'A']);
   assert.equal(cloud.coins(), 0);
 });
+
+/** Codex independent retest of 0.9.6. */
+test('a read that met a conflict (the plugin kept the other phone\'s copy) is compared and asked about, never written over', async () => {
+  const mine = { v: 1 as const, at: 1, dev: 'B', saves: withWallet(5, 50) };
+  let data = JSON.stringify(mine), conflict = false, other = '';
+  const writes: string[] = [];
+  const plugin: CloudPlugin = {
+    status: async () => ({ available: true, signedIn: true }),
+    signIn: async () => ({ signedIn: true }),
+    read: async options => { assert.equal(options?.device, 'B', 'the plugin is told which copies are this phone\'s'); return conflict ? { data, conflict, other } : { data }; },
+    write: async options => { writes.push(options.data); data = options.data; },
+  };
+  let phone = withWallet(5, 50);
+  const sync = createCloudSync(plugin, { read: () => phone, replace() {} }, { held: () => false, describe: () => '', onChange() {}, delayMs: 5, device: 'B' });
+  await sync.start();
+  // Another phone committed from the same copy; the plugin kept that phone's copy (orders this phone never saw).
+  other = data; data = JSON.stringify({ v: 1, at: 2, dev: 'A', saves: withWallet(5, 650, ['order-A']) }); conflict = true;
+  phone = withWallet(5, 60);
+  assert.equal(await sync.flush(), false);
+  assert.equal(writes.length, 0);
+  assert.equal(sync.state().offer?.kind, 'differs', 'asked, both wallets shown');
+});

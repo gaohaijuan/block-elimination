@@ -76,7 +76,8 @@ export function decide(local: Saves, cloud: CloudCopy | null, device?: string): 
 export type CloudPlugin = {
   status(): Promise<{ available: boolean; signedIn: boolean }>;
   signIn(): Promise<{ signedIn: boolean }>;
-  read(): Promise<{ data: string; progress?: number; modified?: number }>;
+  /** `conflict`: two phones had committed; the plugin kept the copy another install wrote (`data`) and dropped `other`. */
+  read(options?: { device?: string }): Promise<{ data: string; progress?: number; modified?: number; conflict?: boolean; other?: string }>;
   /** `expected`: the saved game's text as last read or written ("" for none); the write is refused ("changed") if it holds anything else. */
   write(options: { data: string; progress: number; description: string; expected?: string }): Promise<void>;
 };
@@ -140,13 +141,14 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
   const sync = async () => {
     if (!state.signedIn) return false;
     state.busy = true; changed();
-    let data: string;
-    try { data = (await plugin.read()).data ?? ''; state.failed = false; }
+    let data: string, conflict = false;
+    try { const answer = await plugin.read(device ? { device } : {}); data = answer.data ?? ''; conflict = answer.conflict === true; state.failed = false; }
     catch { state.failed = true; state.busy = false; changed(); return false; }
     state.busy = false;
     const cloud = readCopy(data);
     cloudProgress = cloud && !isFresh(cloud.saves) ? progressOf(cloud.saves) : 0;
-    if (data === seen) return write(data);
+    // After a conflict the kept copy is compared even if this phone saw it: the other copy was dropped meanwhile.
+    if (data === seen && !conflict) return write(data);
     const local = store.read(), action = decide(local, cloud, device);
     if (action === 'restore' && cloud) { store.replace(cloud.saves); return false; }
     seen = data;
