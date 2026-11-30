@@ -55,7 +55,12 @@ const PLAN = [
   ...ARC('XG', 'XGC', 'S'), ...ARC('GS', 'GSK', 'B'), ...ARC('KB', 'KBX', 'C'), ...ARC('XC', 'XCG', 'L'),
   ['LCB', 'hard'], ['KX', 'hard'], ['G', 'easy'], ['BCSG', 'boss'],
 ];
-const TIER = { learn: 4, easy: 5, normal: 6, hard: 7, boss: 8 };
+// 1.2.1 plan (大总管 11-30: 101–200 get real hard levels, casual 35–45%, each followed by a relief level): the boss of
+// every arc from 111 to 195 becomes a spike and the breather after it a relief level. 105 stays a boss (players have
+// just left level 100), 197–200 keep their closing roles.
+export const SPIKES = Array.from({ length: 15 }, (_, i) => 111 + i * 6);
+for (const n of SPIKES) { PLAN[n - 1] = [PLAN[n - 1][0], 'spike']; PLAN[n] = [PLAN[n][0], 'relief']; }
+const TIER = { learn: 4, easy: 5, normal: 6, hard: 7, boss: 8, spike: 8, relief: 5 };
 
 /**
  * The difficulty curve. Difficulty comes from how much there is to do, not from a narrow route: the opening stays
@@ -75,13 +80,17 @@ const ROLE = {
   normal: { length: 1, pressure: 0, casual: 0, expert: .9 },
   hard: { length: 1.15, pressure: .1, casual: -.08, expert: .85 },
   boss: { length: 1.3, pressure: .2, casual: -.15, expert: .8 },
+  // 1.2.1: a real hard level (casual 40%, the plan's 35–45% band) — a little longer than a boss so the board can fill,
+  // and still won by the expert three times in four; the relief right after is short and gentle (casual ~78%).
+  spike: { length: 1.4, pressure: .3, casual: 0, expert: .75, fixedCasual: .4 },
+  relief: { length: .8, pressure: -.15, casual: .13, expert: .9 },
 };
 const curve = (n, role) => ({
   moves: (26 + 14 * (1 - Math.exp(-n / 30))) * ROLE[role].length,
   pressure: Math.max(0, Math.min(1, .3 + .5 * (n / 100) ** .8 + ROLE[role].pressure)),
   // Past level 100 the casual target stays where level 100 left it: the late band is already the hardest, and
   // without longer levels (fatigue) a lower target cannot be reached (2026-11-22 audit of 101–200).
-  casual: Math.max(.4, Math.min(.97, .9 - .25 * Math.min(n, 100) / 100 + ROLE[role].casual)),
+  casual: ROLE[role].fixedCasual ?? Math.max(.4, Math.min(.97, .9 - .25 * Math.min(n, 100) / 100 + ROLE[role].casual)),
   expert: ROLE[role].expert,
 });
 
@@ -105,6 +114,8 @@ const EXPERT_RUNS = 24, CASUAL_RUNS = 160;
 const CASUAL_BAND = .05;
 // Supply pressure ceiling (src/core/game.ts flowSupplyProfile): the curve starts levels at ≤ 1, the author may go higher.
 const MAX_PRESSURE = 1.5;
+// Spikes (1.2.1) may go to 2: past 1.5 the supply gets stingier (src/core/game.ts flowSupplyProfile).
+const SPIKE_MAX_PRESSURE = 2;
 const SALT = Number(process.env.AUTHOR_SALT ?? 0);
 
 const NAMES = {
@@ -373,7 +384,7 @@ function author(index, counters, fixedTitle) {
     const ratio = stats.moves / target.moves;
     const fair = witness.state.status === 'won' && stats.win >= target.expert;
     // ±10% here so the audit's fresh seeds land within ±15%.
-    const short = growable && ratio < .9, long = shrinkable && ratio > 1.1;
+    const short = growable && ratio < .9, long = shrinkable && ratio > (role === 'spike' ? 1.2 : 1.1);
     const casualStats = fair ? measureCasual(level) : null;
     const candidate = { level, witness, stats, casual: casualStats, scale, pressure, target };
     if (process.env.AUTHOR_DEBUG) console.error(index + 1, attempt, scale.toFixed(2), pressure.toFixed(2), JSON.stringify(stats), JSON.stringify(casualStats), level.goals.map(goalText).join('/'));
@@ -394,7 +405,8 @@ function author(index, counters, fixedTitle) {
     }
     // Too easy for the casual player: let the board fill up sooner (more pressure), or ask for a bit more.
     // Pressure above 1 (to MAX_PRESSURE) squeezes earlier in the level; only then do the goals grow.
-    if (miss > 0) { if (pressure < MAX_PRESSURE) pressure = Math.min(MAX_PRESSURE, pressure + (miss > .12 ? .2 : .1)); else scale *= 1.08; }
+    const cap = role === 'spike' ? SPIKE_MAX_PRESSURE : MAX_PRESSURE;
+    if (miss > 0) { if (pressure < cap) pressure = Math.min(cap, pressure + (miss > .12 ? .2 : .1)); else scale *= 1.08; }
     else if (pressure > 0) pressure = Math.max(0, pressure - (miss < -.12 ? .2 : .1));
     else scale *= .92;
   }

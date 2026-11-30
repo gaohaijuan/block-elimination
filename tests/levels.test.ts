@@ -88,7 +88,7 @@ test('mechanics stay long enough to settle in but not so long they wear thin (do
 test('difficulty rises through longer levels and a filling board, not a hard opening', () => {
   const mean = (from: number, to: number, f: (level: LevelDefinition) => number) => LEVELS.slice(from - 1, to).reduce((sum, level) => sum + f(level), 0) / (to - from + 1);
   const pressure = (level: LevelDefinition) => level.flow?.pressure ?? 0;
-  assert.ok(LEVELS.every(level => pressure(level) >= 0 && pressure(level) <= 1.5), 'supply pressure is a 0–1.5 dial');
+  assert.ok(LEVELS.every(level => pressure(level) >= 0 && pressure(level) <= 2), 'supply pressure is a 0–2 dial (above 1.5 only the 1.2.1 hard levels)');
   assert.ok(mean(81, 100, pressure) > mean(1, 20, pressure), 'late levels let the board fill up more');
   assert.ok(mean(181, 200, pressure) >= mean(81, 100, pressure) - .05, 'the second hundred keeps the late squeeze');
   assert.ok(mean(81, 100, level => level.solution.length) > mean(1, 20, level => level.solution.length) * 1.3, 'late levels ask for more work');

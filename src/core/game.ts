@@ -569,7 +569,10 @@ function flowSupplyProfile(state: GameState, level: LevelDefinition): SupplyProf
     // Campaign curve: after the warmup, help fades with goal progress; a higher level pressure fades it further,
     // so the board fills up over a long level instead of the first moves being hard. Above 1 (up to 1.5) help is
     // fully gone earlier in the level rather than more of it gone.
-    const fade = stage === 'opening' ? 0 : Math.min(1, Math.max(0, Math.min(1, (progress - .15) / .7)) * curve);
+    // 1.2.1 hard levels (spikes) go past 1.5 (to 2): the supply then turns stingier than "no help" — fewer clearing
+    // pieces, more large ones (fade up to 1.3). No shipped level before them is above 1.5, so none of them changes.
+    const ceiling = 1 + Math.max(0, curve - 1.5) * .6;
+    const fade = stage === 'opening' ? 0 : Math.min(ceiling, Math.max(0, Math.min(1, (progress - .15) / .7)) * curve);
     return {
       maxCells: stage === 'opening' ? 4 : fade > .45 ? 9 : 6,
       allowLong: stage !== 'opening' && fade > .25,
