@@ -1,0 +1,211 @@
+{
+ "game": "方块消除",
+ "_note": "方块消除仓库里没有 tools/tuner.json;在 game-tuner 里跑:--root /home/dev/games/block-elimination --out <别处>",
+ "out": ".local/tuner",
+ "env": {
+  "AUDIT_FROM": "{batch*1000}",
+  "AUDIT_CASUAL": "{trials}",
+  "AUDIT_EXPERT": "{expert_trials}"
+ },
+ "vars": {
+  "expert_trials": 40
+ },
+ "run": [
+  "node",
+  "scripts/audit-campaign.mjs",
+  "--part",
+  "{part}/{parts}",
+  [
+   "--only",
+   "{only}"
+  ]
+ ],
+ "only_field": "n",
+ "trials": 200,
+ "pool": [
+  "casual",
+  "casualMoves",
+  "earlyLoss",
+  "expert",
+  "moves"
+ ],
+ "checks": [
+  {
+   "name": "想清楚能过",
+   "metric": "expert",
+   "min": "targetExpert"
+  },
+  {
+   "name": "正常打法",
+   "metric": "casual",
+   "target": "targetCasual",
+   "below": 0.1,
+   "above": 0.1,
+   "by_role": {
+    "learn": {
+     "above": 1.0,
+     "max": 0.99
+    }
+   },
+   "overrides": [
+    {
+     "if": {
+      "pressure": {
+       "min": 1.5
+      }
+     },
+     "above": 0.15
+    },
+    {
+     "if": {
+      "comboOnly": 1
+     },
+     "above": 0.15
+    }
+   ]
+  },
+  {
+   "name": "步数",
+   "metric": "moves",
+   "target": "targetMoves",
+   "ratio": true,
+   "min_ratio": 0.85,
+   "max_ratio": 1.15,
+   "harder": "higher",
+   "unless": [
+    {
+     "comboOnly": 1
+    },
+    {
+     "capped": 1
+    }
+   ]
+  },
+  {
+   "name": "开局输",
+   "metric": "earlyLoss",
+   "max": 0.25,
+   "harder": "higher",
+   "unless": {
+    "casual": {
+     "min": 0.95
+    }
+   }
+  }
+ ],
+ "rhythm": [
+  {
+   "type": "rank",
+   "metric": "casual",
+   "group": "codes",
+   "ranks": {
+    "easy": 0,
+    "normal": 1,
+    "hard": 2
+   },
+   "tolerance": 0.03,
+   "pattern": [
+    "easy",
+    "normal",
+    "normal",
+    "hard"
+   ],
+   "pairs": [
+    [
+     "easy",
+     "normal"
+    ],
+    [
+     "normal",
+     "hard"
+    ]
+   ]
+  },
+  {
+   "type": "before",
+   "metric": "casual",
+   "role": "boss"
+  },
+  {
+   "type": "after",
+   "metric": "casual",
+   "role": "boss",
+   "margin": 0.1
+  }
+ ],
+ "chart": {
+  "metric": "casual",
+  "target": "targetCasual"
+ },
+ "show": [
+  "casual",
+  "targetCasual",
+  "expert",
+  "targetExpert",
+  "moves",
+  "targetMoves",
+  "earlyLoss"
+ ],
+ "weights": {
+  "casualMoves": "casual",
+  "earlyLoss": "casual",
+  "lossProgress": "casual",
+  "moves": "expert"
+ },
+ "rates": [
+  "casual",
+  "expert",
+  "targetCasual",
+  "targetExpert",
+  "earlyLoss"
+ ],
+ "labels": {
+  "casual": "正常打法能过",
+  "targetCasual": "目标",
+  "expert": "想清楚能过",
+  "targetExpert": "想清楚·下限",
+  "moves": "高手步数",
+  "targetMoves": "目标步数",
+  "earlyLoss": "开局就输"
+ },
+ "ops": {
+  "win": "casual",
+  "retries": 8,
+  "time": {
+   "metric": "casualMoves",
+   "per": 2.5,
+   "base": 10
+  },
+  "group": "codes",
+  "mechanics_split": "",
+  "repeat_run": 6,
+  "window": 12,
+  "window_min": 3
+ },
+ "live": {
+  "match": "n",
+  "level": "level"
+ },
+ "derive": [
+  {
+   "name": "comboOnly",
+   "if": {
+    "goals": "re:^(combo:\\d+\\s*)+$"
+   }
+  },
+  {
+   "name": "crateGoal",
+   "extract": "goals",
+   "re": "crates:(\\d+)"
+  },
+  {
+   "name": "capped",
+   "if": {
+    "goals": "re:^((combo|crates):\\d+\\s*)+$",
+    "crateGoal": {
+     "min": "crates"
+    }
+   }
+  }
+ ]
+}
