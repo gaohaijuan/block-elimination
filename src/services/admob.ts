@@ -144,7 +144,7 @@ export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin |
     refused = false;
     await sdk();
   };
-  /** Still allowed (consent can take a while, the answer or country can change meanwhile): the SDK starts only then. */
+  /** Still allowed (consent can take a while, the age answer can change meanwhile): the SDK starts only then. */
   const still = () => {
     const now = gate();
     if (!now.ads) { log(`ads blocked: ${now.reason}`); throw new Error('age'); }
@@ -234,7 +234,7 @@ export function createAdMobRewarded(plugin: AdMobPlugin, unitId: string, testing
         new Promise<boolean>(resolve => setTimeout(() => resolve(false), LOAD_TIMEOUT_MS)),
       ]);
       if (!loaded || disposed) { log(`rewarded ${placement}: no fill`); return 'unavailable'; }
-      // The age or country answer changed while it loaded: not shown.
+      // The age answer changed while it loaded: not shown.
       if (generation !== session.generation() || !session.allowed()) { log(`rewarded ${placement}: dropped, eligibility changed`); return 'unavailable'; }
       log(`rewarded ${placement}: show`);
       // The show promise resolves on the reward and rejects when the ad cannot open; dismissal settles a shown ad.
@@ -278,7 +278,6 @@ export type AdDiagnostics = {
   setDebug(debug: ConsentDebug): void;
   recheck(reset: boolean): Promise<void>;
   privacyOptions(): Promise<void>;
-  /** QA app only (docs/ADS_AGE.md): who may see ads and why, a fixed test country, and asking the age again. */
   /** QA app only (browser.ts, compiled out of a release with its label): the age line and the reset button. */
   age?: { summary(): string; resetAge(): void; resetLabel: string };
   /** QA app only: whether crash reports are on, and a real native crash to see the first report arrive (08 §4 step 8). */

@@ -7,7 +7,7 @@ import { isBrowserTestConvenience, isBrowserTestUnlock, STORE_BUILD } from '../s
 import { createAdLog, createAdMobRewarded, createAdMobSession, nativeAdMob, nativeConsent, type AdDiagnostics, type ConsentDebug, type ConsentState } from '../services/admob';
 import type { AdUnits } from '../config/store-release';
 import { analyticsPlan, consentRegion, createAnalytics, nativeAnalyticsPlugin } from '../services/analytics';
-import { createCrashReports, nativeCrashPlugin } from '../services/crash';
+import { crashPlan, createCrashReports, nativeCrashPlugin } from '../services/crash';
 import { createPlayBilling, createPreviewBilling, nativePurchases } from '../services/billing';
 import { PRODUCTS, type BillingGateway } from '../services/purchases';
 import { BEST_SCORE_KEY, createCloudSync, META_KEY, PROGRESS_SAVE_KEYS, RUN_KEY, TUTORIAL_SEEN_KEY, type CloudSync } from '../services/cloud-save';
@@ -60,7 +60,7 @@ declare const __ADMOB_UNITS__: AdUnits | undefined;
 declare const __STORE_BUILD__: boolean | undefined;
 declare const __PRIVACY_POLICY_URL__: string | undefined;
 declare const __PRIVACY_POLICY_URL_ZH__: string | undefined;
-/** The QA app (Google's test units): age and country may be overridden for testing. A release build has no such code. */
+/** The QA app (Google's test units): the age can be asked again and the UMP test region set. A release build has no such code. */
 declare const __AD_TESTING__: boolean | undefined;
 const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
 const SOUND_KEY = 'wood-blocks.sound.v1';
@@ -212,9 +212,10 @@ function readConsentDebug(): ConsentDebug {
   } catch { return { region: '', fail: '' }; }
 }
 /**
- * Who may see ads, by age and country (docs/ADS_AGE.md, src/services/ad-eligibility.ts): the store app asks the birth
- * month once (skippable); the country is the SIM's and the network's. Until the answer allows ads, the SDK is not
- * started and nothing loads. Preview builds turn the question on with ?agegate=1, the country from a stand-in.
+ * Who may see ads, by age only (studio rule 2026-11-29; docs/ADS_AGE.md, src/services/ad-eligibility.ts): the store app
+ * asks the age band once, before the tutorial, with no skip. Under 18 = CHILD treatment + content rating G in every
+ * region, no analytics, no crash reports; 18 and over = consent decides, rating T. No country, SIM or network is read.
+ * Until the answer, the SDK is not started and nothing loads. Preview builds turn the question on with ?agegate=1.
  */
 const consentPlugin = admob ? nativeConsent() : null;
 const agePreview = typeof __STORE_BUILD__ === 'undefined' && previewParams.get('agegate') === '1';
@@ -240,11 +241,7 @@ const analytics = analyticsPlugin ? createAnalytics(analyticsPlugin, () => analy
 // Crash reports (src/services/crash.ts): on exactly when Analytics is; an answer under 18 or the setting switched off
 // also deletes reports still waiting on the phone. Preview builds take a stand-in plugin (analytics smoke).
 const crashPlugin = STORE_BUILD ? nativeCrashPlugin() : previewAnalytics ? (window as any).__crashPlugin ?? null : null;
-const crash = crashPlugin ? createCrashReports(crashPlugin, () => {
-  const band = adGate?.eligibility().band ?? null;
-  const on = analyticsPlan(adGate?.eligibility().analytics ?? false, analyticsSetting, consentRegion(consentState())).mode !== 'off';
-  return { on, discard: !on && band !== null && (band !== 'adult' || !analyticsSetting) };
-}) : undefined;
+const crash = crashPlugin ? createCrashReports(crashPlugin, () => crashPlan(adGate?.eligibility().band ?? null, analyticsPlan(adGate?.eligibility().analytics ?? false, analyticsSetting, consentRegion(consentState())).mode, analyticsSetting)) : undefined;
 const syncMeasurement = () => { analytics?.sync(); crash?.sync(); };
 if (analytics || crash) ageListeners.push(syncMeasurement);
 if ((analytics || crash) && previewAnalytics) (window as any).__analyticsSync = syncMeasurement;
@@ -346,7 +343,7 @@ const app = new GameApp({ canvas, imageFactory: typeof Image === 'function' ? ()
 } } : {}), ...(adSession ? { privacy: { required: adSession.privacyRequired, show: adSession.showPrivacyOptions } } : {}), ...(STORE_BUILD && POLICY_URL ? { privacyPolicyUrl: POLICY_URL, privacyPolicyUrlZh: POLICY_URL_ZH, openUrl } : {}), ...(STORE_BUILD ? { adsAvailable: () => admob !== null && !adSession?.blocked() && (adGate?.eligibility().ads ?? true) } : {}), ...(agePreview && adGate ? { adsAvailable: () => adGate.eligibility().ads } : {}), ...(adGate ? { ageGate: adGate } : {}), ...(previewParams.get('ads') === 'off' ? { adsAvailable: () => false } : {}), audioFactory: browserAudio, audioLoad: name => fetch(`./assets/audio/${name}.wav`).then(r => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }), initialSound: readSound(), onSoundChange: writeSound, initialVibration: readVibration(), onVibrationChange: writeVibration, initialRun: readRun(), onRunChange: writeRun, version: APP_VERSION, locale: LOCALE, onLocaleChange: writeLocale, initialMeta: readMeta(), onMetaChange: writeMeta, initialTuner: readTuner(), onTunerChange: writeTuner, startScreen: previewParams.get('home') === '0' ? 'game' : 'home', staminaFree: previewParams.get('stamina') === 'free', onFeedback: vibrate, createLayer: STORE_BUILD || previewParams.get('layers') !== 'off' ? (width, height) => Object.assign(document.createElement('canvas'), { width, height }) : undefined, frameMeter: !!AD_UNITS?.testing || (!STORE_BUILD && previewParams.get('frames') === '1'), onFrames: line => console.info(`[frames] ${line}`), requestFrame: cb => requestAnimationFrame(cb), cancelFrame: id => cancelAnimationFrame(id), onStatus: announceStatus });
 (window as any).__blockFontLoaded = () => app.fontsChanged();
 void cloudSync?.start();
-// A changed age answer or country: the session redoes its setting and drops what loaded before; entries follow.
+// A changed age answer: the session redoes its setting and drops what loaded before; entries follow.
 // Allowed now: consent (UMP) and the SDK follow at once, as at launch, so the form comes right after the answer.
 ageListeners.push(() => { adSession?.refresh(); app.ageChanged(); if (adSession && adGate?.eligibility().ads) void adSession.start().catch(() => undefined).finally(() => app.adsChanged()); });
 // Consent at every launch without holding up play (the tutorial works offline); before an age answer nothing starts.
@@ -369,7 +366,7 @@ try { nativeApp?.addListener('backButton', () => { if (!app.back()) void nativeA
 // Play's purchase screen covers the activity without hiding the page: its pause and resume tell the store when the
 // game is in front again (owned purchases are checked then).
 try { nativeApp?.addListener('pause', () => { app.foreground(false); void cloudSync?.flush(); }); nativeApp?.addListener('resume', () => app.foreground(true)); } catch { /* Optional plugin. */ }
-// Back in front: the SIM or network may have changed while away (the gate redoes the setting if who-may-see-ads did).
+// Hidden: pause and save; back in front: play resumes where it stood.
 document.addEventListener('visibilitychange', () => { if (document.hidden) { activePointer = null; app.pause(); void cloudSync?.flush(); } else app.resume(); });
 window.addEventListener('pagehide', e => { activePointer = null; if (e.persisted) app.pause(); else { observer.disconnect(); app.destroy(); } });
 window.addEventListener('pageshow', e => { if (e.persisted) app.resume(); });

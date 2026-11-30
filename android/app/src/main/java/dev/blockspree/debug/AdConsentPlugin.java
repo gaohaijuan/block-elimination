@@ -26,8 +26,8 @@ import java.security.MessageDigest;
  * with the SDK's own state, including after a failed update or form, so the game can fall back to the eligibility the
  * SDK has stored (canRequestAds) and never to a guess. Debug overrides (test region, reset) work only in a debuggable
  * build; a release ignores them. Nothing here returns or logs a device or ad ID.
- * Also the age side of ads (docs/ADS_AGE.md): the phone's country from SIM and network, and the SDK's request setting
- * (under 18: CHILD treatment and content rating G; adults: rating T), applied before any ad request.
+ * Also the age side of ads (docs/ADS_AGE.md): the SDK's request setting by age only (under 18: CHILD treatment and
+ * content rating G in every region; adults: rating T), applied before any ad request. No country is read.
  */
 @CapacitorPlugin(name = "AdConsent")
 public class AdConsentPlugin extends Plugin {
@@ -144,12 +144,12 @@ public class AdConsentPlugin extends Plugin {
      */
     @PluginMethod
     public void configure(PluginCall call) {
-        boolean teen = !"adult".equals(call.getString("treatment", "child"));
+        boolean child = !"adult".equals(call.getString("treatment", "child"));
         JSObject out = new JSObject();
         try {
             RequestConfiguration next = MobileAds.getRequestConfiguration().toBuilder()
-                .setMaxAdContentRating(teen ? RequestConfiguration.MAX_AD_CONTENT_RATING_G : RequestConfiguration.MAX_AD_CONTENT_RATING_T)
-                .setAgeRestrictedTreatment(teen ? AgeRestrictedTreatment.CHILD : AgeRestrictedTreatment.UNSPECIFIED)
+                .setMaxAdContentRating(child ? RequestConfiguration.MAX_AD_CONTENT_RATING_G : RequestConfiguration.MAX_AD_CONTENT_RATING_T)
+                .setAgeRestrictedTreatment(child ? AgeRestrictedTreatment.CHILD : AgeRestrictedTreatment.UNSPECIFIED)
                 .build();
             MobileAds.setRequestConfiguration(next);
             RequestConfiguration now = MobileAds.getRequestConfiguration();

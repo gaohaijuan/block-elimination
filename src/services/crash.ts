@@ -17,6 +17,15 @@ export interface CrashPlugin {
 }
 
 export type CrashPlan = { on: boolean; discard: boolean };
+/**
+ * The crash plan from the age band, the Analytics mode (src/services/analytics.ts analyticsPlan) and the「数据统计」
+ * setting: on exactly when Analytics is; waiting reports deleted once the player's own answer rules them out (under 18,
+ * or the setting off); kept while the age, region or EEA consent is still open.
+ */
+export function crashPlan(band: 'under13' | 'teen' | 'adult' | null, analytics: 'off' | 'on' | 'consent', setting: boolean): CrashPlan {
+  const on = band === 'adult' && setting && analytics !== 'off';
+  return { on, discard: !on && band !== null && (band !== 'adult' || !setting) };
+}
 export const MAX_SCRIPT_ERRORS = 20;
 
 export interface CrashReports {
