@@ -1892,10 +1892,10 @@ export class GameApp {
     }
     c.restore();
   }
-  /** Stone left by a timed bomb (1.3.0): warm cracked rock, never grey metal. Code drawing until the stone art is chosen. */
+  /** Stone left by a timed bomb (1.3.0, art B: four brown river stones); the code drawing is the fallback until it loads. */
   private stoneTile(x: number, y: number, size: number) {
     const r = { x: x + 1.5, y: y + 1.5, w: size - 3, h: size - 3 }, w = Math.max(1.5, size * .07);
-    if (this.pageArt.draw(this.ctx, 'tile_stone' as PageSprite, x, y, size, size)) return;
+    if (this.pageArt.draw(this.ctx, 'tile_stone', x, y, size, size)) return;
     this.panel(r, '#c9a77c', size * .14, '#ead2ad');
     this.line(r.x + r.w * .18, r.y + r.h * .08, r.x + r.w * .42, r.y + r.h * .44, '#6b4a2b', w);
     this.line(r.x + r.w * .42, r.y + r.h * .44, r.x + r.w * .3, r.y + r.h * .7, '#6b4a2b', w);
