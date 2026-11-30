@@ -95,14 +95,16 @@ player chooses to watch.
 ```
 
 ## 6. 商店文案：store/listing.json 与后台现有文案对照
-后台现在只有 en-US 和 zh-CN 两种，是 11-29 直接在后台写的，和 listing.json 不同。这次把 15 种语言都按 listing.json 填，标题一起改。
+后台现有文案由大总管 11-30 只读抄出（/tmp/block_store/play_listing_backend.txt）：只有 en-US 和 zh-CN，是 11-29 直接在后台写的。
 
-| 字段 | 后台现有（en-US，11-29 读到） | listing.json（要填的） |
-|---|---|---|
-| 标题 | Block Spree: Block Puzzle | Block Spree: Puzzle Game |
-| 简短说明 | Drag blocks into place, clear rows and columns, and take on 200 puzzles. | Drag blocks, fill rows and columns, and clear 200 relaxing puzzle levels. |
-| 完整说明 | 一段式叙述：开头讲一块长方块放哪的两种选择，然后介绍 200 关、提示和旋转、无尽模式、可离线，最后一句 “The game includes ads and optional in-app purchases.” | 分条列表：200 关和新元素（木箱、薄冰、炸弹、星星方块、颜色目标），没有倒计时，无尽模式，五种道具，连消，签到/任务/三星宝箱，黏土画风，离线，15 种语言；最后说明激励视频自愿，去广告一次性购买 |
+| 字段 | 后台现有 en-US | 后台现有 zh-CN | listing.json（要填的） |
+|---|---|---|---|
+| 应用名称 | Block Spree: Block Puzzle | 方块消除 | Block Spree: Puzzle Game / Block Spree：方块消除 |
+| 简短说明 | Drag blocks into place, clear rows and columns, and take on 200 puzzles. | 拖动方块，填满一行或一列就能消除。挑战 200 个关卡，或在无尽模式里刷新自己的纪录。 | Drag blocks, fill rows and columns, and clear 200 relaxing puzzle levels. / 拖动方块，填满整行整列即可消除，200 个轻松解压的关卡等你来玩。 |
+| 完整说明 | 四段叙述：长条放哪的两种选择 → 200 关各有目标、提示和旋转 → 无尽模式 → 离线；含广告和可选内购 | 同英文的中文版 | 分条列表：200 关和新元素、不限时、无尽模式、五种道具、连消、签到/任务/三星宝箱、黏土画风、离线、15 种语言；激励视频自愿，去广告一次性购买 |
 
-- zh-CN：后台现有中文文案我没有存档。请在后台复制一份发我，我对照后确认可以覆盖；listing.json 的中文标题是 “Block Spree：方块消除”。
-- listing.json 的说法我逐条对过代码：200 关都不限时；薄冰、木箱、炸弹、星星方块都在关卡里；五种道具都在；离线可玩；15 种语言。
-- 去广告那句 “removes ads” 在 1.1.1 起是对的：游戏只剩激励视频，买了去广告就一个广告都看不到。
+**结论：可以直接用 listing.json 覆盖，不用保留后台写法。**
+- 另外 13 种语言都是从 listing.json 翻译的，en 和 zh 也用它，15 种语言说的才是同一件事。
+- 后台两段说法都没错，但没讲到木箱、薄冰、炸弹、星星方块和五种道具，也没讲签到、任务、三星宝箱。listing.json 写全了，每条我都对过代码：200 关都不限时，五种道具都在。
+- 后台结尾那句 “The game includes ads and optional in-app purchases / 游戏内含广告和可选内购”，listing.json 用最后一段代替了：激励视频自愿，去广告一次性购买。商店页本身会显示“含广告”和“应用内购买”标签，不用再写一遍。
+- 两种语言的标题都改：英文 Block Spree: Puzzle Game，中文 Block Spree：方块消除（后台现在只有“方块消除”四个字）。
