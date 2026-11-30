@@ -139,6 +139,35 @@ export class YardPage {
 
   private closeDrawer() { this.place = null; this.preview = null; }
 
+  /**
+   * The home page's yard (docs/YARD.md §4 主页小景): the whole yard as the player has it, fitted into `r`, locked areas
+   * under their clouds. No camera, drawer or preview.
+   */
+  drawMini(c: CanvasRenderingContext2D, art: PageArt, r: Rect) {
+    const k = Math.min(r.w / YARD_PICTURE.w, r.h / YARD_PICTURE.h), ox = r.x + (r.w - YARD_PICTURE.w * k) / 2, oy = r.y + (r.h - YARD_PICTURE.h * k) / 2;
+    art.draw(c, 'yard_base', ox, oy, YARD_PICTURE.w * k, YARD_PICTURE.h * k);
+    const areas = this.shown(), shown: { place: YardPlace; style: YardStyle; z: number }[] = [];
+    for (const def of YARD_AREAS) if (areas.includes(def.id)) for (const place of placesOf(def.id)) {
+      const style = this.state.placed[place];
+      if (style) shown.push({ place, style, z: placeLayout(place).z });
+    }
+    shown.sort((a, b) => a.z - b.z);
+    for (const { place, style } of shown) {
+      const p = placeLayout(place), piece = pieceLayout(place, style), w = piece.w * k, ph = piece.h * k;
+      art.draw(c, pieceSprite(place, style) as PageSprite, ox + p.anchor[0] * k - piece.u * w, oy + p.anchor[1] * k - piece.v * ph, w, ph);
+    }
+    for (const [area, sprite] of Object.entries(CLOUD_ART) as [Exclude<YardArea, 'gate'>, string][]) {
+      if (areas.includes(area)) continue;
+      const q = YARD_CLOUDS[area].rect;
+      art.draw(c, sprite as PageSprite, ox + q[0] * k, oy + q[1] * k, q[2] * k, q[3] * k);
+    }
+  }
+  /** Something to do in the yard: a reward to take, or an empty place on show whose basic style the coins can buy. */
+  hasNews(): boolean {
+    if (this.celebrating) return true;
+    return this.shown().some(area => placesOf(area).some(place => !this.state.placed[place] && priceOf(place, 1) <= this.coins));
+  }
+
   draw(h: YardHost, now = Date.now()) {
     const c = h.ctx, art = h.art;
     // The delivery's pink wash fills the page; the house background stands in until it loads.
