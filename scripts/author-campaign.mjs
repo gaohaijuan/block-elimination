@@ -392,8 +392,10 @@ function author(index, counters, fixedTitle) {
     if (!best || cost(candidate) < cost(best)) best = candidate;
     if (short) { scale *= Math.min(1.35, Math.max(1.05, 1 / ratio)); continue; }
     if (long) { scale *= Math.max(.75, Math.min(.95, 1 / ratio)); continue; }
+    // Spikes (1.2.1) must land inside 35–45% on fresh seeds too, so they are accepted within ±3 of 40.
+    const band = role === 'spike' ? .03 : CASUAL_BAND;
     let miss = casualStats.win - target.casual;
-    if (Math.abs(miss) <= CASUAL_BAND) {
+    if (Math.abs(miss) <= band) {
       // Confirm on a second set of seeds: picking whichever attempt happened to measure in band on one fixed set
       // left shipped levels easier than measured. Both sets together are the estimate; both must be in band.
       const confirm = measureCasual(level, 1 + CASUAL_RUNS);
@@ -401,7 +403,7 @@ function author(index, counters, fixedTitle) {
       if (best === candidate || cost(candidate) < cost(best)) best = candidate;
       miss = candidate.casual.win - target.casual;
       // Each set on its own must be in band: a candidate that is only in band on average was usually lucky once.
-      if (Math.abs(confirm.win - target.casual) <= CASUAL_BAND) return candidate;
+      if (Math.abs(confirm.win - target.casual) <= band) return candidate;
     }
     // Too easy for the casual player: let the board fill up sooner (more pressure), or ask for a bit more.
     // Pressure above 1 (to MAX_PRESSURE) squeezes earlier in the level; only then do the goals grow.
