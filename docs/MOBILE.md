@@ -140,6 +140,12 @@ cd android && ./gradlew assembleDebug   # → android/app/build/outputs/apk/debu
 ```
 `versionName` 跟 `package.json` 一致,`versionCode` = 主×10000 + 次×100 + 修订。
 
+## 桌面试玩快捷方式(Windows)
+- 只有玩家看得见的改动(内容版、界面改动)出包时才更新桌面试玩;只放文件、不开窗口(大总管 2026-11-30)。
+- 快捷方式「方块消除 <版本>」是 Edge 应用模式打开 `C:\work\block-builds\<版本>\index.html`;**图标一律用 M1**:`E:\work\block-builds\blockspree.ico`(由 `E:\work\block-spree-store-upload\icon_512.png` 生成,16/24/32/48/64/128/256)。
+- 换版本用 `scripts/windows/desktop-shortcut.ps1 -Old <旧> -New <新>`:改参数、设图标、改名、`ie4uinit -show` 刷新,核对其它快捷方式没动。
+- 没有 Windows exe;以后若出 exe,内嵌图标也用这个 ico。
+
 ## 测试
 真机测试清单:`docs/MOBILE_TEST.md`。
 
