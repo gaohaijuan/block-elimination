@@ -38,6 +38,10 @@ const INK = '#5a3322', CREAM = '#fff3e2';
 const CLOUD_ART: Record<Exclude<YardArea, 'gate'>, string> = { garden: 'yard_cloud_area2', pond: 'yard_cloud_area3', pavilion: 'yard_cloud_area4' };
 const REWARD_ICON: Record<InventoryKind | 'stamina', PageSprite> = { hint: 'icon_hint', rotate: 'icon_rotate', refresh: 'icon_refresh', bomb: 'icon_bomb', bulldozer: 'icon_bulldozer', stamina: 'icon_heart' };
 const CAMERA_MS = 380, DROP_MS = 520, PART_MS = 900;
+/** Landing (docs/YARD.md §4 落位仪式): clay crumbs and sparkles fly up where the piece lands; a filled area rains confetti. */
+const BURST_MS = 700, CONFETTI_MS = 1800, LAND_AT = .55;
+const CRUMBS = ['#d9a27e', '#c98a64', '#e8c19e', '#b97a56'], CONFETTI = ['#e8604c', '#f2b33d', '#6cc06c', '#4f8fe0', '#a46ad6', '#fff4df'];
+type Bit = { x: number; y: number; vx: number; vy: number; size: number; color: string; star: boolean; spin: number };
 /** The "+" plaque and the price tag under it (logical size on the page; the art is the delivery's). */
 const PLUS = 40, TAG = { w: 56, h: 31 };
 type Camera = { cx: number; cy: number; k: number };
@@ -51,6 +55,9 @@ export class YardPage {
   place: YardPlace | null = null;
   preview: YardStyle | null = null;
   private drop: { place: YardPlace; at: number } | null = null;
+  /** The crumbs of the last landing (logical page coordinates, set when it is first drawn) and the confetti of a filled area. */
+  private burst: { at: number; bits: Bit[] } | null = null;
+  private confetti: { at: number; bits: Bit[] } | null = null;
   private parting: { area: YardArea; at: number } | null = null;
   private cam: Camera | null = null;
   private camFrom: Camera | null = null;
@@ -78,7 +85,7 @@ export class YardPage {
 
   /** True while something moves (the caller keeps drawing frames). */
   animating(now: number) {
-    return now - this.camAt < CAMERA_MS || (!!this.drop && now - this.drop.at < DROP_MS) || (!!this.parting && now - this.parting.at < PART_MS);
+    return now - this.camAt < CAMERA_MS || (!!this.drop && now - this.drop.at < DROP_MS + BURST_MS) || (!!this.parting && now - this.parting.at < PART_MS) || (!!this.confetti && now - this.confetti.at < CONFETTI_MS);
   }
   /** The celebration on screen: the filled area whose reward is still to be taken. */
   get celebrating() { return unclaimedArea(this.state); }
@@ -121,7 +128,7 @@ export class YardPage {
       if (!result.ok) return result.reason === 'coins' ? { kind: 'note', text: tx('金币不足') } : null;
       this.state = result.state; this.coins = result.coins; this.drop = { place, at: now };
       // The last place of an area: the drawer gives way to the celebration.
-      if (areaDone(this.state, areaOf(place))) { this.place = null; this.preview = null; return { kind: 'sound', sound: 'win' }; }
+      if (areaDone(this.state, areaOf(place))) { this.place = null; this.preview = null; this.confetti = { at: now + DROP_MS * LAND_AT, bits: confettiBits() }; return { kind: 'sound', sound: 'win' }; }
       return { kind: 'sound', sound: 'place' };
     }
     if (id === 'shop') return { kind: 'shop' };
@@ -225,6 +232,8 @@ export class YardPage {
         lift = t < .55 ? -((1 - t / .55) ** 2) * 46 : -Math.sin((t - .55) / .45 * Math.PI) * 7 * (1 - t);
         squash = t > .5 && t < .7 ? 1 - Math.sin((t - .5) / .2 * Math.PI) * .08 : 1;
       }
+      // The moment it lands: crumbs and sparkles from its foot (made once, then they fly on their own).
+      if (this.drop?.place === place && now - this.drop.at >= DROP_MS * LAND_AT && this.burst?.at !== this.drop.at) this.burst = { at: this.drop.at, bits: burstBits(x, y, w) };
       c.save();
       if (this.place && place !== this.place && areaOf(place) === areaOf(this.place)) c.globalAlpha = .9;
       if (focus && areaOf(place) !== this.area) c.filter = 'saturate(40%) brightness(66%)';
@@ -266,7 +275,9 @@ export class YardPage {
       }
     }
 
+    if (this.burst) drawBits(c, this.burst.bits, (now - this.burst.at - DROP_MS * LAND_AT) / BURST_MS, 380, BURST_MS);
     c.restore();
+    if (this.confetti && now >= this.confetti.at) drawBits(c, this.confetti.bits, (now - this.confetti.at) / CONFETTI_MS, 260, CONFETTI_MS, true);
     this.drawHeader(h, base);
     if (this.place) this.drawDrawer(h, drawerTop);
     else if (celebrate) this.drawCelebration(h, celebrate, view, cardTop);
@@ -421,4 +432,41 @@ export class YardPage {
     });
     h.button('yard:claim', 'btn_terracotta', { x: 70, y: card.y + card.h - 52, w: 250, h: 44 }, tx('领取'), 20);
   }
+}
+
+/** Crumbs and sparkles thrown up and out from a landing at (x, y), a piece `w` wide. */
+function burstBits(x: number, y: number, w: number): Bit[] {
+  const bits: Bit[] = [];
+  for (let i = 0; i < 16; i++) {
+    const star = i % 3 === 0, a = Math.PI * (1.05 + Math.random() * .9), v = (star ? 70 : 110) + Math.random() * 90;
+    bits.push({ x: x + (Math.random() - .5) * w * .6, y: y - 4, vx: Math.cos(a) * v, vy: Math.sin(a) * v, size: star ? 5 + Math.random() * 3 : 2.5 + Math.random() * 2.5,
+      color: star ? '#fff1b8' : CRUMBS[i % CRUMBS.length], star, spin: Math.random() * 6 });
+  }
+  return bits;
+}
+/** Confetti across the page from above. */
+function confettiBits(): Bit[] {
+  const bits: Bit[] = [];
+  for (let i = 0; i < 46; i++) bits.push({ x: 20 + Math.random() * 350, y: 90 - Math.random() * 140, vx: (Math.random() - .5) * 60, vy: 60 + Math.random() * 120,
+    size: 4 + Math.random() * 4, color: CONFETTI[i % CONFETTI.length], star: false, spin: Math.random() * 6 });
+  return bits;
+}
+/** Bits `t` (0–1) into a flight of `ms`, falling with `gravity` px/s², fading out at the end; `paper` spins as confetti. */
+function drawBits(c: CanvasRenderingContext2D, bits: Bit[], t: number, gravity: number, ms: number, paper = false) {
+  if (t < 0 || t >= 1) return;
+  const secs = t * ms / 1000;
+  c.save(); c.globalAlpha = t < .7 ? 1 : (1 - t) / .3;
+  for (const b of bits) {
+    const x = b.x + b.vx * secs, y = b.y + b.vy * secs + gravity * secs * secs / 2;
+    c.fillStyle = b.color;
+    if (b.star) {
+      const r = b.size * (1 - t * .4);
+      c.beginPath();
+      for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + b.spin, rr = k % 2 ? r * .38 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+      c.closePath(); c.fill();
+    } else if (paper) {
+      c.save(); c.translate(x, y); c.rotate(b.spin + secs * 5); c.fillRect(-b.size / 2, -b.size / 4, b.size, b.size / 2); c.restore();
+    } else { c.beginPath(); c.arc(x, y, b.size, 0, Math.PI * 2); c.fill(); }
+  }
+  c.restore();
 }

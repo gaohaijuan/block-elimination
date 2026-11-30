@@ -144,6 +144,8 @@ export class Sound {
     this.marimba(PENTA[[3, 5, 7][i] ?? 7], t, 0.2);
   }
   /** The win sheet: the coins roll in. */
+  /** A yard piece lands (docs/YARD.md 落位仪式): a soft thud as it touches down, then a clear "ding". */
+  yardPlace() { const t = this.ready(); if (t >= 0) { this.tone(200, t + .26, 0.1, 'sine', 0.07, 130); if (!this.play('bowl_1', t + .29, .7)) this.marimba(PENTA[9], t + .29, 0.22); } }
   coins() { const t = this.ready(); if (t >= 0 && !this.play('coins', t, .8)) [7, 8, 9].forEach((n, i) => this.marimba(PENTA[n], t + i * 0.06, 0.12)); }
   button() { const t = this.ready(); if (t >= 0 && !this.play('tap', t, .8)) this.tone(660, t, 0.06, 'sine', 0.1, 880); }
 }

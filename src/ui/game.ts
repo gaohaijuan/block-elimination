@@ -3903,7 +3903,7 @@ export class GameApp {
     if (result?.kind === 'reward') { this.sound.win(); this.feedback('win'); this.invalidate(); return; }
     if (result?.kind === 'note') this.notify(result.text);
     else if (result?.kind === 'sound') {
-      if (result.sound === 'place') { this.sound.drop(); this.feedback('place'); }
+      if (result.sound === 'place') { this.sound.yardPlace(); this.feedback('place'); }
       else if (result.sound === 'win') { this.sound.win(); this.feedback('win'); }
       else this.sound.button();
     }
