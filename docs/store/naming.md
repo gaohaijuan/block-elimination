@@ -21,7 +21,10 @@
 ## 撞名检查(2026-11-30)
 - `tools/name_check.mjs "Block Spree"`:App Store(us/gb/jp/de/br)同名 0、包含 0。
 - Google Play 搜 “Block Spree”(美区英文)前 30 名:没有名字含 Spree 的应用。
-- 商标库(USPTO 第 9/41 类、EUIPO、WIPO):**还没人工查**,公开发布前查一次,结果记这里。
+- 商标库(2026-11-30 查,经 TMview,它收录 USPTO、EUIPO、WIPO 马德里、英国等):
+  - **“Block Spree” / “Blockspree”:任何局、任何类别都是 0 条**(对照:“block blast” 查得 96 条,含 EM 019312377、UK00004376344,说明检索有效)。USPTO 官网和 Justia 从本机网络打不开(403 / Cloudflare 验证),所以用 TMview 代替。
+  - 近似词:SPREE 在第 9/41 类有效的有 SPREE(US 90230915,Spree Labs,9/35/41/42)、SPREE(US 99326382 申请中,9)、STICKIN' SPREE(US 88491634,Big Fish Games,9/41)、SUGAR SPREE、CASH SPREE、TRIPLE SPREE(游戏类)等。“Spree”是常用词,很多“XX SPREE”游戏商标并存;我们是“Block + Spree”整体使用,且 Block 描述玩法。
+  - 结论:没有相同商标,可用;近似风险低到中(主要来自 Spree Labs 的 SPREE)。不是法律意见;如果以后要注册“Block Spree”商标,请律师做正式检索。
 
 ## 品牌名 8 条
-1 长度 11 ✔;2 Block 是游戏里真有的东西 ✔;3 小学词、好拼 ✔;4 搜得到自己(上面) ✔;5 不含知名游戏标志词 ✔(商标库待查);6 多语言无不良含义(15 语种商品详情已用,无反馈)✔;7 无禁词 ✔;8 不绑单个功能 ✔。
+1 长度 11 ✔;2 Block 是游戏里真有的东西 ✔;3 小学词、好拼 ✔;4 搜得到自己(上面) ✔;5 不含知名游戏标志词 ✔(商标库 11-30 查过,无相同);6 多语言无不良含义(15 语种商品详情已用,无反馈)✔;7 无禁词 ✔;8 不绑单个功能 ✔。
