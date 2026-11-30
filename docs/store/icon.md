@@ -97,3 +97,15 @@
 - 母版 store/icon/icon_1024.png = 第 2 轮 icon_M1.png;前景 icon_fg_1024.png(透明底)和背景 icon_bg_1024.png 由 Codex 以 M1 为底生成(block-icon-n3,前景 1 次、背景 3 次;12 个特征点最大位移 0.4%)。
 - scripts/mobile-icons.mjs:自适应前景按 0.58 缩(方块主体 99% 在中心 0.52 内,0.52×0.58≈安全圆 33/108),圆形启动图标 0.88(碎块尖 0.55×0.88<0.5);自适应背景把母版背景里的光爆按同比例缩小、边缘淡到母版边色紫(#7307E0 左右),否则缩小的方块后面一大片发白;单色层 = 方块实体白色、青星镂空。
 - 自查(03 第 5 节):48px 白底黑底认得出;星星完整;圆形/圆角方形遮罩下碎块不被切;单色层认得出星星方块。
+
+## 更炸裂一轮(用户 11-30 夜看桌面快捷方式:“logo 背后的黄色方块可以再裂得狠一些,缩略图看着还是不够炸裂”)
+- 提示词 art/prompts/icon_crack_x{1,2,3}.prompt.txt,参考 M1(E:\work\block-spree-art\art\ref\icon_M1.png),Windows art_gen 各 1 次(152/115/107 秒),原图 art/raw(1254²)。
+- X1 裂缝更深:四五条粗深裂缝发光,右上角块推出,整体仍是一块;X2 裂成几块炸开:方块沿宽裂缝分成几大块往外散、星后青白闪光、右侧崩出碎块,48px 最“炸”;X3 崩角飞出:右上角整块崩飞 + 碎块,但带细速度线(违反“不要细线”),圆角遮罩下右上碎块被切。
+- 三张星星都完整无裂纹。推荐 X2,X1 次之。桌面「待验收-方块消除\图标-更炸裂」(3 张 + 原图/48px 对比 + 遮罩对比),等用户选。选定后按 1.1.5 流程出前景/背景分层、scripts/mobile-icons.mjs、store_512、桌面快捷方式 ico,随 1.2.0(1.1.8 只改链接,不夹带)。
+- **11-30 夜用户选 X1**(大总管转达:“X1 直接进 1.1.8”),替换 M1,1.1.8 随隐私链接一起改,不再夹带别的。
+
+## 1.1.8 定稿规格(X1)
+- 母版 store/icon/icon_1024.png = icon_crack_x1 原图缩到 1024;前景/背景层由 art_gen 以 X1 为参考各 1 次生成(art/prompts/icon_x1_fg / icon_x1_bg),前景是品红底,本机抠图(品红度 min(r,b)−g:>200 全透、<90 全实、中间渐变,再去品红溢色),合回背景与母版一致。定稿备份:art/approved/icon_x1.png、icon_x1_fg.png、icon_x1_bg.png。
+- `node scripts/mobile-icons.mjs` 照 1.1.5 参数出 store/icon_512.png(512×512 RGBA)和各密度 ic_launcher / round / foreground / background / monochrome;启动页没变。
+- 自查:圆形、圆角方形遮罩下方块、星星、右上碎块都不被切;48px 白底黑底认得出;浅底放大看前景边无品红边;单色层是方块剪影带星星。
+- 商店 512:E:\work\block-spree-store-upload\icon_512_x1.png(Play 后台换图由大总管做)。桌面快捷方式 E:\work\block-builds\blockspree.ico 由 X1 重生成。
