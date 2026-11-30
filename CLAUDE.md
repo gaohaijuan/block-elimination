@@ -21,5 +21,5 @@
 - **Codex 只出图和打包**(打包=跑既定脚本;不切图,界面用部件图 + 代码拼):新开 Windows 本机 Codex 窗口(gpt-6.2-astra,推理极高 xhigh),我写任务单并验收它的图;其余一切稍需判断的活(代码、测试、上架、截图拼版、文案、后台表单)我自己做(用户 2026-11-30 定,随工作室基线 50)。
 
 ## 验证
-- `npm test`(单测)+ 全部冒烟:`npm run test:<ui|powerups|tutorial|visual|destructive|economy|store|tasks|rewarded|frames|resume|layout|design-states|timer-vfx|rotation-icon|convenience|text|cloud|age|analytics|levels>`(Playwright 需 PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/google/chrome/chrome)。
+- `npm test`(单测)+ 全部冒烟:`npm run test:<ui|powerups|tutorial|visual|destructive|economy|store|tasks|rewarded|frames|resume|layout|design-states|timer-vfx|rotation-icon|convenience|text|cloud|age|analytics|levels|yard>`(Playwright 需 PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/google/chrome/chrome)。
 - 出包:JAVA_HOME=/home/dev/toolchains/jdk-21.0.13.1+2、ANDROID_HOME=/home/dev/toolchains/android-sdk;`npm run mobile:apk`(测试 APK,Google 测试广告)、`npm run mobile:release`(未签名正式 AAB);`npm run mobile:check -- <apk> <aab>` 核包。
