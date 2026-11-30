@@ -1,0 +1,13 @@
+Draw ONE finished Google Play feature graphic banner for our own casual mobile block puzzle game "Block Spree", landscape 1024x500 (about 2.05:1), a single complete image.
+
+Match the rendering of the attached reference images exactly (image 1 is our game's piece sheet, image 2 is a real screenshot of our game board): the same soft clay-toy blocks with rounded thick edges and a faint hand-pressed texture, the same top-left lighting with one small white highlight per block, the same bright saturated but friendly colors, no black outlines.
+
+On the left half, the game logo exactly as in image 3: the same letters, colors, green leafy plate, the round dark bomb as the "o" and the row of five colored blocks on top; spell it B-l-o-c-k S-p-r-e-e. The logo is the only text.
+
+On the right half, our real game area exactly like image 2, seen straight on: a cream wooden tray #F6E3C8 with a thick rounded raised rim and exactly EIGHT columns by EIGHT rows of softly recessed cells #EBD2B0, about half filled with chunky rounded blocks in red #F75E58, yellow #FDC321, green #75D239, blue #2D86EF and purple #B857E9, many cells empty; one full row is clearing, its blocks bursting into big chunky clay fragments with a golden flash. Directly below the board, three small candidate pieces stand side by side on the background, like in image 2.
+
+Background: a calm bright warm sky fading from soft peach #FBD9C0 at the top to light sky blue #BFE4F6, a few large smooth clouds, gentle low green hills only along the bottom edge; fully stylized cartoon, NOT realistic, quieter and less saturated than the blocks.
+
+Keep the logo and the whole board with its candidate row inside the central 80 percent of the width and fully visible top to bottom.
+
+No other text, no numbers, no UI buttons, no watermark, no other logos, no characters, no faces, do not reference or imitate any existing game, brand or known character.

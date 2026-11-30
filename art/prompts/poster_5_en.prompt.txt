@@ -1,0 +1,13 @@
+Draw ONE finished vertical Google Play store poster for our own casual mobile block puzzle game "Block Spree": finishing a level earns up to three stars, and three stars open a treasure chest with gold coins and a booster.
+
+Match the rendering of the attached reference images exactly (image 1 is our game's piece sheet): the same soft clay-toy look with rounded thick edges and a faint hand-pressed texture, the same top-left lighting with one small white highlight per object, the same bright saturated but friendly colors, no black outlines.
+
+Scene: three big glossy yellow clay stars exactly like image 3 arc across the upper middle as if just earned, each with a soft golden glow, flying down toward a big wooden treasure chest exactly like image 2 (brown wood, cream bands, keyhole) that bursts open in the lower middle, spilling shiny gold coins with a star stamped on them and one softly glowing yellow light-bulb booster (the same bulb as in our game) rising out of it with a few sparkles. Behind them, a soft winding level path of round cream stepping stones like image 4 climbs up a green meadow and fades into the distance. No game board in this picture.
+
+Background: a calm bright warm sky fading from soft peach #FBD9C0 at the top to light sky blue #BFE4F6, a few large smooth clouds, gentle low green hills only along the bottom edge; fully stylized cartoon, NOT realistic, quieter and less saturated than the blocks.
+
+Portrait 9:16, exactly 1080x1920, a single finished image, never taller, never 2:3 or square. The headline fills the top 22 percent. The stars and chest are big and close-up, inside the central 70 percent of the width, from just below the headline down to about 90 percent of the height; the bottom strip is calm meadow only.
+
+Headline, the only text in the image: write EXACTLY "Earn stars, open chests!" in English, nothing more, at most two lines, huge bold rounded cartoon letters, white with a thick deep terracotta-brown #7A3418 outline and a soft drop shadow, readable on a small phone thumbnail, every letter spelled exactly as given.
+
+No other text, no letters except the headline, no numbers, no score, no level counter, no UI buttons, no badges, no prices, no watermark, no logos, no characters, no faces, nothing that is not in our game. Do not reference or imitate any existing game, brand or known character.

@@ -1,0 +1,15 @@
+Draw ONE finished vertical Google Play store poster for our own casual mobile block puzzle game "Block Spree", where you drag block pieces onto an 8x8 board to fill whole rows and columns, which then clear.
+
+Match the rendering of the attached reference images exactly (image 1 is our game's piece sheet, image 2 is a real screenshot of our game board): the same soft clay-toy blocks with rounded thick edges and a faint hand-pressed texture, the same top-left lighting with one small white highlight per block, the same bright saturated but friendly colors, no black outlines.
+
+The game area must look exactly like our real game in image 2, only rendered as a polished poster: a cream wooden tray #F6E3C8 with a thick rounded raised rim and exactly EIGHT columns by EIGHT rows of softly recessed rounded square cells #EBD2B0 (count them: eight across, eight down). Blocks are chunky rounded squares, each filling exactly one cell, in exactly five colors: red #F75E58, yellow #FDC321, green #75D239, blue #2D86EF, purple #B857E9. A real board is never full: many cells stay empty. Directly below the board, standing on the background with no panel behind them, is the row of candidate pieces exactly like in image 2: three small block pieces side by side, evenly spaced, each block about two-thirds of a board cell.
+
+Scene: a tricky level: about half of the board is filled; among the colored blocks sit two wooden crates and two grey riveted steel blocks exactly like in image 1, two yellow star blocks, and two colored blocks each carrying a round dark bomb with a little yellow star on its fuse sitting on top of the block, exactly like the bomb marks in image 2. Floating just above the top-right corner of the board is a softly glowing yellow light bulb exactly like image 3, with a few short shine lines. The candidate row holds a blue L piece of three blocks, a straight yellow piece of three blocks and a green square piece of four blocks.
+
+Background: a calm bright warm sky fading from soft peach #FBD9C0 at the top to light sky blue #BFE4F6, a few large smooth clouds, gentle low green hills only along the bottom edge; fully stylized cartoon, NOT realistic, quieter and less saturated than the blocks.
+
+Portrait 9:16, exactly 1080x1920, a single finished image, never taller, never 2:3 or square. The headline fills the top 22 percent. Directly below it the board, centered, about 78 percent of the image width; the candidate row right under the board; everything important above 90 percent of the height; the bottom strip is calm background only.
+
+Headline, the only text in the image: write EXACTLY "200 clever levels!" in English, nothing more, at most two lines, huge bold rounded cartoon letters, white with a thick deep terracotta-brown #7A3418 outline and a soft drop shadow, readable on a small phone thumbnail, every letter spelled exactly as given.
+
+No other text, no letters except the headline, no numbers, no score, no level counter, no UI buttons, no badges, no prices, no watermark, no logos, no characters, no faces, nothing that is not in our game. Do not reference or imitate any existing game, brand or known character.
