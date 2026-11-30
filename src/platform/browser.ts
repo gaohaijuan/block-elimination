@@ -7,6 +7,7 @@ import { isBrowserTestConvenience, isBrowserTestUnlock, STORE_BUILD } from '../s
 import { createAdLog, createAdMobRewarded, createAdMobSession, nativeAdMob, nativeConsent, type AdDiagnostics, type ConsentDebug, type ConsentState } from '../services/admob';
 import type { AdUnits } from '../config/store-release';
 import { analyticsPlan, consentRegion, createAnalytics, nativeAnalyticsPlugin } from '../services/analytics';
+import { createCrashReports, nativeCrashPlugin } from '../services/crash';
 import { createPlayBilling, createPreviewBilling, nativePurchases } from '../services/billing';
 import { PRODUCTS, type BillingGateway } from '../services/purchases';
 import { BEST_SCORE_KEY, createCloudSync, META_KEY, PROGRESS_SAVE_KEYS, RUN_KEY, TUTORIAL_SEEN_KEY, type CloudSync } from '../services/cloud-save';
@@ -114,6 +115,8 @@ function withPaidPreview(real: BillingGateway): BillingGateway {
   return {
     prices: () => previewOn ? quick().then(prices => ({ ...fallback(), ...prices })) : real.prices(),
     buy: id => previewOn ? Promise.resolve({ status: 'purchased' as const, purchase: { productId: id, token: `preview-${Date.now()}-${next++}`, state: 'purchased' as const, acknowledged: false } }) : real.buy(id),
+    // The preview lists nothing, so it never counts as Play having taken No Ads back (purchases.ts checkNoAds).
+    get authoritative() { return !previewOn && real.authoritative === true; },
     owned: () => previewOn ? Promise.resolve([]) : real.owned(),
     finish: purchase => previewOn ? Promise.resolve() : real.finish(purchase),
     foreground: active => { if (!previewOn) real.foreground?.(active); },
@@ -234,11 +237,24 @@ const previewAnalytics = typeof __STORE_BUILD__ === 'undefined' && previewParams
 let consentState: () => ConsentState | null = () => previewAnalytics ? (window as any).__consentState ?? { ok: true, status: 'NOT_REQUIRED', canRequestAds: true, privacyOptions: false, gdprApplies: 0 } : null;
 const analyticsPlugin = STORE_BUILD ? nativeAnalyticsPlugin() : previewAnalytics ? (window as any).__analyticsPlugin ?? null : null;
 const analytics = analyticsPlugin ? createAnalytics(analyticsPlugin, () => analyticsPlan(adGate?.eligibility().analytics ?? false, analyticsSetting, consentRegion(consentState()))) : undefined;
-if (analytics) ageListeners.push(() => analytics.sync());
-if (analytics && previewAnalytics) (window as any).__analyticsSync = () => analytics.sync();
+// Crash reports (src/services/crash.ts): on exactly when Analytics is; an answer under 18 or the setting switched off
+// also deletes reports still waiting on the phone. Preview builds take a stand-in plugin (analytics smoke).
+const crashPlugin = STORE_BUILD ? nativeCrashPlugin() : previewAnalytics ? (window as any).__crashPlugin ?? null : null;
+const crash = crashPlugin ? createCrashReports(crashPlugin, () => {
+  const band = adGate?.eligibility().band ?? null;
+  const on = analyticsPlan(adGate?.eligibility().analytics ?? false, analyticsSetting, consentRegion(consentState())).mode !== 'off';
+  return { on, discard: !on && band !== null && (band !== 'adult' || !analyticsSetting) };
+}) : undefined;
+const syncMeasurement = () => { analytics?.sync(); crash?.sync(); };
+if (analytics || crash) ageListeners.push(syncMeasurement);
+if ((analytics || crash) && previewAnalytics) (window as any).__analyticsSync = syncMeasurement;
+if (crash) {
+  window.addEventListener('error', e => crash.recordError(e.error ?? e.message));
+  window.addEventListener('unhandledrejection', e => crash.recordError(e.reason));
+}
 // Store app: the age answer first, then consent (UMP, every launch), then the SDK only if canRequestAds. Rewarded
 // videos only (user 2026-11-29: no interstitials; 0.5.0–1.1.0 kept one preloaded).
-const adSession = admob && AD_UNITS ? createAdMobSession(admob, consentPlugin, AD_UNITS.testing, { log: adLog?.add, debug: readConsentDebug, onConsent: () => analytics?.sync(), ...(adGate ? { gate: adGate.eligibility } : {}) }) : null;
+const adSession = admob && AD_UNITS ? createAdMobSession(admob, consentPlugin, AD_UNITS.testing, { log: adLog?.add, debug: readConsentDebug, onConsent: syncMeasurement, ...(adGate ? { gate: adGate.eligibility } : {}) }) : null;
 if (adSession) consentState = adSession.state;
 const adDiagnostics: AdDiagnostics | undefined = adLog && adSession ? {
   lines: adLog.lines, state: adSession.state, allowed: adSession.allowed, blocked: adSession.blocked, debug: readConsentDebug,
@@ -249,6 +265,11 @@ const adDiagnostics: AdDiagnostics | undefined = adLog && adSession ? {
     summary: () => { const e = adGate.eligibility(); return `${adGate.state()} · ${e.band ?? '—'} · ${e.ads ? `放行 ${e.treatment}` : '不请求'} · 统计${(() => { const p = analyticsPlan(e.analytics, analyticsSetting, consentRegion(consentState())); return `${p.mode === 'off' ? '关' : p.mode === 'on' ? '开' : '开(按同意)'} 地区${p.region}${analyticsSetting ? '' : ' 设置已关'}`; })()}（${e.reason}）`; },
     resetAge() { try { localStorage.removeItem(AGE_KEY); } catch { /* private mode */ } location.reload(); },
     resetLabel: '清除年龄，重新询问',
+  } } : {}),
+  ...(typeof __AD_TESTING__ !== 'undefined' && __AD_TESTING__ && crash ? { crash: {
+    summary: () => `崩溃上报：${crash.enabled() ? '开' : '关'}（和统计同开同关）`,
+    test: () => crash.testCrash(),
+    testLabel: '测试崩溃',
   } } : {}),
 } : undefined;
 // Store app: Google Play Billing. Local preview: instant fake purchases, or (store smoke) the real gateway over a Play
@@ -321,7 +342,7 @@ function vibrate(kind: FeedbackKind) {
 const app = new GameApp({ canvas, imageFactory: typeof Image === 'function' ? () => new Image() : undefined, assetBasePath: './assets/ui/', width: holder.clientWidth, height: holder.clientHeight, pixelRatio: window.devicePixelRatio || 1, ...PHONE, initialBest: readBest(), onBest: writeBest, tutorialSeen: readTutorialSeen(), onTutorialSeen: writeTutorialSeen, initialCampaign: readCampaign(), onCampaignChange: writeCampaign, initialEconomy: readEconomy(), onEconomyChange: writeEconomy, leaderboard: createUnavailableLeaderboard(), testUnlockAll: isBrowserTestUnlock(LOCAL_HOST, SEARCH), testConvenience: isBrowserTestConvenience(LOCAL_HOST, SEARCH), rewarded: admob && adSession && AD_UNITS ? createAdMobRewarded(admob, AD_UNITS.rewarded, AD_UNITS.testing, adSession, adLog?.add) : createUnavailableRewarded(), billing, ...(billing ? { paidPreview } : {}), ...(cloudSave ? { cloudSave } : {}), adDiagnostics, ...(analytics ? { analytics, analyticsSetting: {
   visible: () => adGate?.eligibility().band === 'adult',
   on: () => analyticsSetting,
-  set(on: boolean) { analyticsSetting = on; try { localStorage.setItem(ANALYTICS_KEY, JSON.stringify({ on })); } catch { /* private mode */ } analytics.sync(); },
+  set(on: boolean) { analyticsSetting = on; try { localStorage.setItem(ANALYTICS_KEY, JSON.stringify({ on })); } catch { /* private mode */ } syncMeasurement(); },
 } } : {}), ...(adSession ? { privacy: { required: adSession.privacyRequired, show: adSession.showPrivacyOptions } } : {}), ...(STORE_BUILD && POLICY_URL ? { privacyPolicyUrl: POLICY_URL, privacyPolicyUrlZh: POLICY_URL_ZH, openUrl } : {}), ...(STORE_BUILD ? { adsAvailable: () => admob !== null && !adSession?.blocked() && (adGate?.eligibility().ads ?? true) } : {}), ...(agePreview && adGate ? { adsAvailable: () => adGate.eligibility().ads } : {}), ...(adGate ? { ageGate: adGate } : {}), ...(previewParams.get('ads') === 'off' ? { adsAvailable: () => false } : {}), audioFactory: browserAudio, audioLoad: name => fetch(`./assets/audio/${name}.wav`).then(r => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }), initialSound: readSound(), onSoundChange: writeSound, initialVibration: readVibration(), onVibrationChange: writeVibration, initialRun: readRun(), onRunChange: writeRun, version: APP_VERSION, locale: LOCALE, onLocaleChange: writeLocale, initialMeta: readMeta(), onMetaChange: writeMeta, initialTuner: readTuner(), onTunerChange: writeTuner, startScreen: previewParams.get('home') === '0' ? 'game' : 'home', staminaFree: previewParams.get('stamina') === 'free', onFeedback: vibrate, createLayer: STORE_BUILD || previewParams.get('layers') !== 'off' ? (width, height) => Object.assign(document.createElement('canvas'), { width, height }) : undefined, frameMeter: !!AD_UNITS?.testing || (!STORE_BUILD && previewParams.get('frames') === '1'), onFrames: line => console.info(`[frames] ${line}`), requestFrame: cb => requestAnimationFrame(cb), cancelFrame: id => cancelAnimationFrame(id), onStatus: announceStatus });
 (window as any).__blockFontLoaded = () => app.fontsChanged();
 void cloudSync?.start();
@@ -329,7 +350,7 @@ void cloudSync?.start();
 // Allowed now: consent (UMP) and the SDK follow at once, as at launch, so the form comes right after the answer.
 ageListeners.push(() => { adSession?.refresh(); app.ageChanged(); if (adSession && adGate?.eligibility().ads) void adSession.start().catch(() => undefined).finally(() => app.adsChanged()); });
 // Consent at every launch without holding up play (the tutorial works offline); before an age answer nothing starts.
-analytics?.sync();
+syncMeasurement();
 if (adSession) void adSession.start().catch(() => undefined).finally(() => app.adsChanged());
 const point = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 let activePointer: number | null = null;

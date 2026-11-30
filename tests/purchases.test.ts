@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COIN_PACKS, PRODUCTS, RETIRED, closePurchase, coinBonus, grantPurchase, hasPurchase, productDef, reopenPurchase, type Purchase } from '../src/services/purchases.ts';
+import { COIN_PACKS, NO_ADS_REVOKE_MS, PRODUCTS, RETIRED, checkNoAds, closePurchase, coinBonus, grantPurchase, hasPurchase, productDef, reopenPurchase, type Purchase } from '../src/services/purchases.ts';
 import { createPlayBilling, createPreviewBilling } from '../src/services/billing.ts';
 import { sanitizeEconomy } from '../src/services/economy.ts';
 
@@ -146,4 +146,32 @@ test('preview billing keeps a non-consumable until restore and drops finished co
   if (coins.status === 'purchased') await preview.finish(coins.purchase);
   if (ads.status === 'purchased') await preview.finish(ads.purchase);
   assert.deepEqual((await preview.owned()).map(p => [p.productId, p.acknowledged]), [['no_ads', true]]);
+});
+
+test('a refunded No Ads is taken back only after Play lists no No Ads order twice, an hour apart', () => {
+  const owner = grantPurchase(sanitizeEconomy(null), bought('no_ads'))!;
+  assert.equal(owner.purchases.noAds, true);
+  const listed = [{ ...bought('no_ads'), acknowledged: true }];
+  assert.equal(checkNoAds(owner, listed, 1000), null, 'still listed: nothing changes');
+  const first = checkNoAds(owner, [], 1000)!;
+  assert.deepEqual([first.revoked, first.economy.purchases.noAds, first.economy.purchases.noAdsGone], [false, true, 1000], 'first miss only starts the clock');
+  const kept = sanitizeEconomy(JSON.parse(JSON.stringify(first.economy)));
+  assert.equal(kept.purchases.noAdsGone, 1000, 'the clock survives a save and reload');
+  assert.equal(checkNoAds(kept, [], 1000 + NO_ADS_REVOKE_MS - 1), null, 'too soon: still on');
+  const back = checkNoAds(kept, listed, 2000)!;
+  assert.deepEqual([back.revoked, back.economy.purchases.noAds, 'noAdsGone' in back.economy.purchases], [false, true, false], 'listed again: the clock is cleared');
+  const revoked = checkNoAds(kept, [], 1000 + NO_ADS_REVOKE_MS)!;
+  assert.deepEqual([revoked.revoked, revoked.economy.purchases.noAds, 'noAdsGone' in revoked.economy.purchases], [true, false, false], 'missing an hour later: taken back');
+  assert.ok(revoked.economy.purchases.tokens.includes('t-no_ads'), 'the refunded order stays in the ledger, never granted again');
+  const pending = checkNoAds(kept, [{ productId: 'no_ads', token: 'new', state: 'pending', acknowledged: false }], 1000 + NO_ADS_REVOKE_MS);
+  assert.equal(pending?.economy.purchases.noAds, true, 'a pending No Ads order counts as listed');
+  assert.equal(checkNoAds(sanitizeEconomy(null), [], 5), null, 'nothing to check without No Ads');
+  const rebought = grantPurchase(revoked.economy, bought('no_ads', 'second'))!;
+  assert.equal(rebought.purchases.noAds, true, 'buying again grants it again');
+});
+
+test('only Play billing is trusted to list everything owned', () => {
+  const play = createPlayBilling({ getProducts: async () => ({ products: [] }), purchaseProduct: async () => ({}), getPurchases: async () => ({ purchases: [] }), consumePurchase: async () => {}, acknowledgePurchase: async () => {} });
+  assert.equal(play.authoritative, true);
+  assert.equal(createPreviewBilling().authoritative, undefined);
 });

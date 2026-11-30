@@ -444,6 +444,18 @@ try {
   });
   await promo.waitForFunction(() => window.__play.load().log.includes('consume promo-later'), null, { timeout: 5000 });
   assert.equal(await promo.evaluate(() => window.__game.economy.coins), redeemed.economy.coins + 600, 'back in the game: granted once');
+  // No Ads refunded in Play (1.2.0): Play stops listing it. The first start without it only notes the time; a start an
+  // hour later takes it back (rewarded entries ask for a video again); coins and items already granted stay.
+  await promo.evaluate(() => { const play = window.__play.load(); play.orders = play.orders.filter(o => o.productIdentifier !== 'no_ads'); play.log = []; sessionStorage.setItem('play', JSON.stringify(play)); });
+  await promo.reload();
+  const missing = await promoOpen();
+  assert.ok(missing.economy.purchases.noAds && missing.economy.purchases.noAdsGone > 0, `first miss: still on, the clock starts ${JSON.stringify(missing.economy.purchases)} ${JSON.stringify(missing.play)}`);
+  await promo.evaluate(() => { const key = 'wood-blocks.economy.v1', e = JSON.parse(localStorage.getItem(key)); e.purchases.noAdsGone -= 2 * 3600_000; localStorage.setItem(key, JSON.stringify(e)); });
+  await promo.reload();
+  const refunded = await promoOpen();
+  assert.ok(!refunded.economy.purchases.noAds && !('noAdsGone' in refunded.economy.purchases), 'missing an hour later: No Ads taken back');
+  assert.equal(refunded.economy.coins, missing.economy.coins, 'nothing else taken');
+  assert.equal(JSON.parse(await promo.evaluate(() => localStorage.getItem('wood-blocks.economy.v1'))).purchases.noAds, false, 'saved');
   await promo.close();
 
   // 11. The free preview of the paid items (Play reviewers): Shop → Coins & Packs → "免费预览付费商品" → start. The real
@@ -530,7 +542,7 @@ try {
   await preview.close();
 
   assert.deepEqual(errors, []);
-  console.log('Store smoke passed: shop → Coins tab, loading / failed / localized prices, 6 product buttons, coin pack, super pack, No Ads, pending, restore (shop and settings), storage refusing the wallet (nothing granted or finished; granted once and finished when it works), an order 0.8.8 granted reopened and never paid twice, paid-but-cancelled / lost answer / real cancel / pending / normal purchase each paid once, Play bridge one call at a time on resume, six promo-code redemptions from the Play Store granted once on a cold start or return, the free paid-item preview (all six granted with no Play call, exit and closing the app restore the real save, repeatable).');
+  console.log('Store smoke passed: a refunded No Ads taken back after two checks an hour apart, shop → Coins tab, loading / failed / localized prices, 6 product buttons, coin pack, super pack, No Ads, pending, restore (shop and settings), storage refusing the wallet (nothing granted or finished; granted once and finished when it works), an order 0.8.8 granted reopened and never paid twice, paid-but-cancelled / lost answer / real cancel / pending / normal purchase each paid once, Play bridge one call at a time on resume, six promo-code redemptions from the Play Store granted once on a cold start or return, the free paid-item preview (all six granted with no Play call, exit and closing the app restore the real save, repeatable).');
 } finally {
   await browser?.close();
   server.close();

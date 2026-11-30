@@ -21,4 +21,6 @@ ext {
     umpVersion = '4.0.0'
     // Firebase Analytics for @capacitor-firebase/analytics (its own default is 22.2.0; 23.x matches the ads SDK era).
     firebaseAnalyticsVersion = '23.2.0'
+    // Crashlytics for @capacitor-firebase/crashlytics: 20.0.5 ships with analytics 23.2.0 in Firebase BoM 34.12.0.
+    firebaseCrashlyticsVersion = '20.0.5'
 }

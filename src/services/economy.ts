@@ -22,7 +22,8 @@ export type EconomyState = {
  * there are). `open` is left out when empty. An order granted before 0.9.2 (in `tokens` only) is opened again when
  * Play still lists it unfinished (purchases.ts reopenPurchase).
  */
-export type PurchaseLedger = { tokens: string[]; open?: string[]; products?: Record<string, string>; noAds: boolean; superPack: boolean };
+/** `noAdsGone`: when Play was first seen listing no No Ads order while noAds is on (purchases.ts checkNoAds). */
+export type PurchaseLedger = { tokens: string[]; open?: string[]; products?: Record<string, string>; noAds: boolean; superPack: boolean; noAdsGone?: number };
 /**
  * `products`: the product each order in `tokens` was for, recorded from 1.0.3 on (left out when empty), so a restore of
  * an older copy can grant again an order the copy never had (cloud-save.ts withLedger). Only orders still on record.
@@ -115,7 +116,8 @@ export function sanitizeEconomy(value: unknown): EconomyState {
     const open = [...new Set(Array.isArray(bought.open) ? bought.open.filter(validToken) : [])] as string[];
     for (const token of open) if (!all.includes(token)) all.push(token);
     const tokens = trimLedger(all, open), products = ledgerProducts(bought.products, tokens);
-    const purchases: PurchaseLedger = { tokens, ...(open.length ? { open } : {}), ...(products ? { products } : {}), noAds: bought.noAds === true, superPack: bought.superPack === true };
+    const purchases: PurchaseLedger = { tokens, ...(open.length ? { open } : {}), ...(products ? { products } : {}), noAds: bought.noAds === true, superPack: bought.superPack === true,
+      ...(bought.noAds === true && Number.isSafeInteger(bought.noAdsGone) && bought.noAdsGone > 0 ? { noAdsGone: bought.noAdsGone } : {}) };
     const yard = sanitizeYard(source.yard);
     return { version: 1, coins: nonnegative(source.coins), inventory, levels, claimedRuns, doubledRuns,
       pendingDoubles: [...pending].slice(-HISTORY_LIMIT).map(([runId, coins]) => ({ runId, coins })), purchases, ...(isEmptyYard(yard) ? {} : { yard }) };

@@ -281,4 +281,6 @@ export type AdDiagnostics = {
   /** QA app only (docs/ADS_AGE.md): who may see ads and why, a fixed test country, and asking the age again. */
   /** QA app only (browser.ts, compiled out of a release with its label): the age line and the reset button. */
   age?: { summary(): string; resetAge(): void; resetLabel: string };
+  /** QA app only: whether crash reports are on, and a real native crash to see the first report arrive (08 §4 step 8). */
+  crash?: { summary(): string; test(): void; testLabel: string };
 };

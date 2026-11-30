@@ -59,6 +59,11 @@ export interface BillingGateway {
   /** Consume (consumables) or acknowledge (others). Call only after the grant is saved. */
   finish(purchase: Purchase): Promise<void>;
   /**
+   * owned() lists every non-consumable the Play account still owns (Play Billing), so a No Ads order missing from it
+   * was refunded or revoked (checkNoAds). Unset for the browser preview, whose orders live only in memory.
+   */
+  authoritative?: boolean;
+  /**
    * Store app: the game's own screen is in front again (true) or covered (false). A purchase still unanswered a moment
    * after the game is back lost its answer (Play's screen has closed); it is given up and the order is found by owned().
    */
@@ -68,7 +73,7 @@ export interface BillingGateway {
 /** The ledger with its tokens trimmed to `open` and the newest finished ones, and products kept only for those. */
 function ledger(purchases: PurchaseLedger, tokens: readonly string[], open: readonly string[], products = purchases.products): PurchaseLedger {
   const kept = trimLedger(tokens, open), known = ledgerProducts(products, kept);
-  return { tokens: kept, ...(open.length ? { open: [...open] } : {}), ...(known ? { products: known } : {}), noAds: purchases.noAds, superPack: purchases.superPack };
+  return { tokens: kept, ...(open.length ? { open: [...open] } : {}), ...(known ? { products: known } : {}), noAds: purchases.noAds, superPack: purchases.superPack, ...(purchases.noAdsGone ? { noAdsGone: purchases.noAdsGone } : {}) };
 }
 
 /** The order is in the ledger: granted and saved before. */
@@ -108,6 +113,30 @@ export function closePurchase(economy: EconomyState, token: string): EconomyStat
   const rest = open.filter(t => t !== token);
   state.purchases = ledger(state.purchases, state.purchases.tokens, rest);
   return state;
+}
+
+/** How long No Ads must stay missing from Play before it is taken back: one more check at least this much later. */
+export const NO_ADS_REVOKE_MS = 3600_000;
+
+/**
+ * A refunded or revoked No Ads order (owner 2026-11-30, 1.2.0): Play stops listing it among owned purchases. Taken back
+ * only when a successful check lists no No Ads order (bought or pending) twice, at least NO_ADS_REVOKE_MS apart, so a
+ * one-off empty answer never costs a buyer the unlock; listed again in between, the clock is cleared. Null when nothing
+ * changes; `revoked` when noAds was turned off now.
+ */
+export function checkNoAds(economy: EconomyState, owned: readonly Purchase[], now: number): { economy: EconomyState; revoked: boolean } | null {
+  const state = sanitizeEconomy(economy), bought = state.purchases;
+  const listed = owned.some(p => p.productId === 'no_ads');
+  if (!bought.noAds || listed) {
+    if (bought.noAdsGone === undefined) return null;
+    delete bought.noAdsGone;
+    return { economy: state, revoked: false };
+  }
+  if (bought.noAdsGone === undefined || bought.noAdsGone > now) { bought.noAdsGone = now; return { economy: state, revoked: false }; }
+  if (now - bought.noAdsGone < NO_ADS_REVOKE_MS) return null;
+  bought.noAds = false;
+  delete bought.noAdsGone;
+  return { economy: state, revoked: true };
 }
 
 /**

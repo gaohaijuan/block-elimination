@@ -12,7 +12,7 @@ import type { AgeBand } from '../services/ad-eligibility';
 import { levelName, type AnalyticsGateway, type AnalyticsParams } from '../services/analytics';
 import { claimTask, recordTask, sanitizeTasks, taskOrder, tasksBadge, tasksFor, TASK_COINS, TASK_VIDEO_TIMES, type TaskKind } from '../services/tasks';
 import type { CloudState } from '../services/cloud-save';
-import { closePurchase, coinBonus, COIN_PACKS, grantPurchase, hasPurchase, onSale, reopenPurchase, productDef, PRODUCTS, superPackLeft, type BillingGateway, type ProductId, type Purchase, type StorePrice } from '../services/purchases';
+import { checkNoAds, closePurchase, coinBonus, COIN_PACKS, grantPurchase, hasPurchase, onSale, reopenPurchase, productDef, PRODUCTS, superPackLeft, type BillingGateway, type ProductId, type Purchase, type StorePrice } from '../services/purchases';
 import type { AdDiagnostics, ConsentDebug } from '../services/admob';
 import { sanitizeRun, type SavedRun } from '../services/run';
 import { createUnavailableLeaderboard, type LeaderboardGateway, type LeaderboardResult, type LeaderboardScope } from '../services/leaderboard';
@@ -622,8 +622,9 @@ export class GameApp {
     return !!this.levelDefinition && this.levelDefinition.learning && !this.campaignProgress.lessonsSeen.includes(this.lessonKey());
   }
   private track(name: string, params?: AnalyticsParams) { try { this.options.analytics?.log(name, params); } catch { /* Never blocks play. */ } }
-  /** A rewarded entry's reward has actually been paid (ad_rewarded only says how the video went). */
-  private rewardGranted(placement: RewardPlacement) { this.track('reward_granted', { placement, via: this.noAds ? 'no_ads' : this.testConvenience ? 'test' : 'video' }); }
+  /** A rewarded entry's reward has actually been paid (rewarded_ad_complete only says the video was watched); source ad,
+   * ad_skip (No Ads: paid with no video) or test. */
+  private rewardGranted(placement: RewardPlacement) { this.track('reward_granted', { placement, source: this.noAds ? 'ad_skip' : this.testConvenience ? 'test' : 'ad' }); }
   /** Today's tasks (a stored set from an earlier day reads as a fresh one). */
   private tasksToday() { const today = dayKey(Date.now()); return this.meta.tasks.date === today ? this.meta.tasks : sanitizeTasks(null, today); }
   /** Daily-task progress; a new day starts a fresh set. Tutorial moves never count (the check-in is not a move). */
@@ -643,7 +644,7 @@ export class GameApp {
     if (this.state.status === 'lost' && this.state.mode === 'endless') this.noteTask('endless', this.state.score);
     if (this.levelDefinition) this.track('level_end', { level: this.levelDefinition.number, level_name: levelName(this.levelDefinition.number), success: this.state.status === 'won' ? 1 : 0, result: this.state.status, score: this.state.score,
       stars: this.state.status === 'won' ? rateLevelStars(this.levelDefinition.id, this.state.score) : 0 });
-    else this.track('endless_end', { score: this.state.score, lines: this.state.lines });
+    else this.track('post_score', { score: this.state.score, level: 'endless', lines: this.state.lines });
   }
   private finishCampaignVictory() {
     if (!this.levelDefinition || this.state.status !== 'won') return;
@@ -1307,7 +1308,11 @@ export class GameApp {
     if (this.testConvenience || this.noAds) return Promise.resolve('completed');
     if (!this.options.rewarded) return Promise.resolve('unavailable');
     return this.options.rewarded.request(kind).then(result => {
-      this.track('ad_rewarded', { placement: kind, result });
+      // Studio event names (08 §5): watched to the end / closed early; no ad to show is ad_load_fail (busy: a video is
+      // already open, nothing to record).
+      if (result === 'completed') this.track('rewarded_ad_complete', { placement: kind });
+      else if (result === 'cancelled') this.track('rewarded_ad_skipped', { placement: kind });
+      else if (result !== 'busy') this.track('ad_load_fail', { format: 'rewarded', placement: kind, reason: result });
       return result;
     });
   }
@@ -3138,9 +3143,10 @@ export class GameApp {
     this.announce(tx('主页。可以闯关、无尽挑战、签到、进入商城和排行榜。'));
     this.invalidate();
   }
-  private openPage(overlay: 'checkin' | 'stamina' | 'shop' | 'tasks' | 'homeSettings' | 'language' | 'tuner' | 'adDiag') {
+  /** `from`: where the shop was opened (shop_open source): the yard's 'not enough coins', else the home or game screen. */
+  private openPage(overlay: 'checkin' | 'stamina' | 'shop' | 'tasks' | 'homeSettings' | 'language' | 'tuner' | 'adDiag', from?: string) {
     this.stopRotation(); this.pointerCancel(); this.overlay = overlay; this.toast.at = 0;
-    if (overlay === 'shop') { this.refreshStore(); this.track('shop_open'); this.shopScroll = 0; }
+    if (overlay === 'shop') { this.refreshStore(); this.track('shop_open', { source: from ?? this.screen }); this.shopScroll = 0; }
     // Checked in today before the check-in task was counted (an update during the day): it counts now.
     if (overlay === 'tasks' && checkinStatus(this.meta, Date.now()).claimedToday) this.noteTask('checkin');
     this.invalidate();
@@ -3173,8 +3179,17 @@ export class GameApp {
           // Finish only after the grant is saved; a failure leaves it for the next check (the token guards a re-grant).
           if (this.deliver(purchase)) await this.finishPurchase(billing, purchase);
         }
+        if (billing.authoritative && !this.disposed) this.checkNoAdsRefund(owned);
       } while (this.reconcileAgain && !this.disposed);
     } finally { this.reconciling = false; }
+  }
+  /** No Ads refunded or revoked in Play (purchases.ts checkNoAds): taken back once confirmed; rewarded videos return. */
+  private checkNoAdsRefund(owned: Purchase[]) {
+    const next = checkNoAds(this.economy, owned, Date.now());
+    if (!next) return;
+    const before = this.economy;
+    if (!this.saveEconomy(next.economy)) { this.economy = before; return; }
+    if (next.revoked) { this.track('purchase_revoked', { product_id: 'no_ads' }); this.invalidate(); }
   }
   /**
    * After a purchase that was not delivered, owned purchases are asked again for a while. Play 505 on a Redmi: paid,
@@ -3212,7 +3227,7 @@ export class GameApp {
     if (def.id === 'no_ads' && before.purchases.noAds) return true;
     // Saved: nothing after this may keep the order from being finished.
     try {
-      this.track('purchase_granted', { product: def.id });
+      this.track('purchase_granted', { product_id: def.id });
       this.sound.win(); this.feedback('win');
       this.notify(def.id === 'no_ads' ? tx('已去除广告,看视频的奖励直接领取') : tx('购买成功:{0}', this.rewardText({ ...(def.coins ? { coins: def.coins } : {}), ...def.items }, 1)));
     } catch { /* Sound or speech unavailable. */ }
@@ -3917,7 +3932,7 @@ export class GameApp {
     }
     // Which styles players look at: every style card tapped.
     if (id.startsWith('style:') && page.place) this.track('select_content', { content_type: 'yard', item_id: `${page.place}.${id.slice(6)}` });
-    if (result?.kind === 'shop') { this.openPage('shop'); return; }
+    if (result?.kind === 'shop') { this.openPage('shop', 'yard'); return; }
     if (result?.kind === 'reward') { this.sound.win(); this.feedback('win'); this.invalidate(); return; }
     if (result?.kind === 'note') this.notify(result.text);
     else if (result?.kind === 'sound') {
@@ -3952,6 +3967,7 @@ export class GameApp {
       `隐私选项入口：${s ? (s.privacyOptions ? '需要' : '不需要') : '未知'}　上次结果：${!s ? '无' : s.ok ? '成功' : `失败${s.error !== undefined ? `（错误码 ${s.error}）` : ''}`}`,
       `广告请求：${diag.allowed() ? '放行' : diag.blocked() ? '拦截（已拒绝）' : '不请求（状态未知）'}`,
       ...(diag.age ? [`年龄与国家：${diag.age.summary()}`] : []),
+      ...(diag.crash ? [diag.crash.summary()] : []),
     ];
     let y = top + 50;
     const box = { x: 12, y, w: 366, h: 30 + facts.length * 22 };
@@ -3972,6 +3988,8 @@ export class GameApp {
     choices('模拟失败', [['diag:fail:', '无', debug.fail === ''], ['diag:fail:update', '更新失败', debug.fail === 'update'], ['diag:fail:form', '表单失败', debug.fail === 'form']]);
     // Age side (QA app): asking the age again (the country no longer matters since 1.1.2).
     if (diag.age) choices('年龄', [['diag:resetAge', diag.age.resetLabel, false]]);
+    // Crashlytics first check (QA app): the app closes at once; the report shows in the console after the next start.
+    if (diag.crash) choices('崩溃', [['diag:testCrash', diag.crash.testLabel, false]]);
     // The decorate-the-yard preview (pretend data, docs/YARD.md) for the QA phone.
     choices('小院', [['yard', '装修小院（预览）', false]]);
     this.text('地区和模拟失败在下次检查时生效；换地区前先重置。', 195, y + 6, 11, C.muted, 'center', 800, 360);
@@ -3996,6 +4014,7 @@ export class GameApp {
     if (!diag) return;
     const debug = diag.debug();
     if (action === 'resetAge') diag.age?.resetAge();
+    else if (action === 'testCrash') diag.crash?.test();
     else if (action.startsWith('region:')) diag.setDebug({ ...debug, region: action.slice(7) as ConsentDebug['region'] });
     else if (action.startsWith('fail:')) diag.setDebug({ ...debug, fail: action.slice(5) as ConsentDebug['fail'] });
     else if (action === 'recheck' || action === 'reset') { this.invalidate(); await diag.recheck(action === 'reset'); }

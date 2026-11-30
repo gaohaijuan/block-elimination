@@ -1,6 +1,6 @@
 {
   "name": "block-elimination",
-  "version": "1.1.8",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "8×8 纯 Canvas 2D 方块消除游戏，含无尽挑战与200关闯关模式",
@@ -55,6 +55,7 @@
   "dependencies": {
     "@capacitor-community/admob": "^7.2.0",
     "@capacitor-firebase/analytics": "7.5.0",
+    "@capacitor-firebase/crashlytics": "7.5.0",
     "@capacitor/android": "^7.6.10",
     "@capacitor/app": "^7.1.2",
     "@capacitor/core": "^7.6.10",

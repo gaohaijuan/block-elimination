@@ -11,9 +11,11 @@
  */
 export type AnalyticsParams = Record<string, string | number>;
 /**
- * The studio's common event names (2026-11-29, all games before launch): level_start / level_end carry level_name and
- * success (1 won, 0 lost: Firebase's SUCCESS is a long), tutorial_begin / tutorial_complete, ad_rewarded (how the video
- * ended) apart from reward_granted (the reward actually paid). Impressions come only from the ads SDK (ad_impression).
+ * The studio's common event names (game-studio-pipeline 08 §5; renamed in 1.2.0): level_start / level_end carry
+ * level_name and success (1 won, 0 lost: Firebase's SUCCESS is a long), tutorial_begin / tutorial_complete,
+ * rewarded_ad_complete / rewarded_ad_skipped / ad_load_fail (how the video went) apart from reward_granted (the reward
+ * actually paid, source ad / ad_skip), purchase_granted / purchase_revoked (product_id), shop_open (source), post_score
+ * (endless), spend_virtual_currency and select_content (the yard). Impressions come only from the ads SDK (ad_impression).
  */
 export const levelName = (level: number) => `level_${level}`;
 export interface AnalyticsGateway { log(name: string, params?: AnalyticsParams): void }

@@ -90,6 +90,11 @@ try {
   const releasePkg = JSON.parse(readFileSync(new URL('../store-release.json', import.meta.url), 'utf8')).packageName, releaseApp = firebaseApp(releasePkg);
   const manifestPb = readFileSync(path.join(release, 'base/manifest/AndroidManifest.xml'), 'latin1');
   line('Firebase Analytics for this package, off until the age answer allows it', !!releaseApp && readFileSync(path.join(release, 'base/resources.pb'), 'latin1').includes(releaseApp) && dex.includes('FirebaseAnalyticsPlugin') && ['firebase_analytics_collection_enabled', 'google_analytics_adid_collection_enabled', 'google_analytics_default_allow_analytics_storage', 'google_analytics_default_allow_ad_personalization_signals'].every(k => manifestPb.includes(k)));
+  // Crashlytics (src/services/crash.ts): the plugin, off in the manifest, and the build id the Gradle plugin writes
+  // (without it Crashlytics stops the app at start). The test crash button is QA-only.
+  const resPb = readFileSync(path.join(release, 'base/resources.pb'), 'latin1');
+  line('Crashlytics in the app, off until the age answer allows it, with its build id', dex.includes('FirebaseCrashlyticsPlugin') && manifestPb.includes('firebase_crashlytics_collection_enabled') && /crashlytics[._]mapping_file_id|crashlytics[._]android[._]build_id/.test(resPb));
+  line('no QA test crash', !releaseJs.includes('测试崩溃'));
   // Nothing of the ads SDK at launch and no Privacy Sandbox ad permissions (studio checklist, 2026-11-29).
   line('no ads SDK init provider, no ad services permissions', !manifestPb.includes('MobileAdsInitProvider') && !manifestPb.includes('ACCESS_ADSERVICES_'));
   // Privacy policy (Play 应用内容 requires it): the settings row links to store-release.json's page.
@@ -112,6 +117,7 @@ try {
   const gamesId = JSON.parse(readFileSync(new URL('../store-release.json', import.meta.url), 'utf8')).playGamesProjectId;
   line('no Play Games project (debug package cannot sign in)', !gamesId || !readFileSync(apk, 'latin1').includes(String(gamesId)));
   line('QA age reset (diagnostics page)', readFileSync(path.join(debug, 'assets/public/app.js'), 'utf8').includes('清除年龄，重新询问'));
+  line('QA test crash (diagnostics page)', readFileSync(path.join(debug, 'assets/public/app.js'), 'utf8').includes('测试崩溃'));
   const debugApp = firebaseApp(pkg?.[1] ?? '');
   line('Firebase Analytics on the QA app\'s own Firebase app', !!debugApp && readFileSync(apk, 'latin1').includes(debugApp));
   line('settings links the privacy policy page', !!POLICY && readFileSync(path.join(debug, 'assets/public/app.js'), 'utf8').includes(JSON.stringify(POLICY)));

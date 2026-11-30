@@ -79,6 +79,7 @@ export function createPlayBilling(plugin: PurchasesPlugin, timing = PLAY_TIMEOUT
         return /pending/i.test(String((error as Error)?.message ?? error)) ? { status: 'pending' } : { status: 'cancelled' };
       } finally { busy = false; }
     },
+    authoritative: true,
     async owned() {
       const { purchases } = await query(() => plugin.getPurchases({ productType: 'inapp' }));
       return (purchases ?? []).map(toPurchase).filter((p): p is Purchase => p !== null);

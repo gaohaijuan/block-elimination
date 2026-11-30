@@ -44,6 +44,13 @@ async function open({ tutorial = false, age = null, consent = null } = {}) {
       async setConsent({ type, status }) { calls.push(`consent ${type} ${status}`); },
       async logEvent({ name, params }) { calls.push(`event ${name}${params ? ' ' + JSON.stringify(params) : ''}`); },
     };
+    const crashes = window.__crashCalls = [];
+    window.__crashPlugin = {
+      async setEnabled({ enabled }) { crashes.push(`enabled ${enabled}`); },
+      async deleteUnsentReports() { crashes.push('delete unsent'); },
+      async recordException({ message }) { crashes.push(`nonfatal ${message}`); },
+      async crash({ message }) { crashes.push(`crash ${message}`); },
+    };
   }, { tutorial, age, consent });
   await page.goto(base);
   await page.waitForFunction(() => window.__game && !window.__game.booting && window.__adGate);
@@ -96,8 +103,9 @@ try {
   }
 
   // 5. The studio's common events (2026-11-29) through the game's own paths, for a measured adult: level_start / level_end
-  // with level_name and success; a rewarded video's ending (ad_rewarded) apart from the reward actually paid
-  // (reward_granted); a video not finished pays nothing; with No Ads the reward is paid with no video at all.
+  // with level_name and success; a rewarded video's ending (rewarded_ad_complete / rewarded_ad_skipped / ad_load_fail)
+  // apart from the reward actually paid (reward_granted); a video not finished pays nothing; with No Ads the reward is
+  // paid with no video at all (source ad_skip). Endless ends with post_score; the shop says where it was opened.
   page = await open();
   await answer(page, 'adult');
   await page.evaluate(() => { const g = window.__game; g.options.rewarded = { request: async () => window.__adAnswer ?? 'completed', dispose() {} }; });
@@ -110,19 +118,29 @@ try {
   await page.evaluate(() => { const g = window.__game; g.state = { ...g.state, status: 'won' }; g.noteResultTasks(); g.state = { ...g.state, status: 'lost' }; g.noteResultTasks(); });
   events = (await calls(page)).filter(c => /^event level_end/.test(c)).map(c => JSON.parse(c.slice('event level_end '.length)));
   assert.deepEqual(events.map(e => [e.level, e.level_name, e.success, e.result]), [[1, 'level_1', 1, 'won'], [1, 'level_1', 0, 'lost']], JSON.stringify(events));
-  const rewardEvents = async () => (await calls(page)).filter(c => /^event (ad_rewarded|reward_granted) /.test(c));
+  const rewardEvents = async () => (await calls(page)).filter(c => /^event (rewarded_ad_complete|rewarded_ad_skipped|ad_load_fail|reward_granted) /.test(c));
   await clear(page);
   await page.evaluate(() => window.__game.pageAction('free'));
   await page.waitForTimeout(100);
-  assert.deepEqual(await rewardEvents(), ['event ad_rewarded {"placement":"freeCoins","result":"completed"}', 'event reward_granted {"placement":"freeCoins","via":"video"}'], 'video watched, then the coins paid');
+  assert.deepEqual(await rewardEvents(), ['event rewarded_ad_complete {"placement":"freeCoins"}', 'event reward_granted {"placement":"freeCoins","source":"ad"}'], 'video watched, then the coins paid');
   await clear(page);
   await page.evaluate(() => { window.__adAnswer = 'cancelled'; return window.__game.pageAction('free'); });
   await page.waitForTimeout(100);
-  assert.deepEqual(await rewardEvents(), ['event ad_rewarded {"placement":"freeCoins","result":"cancelled"}'], 'not finished: nothing paid');
+  assert.deepEqual(await rewardEvents(), ['event rewarded_ad_skipped {"placement":"freeCoins"}'], 'not finished: nothing paid');
   await clear(page);
   await page.evaluate(() => { const g = window.__game; g.economy = { ...g.economy, purchases: { ...g.economy.purchases, noAds: true } }; return g.pageAction('staminaAd'); });
   await page.waitForTimeout(100);
-  assert.deepEqual(await rewardEvents(), ['event reward_granted {"placement":"stamina","via":"no_ads"}'], 'No Ads: paid with no video');
+  assert.deepEqual(await rewardEvents(), ['event reward_granted {"placement":"stamina","source":"ad_skip"}'], 'No Ads: paid with no video');
+  await clear(page);
+  await page.evaluate(() => { const g = window.__game; g.economy = { ...g.economy, purchases: { ...g.economy.purchases, noAds: false } }; window.__adAnswer = 'error'; return g.pageAction('free'); });
+  await page.waitForTimeout(100);
+  assert.deepEqual(await rewardEvents(), ['event ad_load_fail {"format":"rewarded","placement":"freeCoins","reason":"error"}'], 'no video to show: ad_load_fail, nothing paid');
+  await clear(page);
+  await page.evaluate(() => { const g = window.__game; g.returnToEndless(); g.state = { ...g.state, status: 'lost', score: 420, lines: 7 }; g.noteResultTasks(); });
+  assert.deepEqual((await calls(page)).filter(c => c.startsWith('event post_score')), ['event post_score {"score":420,"level":"endless","lines":7}'], 'endless: post_score');
+  await clear(page);
+  await page.evaluate(() => { const g = window.__game; g.screen = 'home'; g.overlay = null; g.openPage('shop'); });
+  assert.deepEqual((await calls(page)).filter(c => c.startsWith('event shop_open')), ['event shop_open {"source":"home"}'], 'shop_open says where');
   await page.close();
 
   // 6. The tutorial (user 2026-11-29): a new install is asked its age first, over the tutorial board, and the tutorial
@@ -196,8 +214,27 @@ try {
   assert.deepEqual(await calls(page), ['enabled false'], 'unknown region: off');
   await page.close();
 
+  // 8. Crash reports (Crashlytics) follow the same players: off before an answer (reports keep waiting); an adult turns
+  // them on and a page script error goes up once; a child's answer deletes waiting reports; the setting off does too.
+  const crashCalls = page => page.evaluate(() => window.__crashCalls.slice());
+  page = await open();
+  assert.deepEqual(await crashCalls(page), ['enabled false'], 'crash: off and nothing deleted before an answer');
+  await answer(page, 'adult');
+  assert.deepEqual(await crashCalls(page), ['enabled false', 'enabled true'], 'crash: an adult turns it on');
+  await page.evaluate(() => { setTimeout(() => { throw new TypeError('smoke script error'); }); setTimeout(() => { throw new TypeError('smoke script error'); }); });
+  await page.waitForTimeout(150);
+  assert.equal((await crashCalls(page)).filter(c => c === 'nonfatal TypeError: smoke script error').length, 1, 'one non-fatal per distinct error');
+  errors.splice(0, errors.length, ...errors.filter(e => e !== 'smoke script error'));
+  await page.evaluate(() => window.__game.options.analyticsSetting.set(false));
+  assert.deepEqual((await crashCalls(page)).slice(-2), ['enabled false', 'delete unsent'], 'crash: the setting off deletes waiting reports');
+  await page.close();
+  page = await open();
+  await answer(page, 'teen');
+  assert.deepEqual(await crashCalls(page), ['enabled false', 'delete unsent'], 'crash: 13-17 never on, waiting reports deleted');
+  await page.close();
+
   assert.deepEqual(errors, []);
-  console.log('Analytics smoke passed: a new install asked its age before the tutorial, tutorial_begin once an adult answers (none for a child); level_start / level_end with level_name and success, ad_rewarded apart from reward_granted (none when the video is not finished; No Ads paid without a video); off before an answer (events dropped); 18+ measured with ad consent denied first (outside the EEA the game grants analytics storage); under 18 never measured; an answer survives a restart; settings 数据统计 (adults only) turns it off and on and is kept; in the EEA an adult follows UMP purpose 1 and the game never grants storage itself; unknown region: off.');
+  console.log('Analytics smoke passed: crash reports on and off with the same players (waiting reports deleted for under 18 or the setting off; one non-fatal per script error); a new install asked its age before the tutorial, tutorial_begin once an adult answers (none for a child); level_start / level_end with level_name and success, rewarded_ad_complete / rewarded_ad_skipped / ad_load_fail apart from reward_granted (none when the video is not finished; No Ads paid without a video, source ad_skip), post_score for endless, shop_open with its source; off before an answer (events dropped); 18+ measured with ad consent denied first (outside the EEA the game grants analytics storage); under 18 never measured; an answer survives a restart; settings 数据统计 (adults only) turns it off and on and is kept; in the EEA an adult follows UMP purpose 1 and the game never grants storage itself; unknown region: off.');
 } finally {
   await browser?.close();
   server.close();
