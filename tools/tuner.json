@@ -1,6 +1,6 @@
 {
  "game": "方块消除",
- "_note": "方块消除仓库里没有 tools/tuner.json;在 game-tuner 里跑:--root /home/dev/games/block-elimination --out <别处>",
+ "_note": "方块消除的难度体检配置(game-tuner,大总管 11-30)。改关/加关:audit --only <关> 两批 → check 全过 → ops 看漏斗和寿命;超过 10 分钟的批次放夜里 01–08 点,nice 19。",
  "out": ".local/tuner",
  "env": {
   "AUDIT_FROM": "{batch*1000}",
