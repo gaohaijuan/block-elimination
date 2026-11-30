@@ -17,5 +17,5 @@
 ## 后台还要做的(上架由本项目自己做)
 
 1. 主要商品详情:按语言粘贴 listing.json,上传图标、置顶大图、每种语言的截图(至少 2 张,建议 5 张)。
-2. 应用内容:隐私政策网址 https://tengda-games-studio.pages.dev/games/block-spree/privacy/en/、广告(有)、目标受众 13+(见 PLAY_CONSOLE.md 7b、docs/ADS_AGE.md)、数据安全、内容分级问卷。
+2. 应用内容:隐私政策网址 https://tengda-games-studio.pages.dev/games/block-spree/privacy/en/(801 用;过审后改为 https://www.tengdagames.com/games/block-spree/privacy/en/,由项目窗口改)、广告(有)、目标受众 13+(见 PLAY_CONSOLE.md 7b、docs/ADS_AGE.md)、数据安全、内容分级问卷。
 3. 正式轨道国家/地区:海外全部 + 其他(除中国大陆)。

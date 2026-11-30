@@ -16,7 +16,7 @@
 | 商店截图 | `npm run store:shots`,每语种 5 张 1080×1920 |
 | 图标 / 置顶大图 | `store/icon_512.png`、`store/feature_graphic.png`;**新图标改用新标准 M1(用户 11-30 选,替换 1.1.4 的第 9 轮)**:1.1.5 已换(store/icon/ 母版、store_512、安卓启动图标);送下次更新时 Play 商品详情图标一起换(docs/store/icon.md) |
 | 商店标题 | 2026-11-30 定 `Block Spree: Puzzle Game`(中文 `Block Spree：方块消除`),store/listing.json 已改,下次送审时改 Play(docs/store/naming.md) |
-| 隐私政策 | **已上线**:https://tengda-games-studio.pages.dev/games/block-spree/privacy/en/ 和 `/zh/`(0.7.9 版,含使用统计一节,2026-11-29 生效)。源文件 `store/privacy/privacy-{en,zh}.html` |
+| 隐私政策 | **已上线**:https://tengda-games-studio.pages.dev/games/block-spree/privacy/en/ 和 `/zh/`(0.7.9 版,含使用统计一节,2026-11-29 生效)。源文件 `store/privacy/privacy-{en,zh}.html`。**换域名(11-30 定)**:游戏内链接 1.1.8 起改为公司官网 https://www.tengdagames.com/games/block-spree/privacy/en/(路径不变);官网页面由主聊天搬,新稿 `store/privacy/next/` 送审前一小时部署到官网;旧站保留,Play 后台网址过审后由项目窗口改 |
 | 签名与内部测试 | 2026-11-29:709 与 801 用上传密钥签名(证书指纹与后台一致),已发布到 Play 内部测试轨道 |
 | 真机验收 | 2026-11-29 红米(Android 13):分龄广告 7.1–7.4、7.6、7.7;Firebase 答前关、答后上传;隐私政策页;云存档同步与重装自动恢复(801) |
 | 应用内容 | 2026-11-29:11 项声明全部提交(隐私政策、广告、广告 ID、目标受众 13+、内容分级 ESRB E / PEGI 3 / IARC 3+、数据安全按 `docs/PLAY_CONSOLE.md` 第 4 节等);默认商品详情已保存 |
@@ -24,7 +24,7 @@
 
 ## 隐私页怎么更新
 
-公司网站是 Cloudflare Pages「直接上传」项目 tengda-games-studio,每次部署整站替换。方块的两页已加进网站源码(`game-legal/block-spree/` + build.mjs 里 5 行),甜蜜三连的会话从同一份源码部署时也会带上。改政策:改 `store/privacy/` 两页 → 拷进网站源码 `game-legal/block-spree/` → `node build.mjs`、`node verify.mjs`、`node verify-block-spree.mjs` → `python package-site.py` → 后台 Create deployment(Production)上传 zip → 用 curl 核对两页和其它游戏页面都在。**部署前先确认网站其它页面与线上一致**(别的游戏可能刚部署过新版本)。
+旧站(801 及以前)是 Cloudflare Pages「直接上传」项目 tengda-games-studio,每次部署整站替换。方块的两页已加进网站源码(`game-legal/block-spree/` + build.mjs 里 5 行),甜蜜三连的会话从同一份源码部署时也会带上。改政策:改 `store/privacy/` 两页 → 拷进网站源码 `game-legal/block-spree/` → `node build.mjs`、`node verify.mjs`、`node verify-block-spree.mjs` → `python package-site.py` → 后台 Create deployment(Production)上传 zip → 用 curl 核对两页和其它游戏页面都在。**部署前先确认网站其它页面与线上一致**(别的游戏可能刚部署过新版本)。
 
 ## 下一步
 

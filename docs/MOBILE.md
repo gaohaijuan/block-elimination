@@ -18,7 +18,7 @@
   - 每次启动先更新同意信息(不挡游戏,离线也能直接玩教学);更新成功后调 `loadAndShowConsentFormIfRequired`,只在 UMP 认为需要时弹表。
   - 只有 `canRequestAds` 为真才初始化广告 SDK、加载激励视频(1.1.1 起没有插屏)。更新或表单失败时只用 SDK 自己存的资格(`canRequestAds()`);状态未知或不允许就**零广告请求**,看视频提示“视频暂不可用”,下一次看视频时再试更新。
   - 更新成功但不允许(拒绝)时隐藏看视频入口,直到“隐私选项”改了选择;隐私选项入口按 `privacyOptionsRequirementStatus` 出现在设置里,改完立刻按新状态放行或拦截。
-  - 隐私政策:0.7.8 起设置页有「隐私政策」一行,打开 https://tengda-games-studio.pages.dev/games/block-spree/privacy/en/(`store-release.json` 的 `privacyPolicyUrl`)。
+  - 隐私政策:0.7.8 起设置页有「隐私政策」一行,打开 `store-release.json` 的 `privacyPolicyUrl`。1.1.8 起是公司官网 https://www.tengdagames.com/games/block-spree/privacy/en/(用户 2026-11-30 定:游戏内隐私、协议链接一律跳官网,路径不变只换域名);0.7.8–1.1.7 是旧站 tengda-games-studio.pages.dev(旧站保留,在审的 801 仍指向它)。核包查正式包和测试包里都没有 pages.dev。游戏里没有用户协议入口;UMP 同意表单里的隐私链接在 AdMob 后台「隐私权和消息」里配,不在包里。
   - **测试包诊断**(只在调试包,Google 测试广告位):设置 →“广告同意诊断”。显示 UMP 状态、canRequestAds、隐私选项需要与否、上次结果和错误码,以及同意和广告请求的先后记录(不含任何 ID,也写到 logcat `[ads]`)。可选测试地区(真实网络 / EEA / 其他地区 / 美国受管州,UMP debugGeography)、模拟更新失败或表单失败,以及重置同意后重查。地区覆盖和重置只在可调试的包里生效,正式包的原生插件忽略它们,JS 也不传。
 - **插屏**:1.1.1 起不做(用户 2026-11-29,SYSTEMS.md §6);`store-release.json` 不再有插屏广告位。
 - **内购**:`@capgo/native-purchases` 7.19.3(Play 结算库 8.3)。商品表与规则见 SYSTEMS.md §5;Play 后台按表建一次性商品(id 必须一字不差;1.0.8 起在售 6 个,49.99/99.99 两档已停用)。电脑预览用假结算(立即成功)。**0.5.5 起所有结算调用排队、一次一个**(`src/services/billing.ts`):插件只有一个共用的 BillingClient,每次调用都会新开一个、关掉正在用的,用完再关掉共用的那个;查价格和查已购同时发出就会互相断连。503 红米冷启和进“金币礼包”时,八项都“暂不可用”,原因就是查商品收到 -1“Service connection is disconnected”。现在规则是:
