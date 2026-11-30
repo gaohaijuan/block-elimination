@@ -229,6 +229,18 @@ try {
   await tap('policy');
   assert.deepEqual(await page.evaluate(() => window.__opened), ['https://www.example.com/privacy'], 'the policy row opens its page');
   assert.equal(await page.evaluate(() => window.__game.overlay), 'homeSettings', 'the game stays on the settings page');
+  // 1.1.8: a Chinese game opens the Chinese page, any other language the English one.
+  await page.evaluate(() => { window.__opened = []; Object.assign(window.__game.options, { privacyPolicyUrl: 'https://www.example.com/privacy/en/', privacyPolicyUrlZh: 'https://www.example.com/privacy/zh/' }); });
+  const localeBefore = await page.evaluate(() => window.__game.options.locale);
+  const policyIn = async locale => {
+    await page.evaluate(l => window.__game.changeLocale(l), locale);
+    if (await page.evaluate(() => window.__game.overlay) !== 'homeSettings') { await page.evaluate(() => window.__game.closeOverlay?.()); await tap('homeSettings'); }
+    await tap('policy');
+  };
+  await policyIn('zh-Hans'); await policyIn('zh-Hant'); await policyIn('en'); await policyIn('ja');
+  assert.deepEqual(await page.evaluate(() => window.__opened), ['https://www.example.com/privacy/zh/', 'https://www.example.com/privacy/zh/', 'https://www.example.com/privacy/en/', 'https://www.example.com/privacy/en/'], 'Chinese opens /zh/, other languages /en/');
+  await page.evaluate(l => window.__game.changeLocale(l), localeBefore ?? 'zh-Hans');
+  if (await page.evaluate(() => window.__game.overlay) !== 'homeSettings') await tap('homeSettings');
   await shot('settings');
 
   // 9. Paid but answered "cancelled" (Play 505 on a Redmi: 600 coins paid; back from Play's purchase-verification

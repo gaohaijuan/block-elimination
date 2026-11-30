@@ -1,6 +1,7 @@
 import { build, context } from 'esbuild';
 import { mkdir, copyFile, stat, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { pagePack, PRAISE_PACK, SUBPACKAGES } from '../src/ui/packs.ts';
+import { chinesePolicyUrl } from '../src/config/policy-page.ts';
 import { ADMOB_TEST_UNITS, GOOGLE_TEST_PUBLISHER, privacyPolicyUrl, releaseAdUnits, releaseProblems } from '../src/config/store-release.ts';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -95,7 +96,8 @@ async function storePolicyUrl() {
 
 export async function buildAll(watch = false) {
   // __AD_TESTING__: the QA app (Google's test units) may override age and country for testing; a release has no such code.
-  const storeDefine = { __ADMOB_UNITS__: JSON.stringify(await storeAdUnits()), __PRIVACY_POLICY_URL__: JSON.stringify(await storePolicyUrl()), __AD_TESTING__: JSON.stringify(!release) };
+  const policy = await storePolicyUrl();
+  const storeDefine = { __ADMOB_UNITS__: JSON.stringify(await storeAdUnits()), __PRIVACY_POLICY_URL__: JSON.stringify(policy), __PRIVACY_POLICY_URL_ZH__: JSON.stringify(chinesePolicyUrl(policy)), __AD_TESTING__: JSON.stringify(!release) };
   for (const dir of ['dist/web', 'dist/mobile']) {
     await mkdir(path.join(root, dir), { recursive: true });
     await copyFile(path.join(root, 'web/index.html'), path.join(root, dir, 'index.html'));

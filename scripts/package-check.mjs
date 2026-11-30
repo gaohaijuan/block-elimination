@@ -35,6 +35,9 @@ const publishers = text => new Set(text.match(/ca-app-pub-\d{16}/g) ?? []);
 const SERVICES = new URL('../android/app/google-services.json', import.meta.url);
 const firebaseApp = pkg => { try { return JSON.parse(readFileSync(SERVICES, 'utf8')).client.find(c => c.client_info.android_client_info.package_name === pkg)?.client_info.mobilesdk_app_id ?? ''; } catch { return ''; } };
 const POLICY = JSON.parse(readFileSync(new URL('../store-release.json', import.meta.url), 'utf8')).privacyPolicyUrl;
+// 1.1.8: both pages on the company site (Chinese players get /zh/), and nothing of the old studio site.
+const POLICY_PAGES = ['https://www.tengdagames.com/games/block-spree/privacy/en/', 'https://www.tengdagames.com/games/block-spree/privacy/zh/'];
+const companyPolicyOnly = js => POLICY === POLICY_PAGES[0] && POLICY_PAGES.every(url => js.includes(JSON.stringify(url))) && !js.includes('pages.dev');
 const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}) });
 
 /** The packaged page: what its screen reader text says once the game has started, in two languages. */
@@ -90,9 +93,8 @@ try {
   // Nothing of the ads SDK at launch and no Privacy Sandbox ad permissions (studio checklist, 2026-11-29).
   line('no ads SDK init provider, no ad services permissions', !manifestPb.includes('MobileAdsInitProvider') && !manifestPb.includes('ACCESS_ADSERVICES_'));
   // Privacy policy (Play 应用内容 requires it): the settings row links to store-release.json's page.
-  // Policy links go to the company site www.tengdagames.com (1.1.8); the old studio site is never linked.
   line('settings links the privacy policy page', !!POLICY && releaseJs.includes(JSON.stringify(POLICY)));
-  line('no link to the old studio site', POLICY?.startsWith('https://www.tengdagames.com/') && !releaseJs.includes('pages.dev'));
+  line('policy pages /en/ and /zh/ on www.tengdagames.com, no old studio site', companyPolicyOnly(releaseJs));
   await page(releasePublic);
   rmSync(release, { recursive: true, force: true });
 
@@ -113,7 +115,7 @@ try {
   const debugApp = firebaseApp(pkg?.[1] ?? '');
   line('Firebase Analytics on the QA app\'s own Firebase app', !!debugApp && readFileSync(apk, 'latin1').includes(debugApp));
   line('settings links the privacy policy page', !!POLICY && readFileSync(path.join(debug, 'assets/public/app.js'), 'utf8').includes(JSON.stringify(POLICY)));
-  line('no link to the old studio site', !readFileSync(path.join(debug, 'assets/public/app.js'), 'utf8').includes('pages.dev'));
+  line('policy pages /en/ and /zh/ on www.tengdagames.com, no old studio site', companyPolicyOnly(readFileSync(path.join(debug, 'assets/public/app.js'), 'utf8')));
   await page(path.join(debug, 'assets/public'));
   rmSync(debug, { recursive: true, force: true });
 } finally { await browser.close(); }

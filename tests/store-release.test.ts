@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { chinesePolicyUrl, policyPageFor } from '../src/config/policy-page.ts';
 import { ADMOB_TEST_UNITS, GOOGLE_TEST_PUBLISHER, privacyPolicyUrl, releaseAdUnits, releaseProblems } from '../src/config/store-release.ts';
 
 const ready = { packageName: 'com.example.blockspree', admobAppId: 'ca-app-pub-1234567890123456~1234567890', rewardedUnitId: 'ca-app-pub-1234567890123456/1111111111' };
@@ -48,4 +49,16 @@ test('the cloud save\'s Play Games project ID is optional, digits only', () => {
   assert.deepEqual(releaseProblems(base), []);
   assert.deepEqual(releaseProblems({ ...base, playGamesProjectId: '123456789012' }), []);
   assert.equal(releaseProblems({ ...base, playGamesProjectId: 'abc' }).length, 1);
+});
+
+test('the settings row opens the Chinese policy page for Chinese players, English for everyone else (1.1.8)', async () => {
+  const en = 'https://www.tengdagames.com/games/block-spree/privacy/en/', zh = 'https://www.tengdagames.com/games/block-spree/privacy/zh/';
+  assert.equal(chinesePolicyUrl(en), zh);
+  assert.equal(chinesePolicyUrl('https://www.example.com/privacy.html'), '', 'no /en/ page: no Chinese page');
+  assert.equal(policyPageFor('zh-Hans', en, zh), zh);
+  assert.equal(policyPageFor('zh-Hant', en, zh), zh);
+  for (const locale of ['en', 'ja', 'ko', 'es', 'ar', 'th']) assert.equal(policyPageFor(locale, en, zh), en, locale);
+  assert.equal(policyPageFor('zh-Hans', en), en, 'no Chinese page: English');
+  const file = JSON.parse(await readFile(new URL('../store-release.json', import.meta.url), 'utf8'));
+  assert.equal(file.privacyPolicyUrl, en, 'the company site, not the old studio site');
 });

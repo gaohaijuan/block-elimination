@@ -33,6 +33,7 @@ import {
   type MetaState, type Reward,
 } from '../services/meta';
 import type { PraiseSprite } from './praise-data';
+import { policyPageFor } from '../config/policy-page';
 import { t as tx, N, LOCALES, getLocale, setLocale, isLocale, fontStack, hasBundledFont, type Locale } from '../i18n';
 
 type Rect = { x: number; y: number; w: number; h: number };
@@ -94,6 +95,8 @@ type Options = {
   analyticsSetting?: { visible(): boolean; on(): boolean; set(on: boolean): void };
   /** Store app: the public privacy policy page (a settings row once it is set), opened outside the game by openUrl. */
   privacyPolicyUrl?: string;
+  /** The Chinese page, opened instead when the game is in Chinese (zh-*). */
+  privacyPolicyUrlZh?: string;
   openUrl?: (url: string) => void;
   /** Store test builds only: the consent and ad diagnostics page (src/services/admob.ts). */
   adDiagnostics?: AdDiagnostics;
@@ -3320,7 +3323,7 @@ export class GameApp {
     if (id.startsWith('yard:')) { this.yardAction(id.slice(5)); return; }
     if (id === 'language') { this.openPage('language'); return; }
     if (id === 'privacy') { try { await this.options.privacy?.show(); } catch { /* Form unavailable offline. */ } this.adsChanged(); return; }
-    if (id === 'policy') { const url = this.options.privacyPolicyUrl; try { if (url) this.options.openUrl?.(url); } catch { /* No browser. */ } return; }
+    if (id === 'policy') { const url = this.options.privacyPolicyUrl && policyPageFor(getLocale(), this.options.privacyPolicyUrl, this.options.privacyPolicyUrlZh); try { if (url) this.options.openUrl?.(url); } catch { /* No browser. */ } return; }
     if (id === 'adDiag') { this.openPage('adDiag'); return; }
     if (id.startsWith('diag:')) { await this.adDiagnosticsAction(id.slice(5)); return; }
     if (id.startsWith('lang:')) { this.changeLocale(id.slice(5)); return; }
