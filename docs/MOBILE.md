@@ -140,6 +140,11 @@ cd android && ./gradlew assembleDebug   # → android/app/build/outputs/apk/debu
 ```
 `versionName` 跟 `package.json` 一致,`versionCode` = 主×10000 + 次×100 + 修订。
 
+## win-orca 重活排队(buildlock,大总管 2026-11-30)
+- win-orca 上的重活(网页构建打包、Capacitor/Gradle、签名、安卓模拟器测试)同一时间只许一个项目做。开始前 `powershell -NoProfile -ExecutionPolicy Bypass -File E:\work\_tools\buildlock.ps1 acquire block-spree`(有人用会每 30 秒等一次),做完不论成败马上 `... release block-spree`,查看 `... status`;锁超过 2 小时算失效,一次重活别超过 2 小时。进程设 BelowNormal,在 Windows 上跑 Gradle 要加 `--max-workers=4`。
+- 方块消除的网页构建、Gradle、单测冒烟都在 252(Linux)上跑,不占 win-orca,不用排队。**在 win-orca 上的只有签名**:`scripts/windows/sign-release.ps1 -Version <x.y.z> -Code <versionCode> -Expect <未签名 AAB SHA-256 前 16 位>`,脚本里 acquire/release 用 try/finally 包住、BelowNormal。
+- 只读查看、改代码、252 上的测试不用排队。
+
 ## 桌面试玩快捷方式(Windows)
 - 只有玩家看得见的改动(内容版、界面改动)出包时才更新桌面试玩;只放文件、不开窗口(大总管 2026-11-30)。
 - 快捷方式「方块消除 <版本>」是 Edge 应用模式打开 `C:\work\block-builds\<版本>\index.html`;**图标一律用 M1**:`E:\work\block-builds\blockspree.ico`(由 `E:\work\block-spree-store-upload\icon_512.png` 生成,16/24/32/48/64/128/256)。
