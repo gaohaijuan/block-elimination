@@ -14,7 +14,7 @@
 | 云存档 | 0.7.4 起代码就绪,0.7.7 正式包带上 Play 游戏服务项目;2026-11-29 用户定:第一个更新照常开云存档(不暂缓、不改手动),双机并发提交的残余风险见 MOBILE.md |
 | 商店文字 | `store/listing.json`,15 种语言,已测 Play 长度限制 |
 | 商店截图 | `npm run store:shots`,每语种 5 张 1080×1920 |
-| 图标 / 置顶大图 | `store/icon_512.png`、`store/feature_graphic.png`;**图标按基线 48 重做中**(docs/store/icon.md,新图标随下次更新换) |
+| 图标 / 置顶大图 | `store/icon_512.png`、`store/feature_graphic.png`;**新图标已定稿(1.1.4,用户 11-30 选第 9 轮)**:store/icon/ 母版,store/icon_512.png 与安卓启动图标已换;送下次更新时 Play 商品详情图标一起换(docs/store/icon.md) |
 | 商店标题 | 2026-11-30 定 `Block Spree: Puzzle Game`(中文 `Block Spree：方块消除`),store/listing.json 已改,下次送审时改 Play(docs/store/naming.md) |
 | 隐私政策 | **已上线**:https://tengda-games-studio.pages.dev/games/block-spree/privacy/en/ 和 `/zh/`(0.7.9 版,含使用统计一节,2026-11-29 生效)。源文件 `store/privacy/privacy-{en,zh}.html` |
 | 签名与内部测试 | 2026-11-29:709 与 801 用上传密钥签名(证书指纹与后台一致),已发布到 Play 内部测试轨道 |
