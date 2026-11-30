@@ -27,7 +27,9 @@ const rate = LEVELS.map(l => { const p = pass.get(l.id); return p ? p[0] / p[1] 
 let seed = 20261130; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
 const stars = () => { const x = rnd(); return x < .4 ? 3 : x < .8 ? 2 : 1; };
 // The areas open in order, so buying goes area by area, cheapest place first inside each.
-const order = YARD_AREAS.flatMap(a => a.places.map(p => ({ area: a.id, price: p.price })));
+// YARD_SCALE=pond:0.8,pavilion:0.5 tries other prices (what-if) without touching the game.
+const scale = Object.fromEntries((process.env.YARD_SCALE ?? '').split(',').filter(Boolean).map(x => { const [k, v] = x.split(':'); return [k, Number(v)]; }));
+const order = YARD_AREAS.flatMap(a => a.places.map(p => ({ area: a.id, price: Math.round(p.price * (scale[a.id] ?? 1)) })));
 
 function player(video) {
   let coins = 0, level = 0, next = 0; const best = new Map(), filled = {};
