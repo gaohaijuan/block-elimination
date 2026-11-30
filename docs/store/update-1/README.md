@@ -6,7 +6,7 @@
 
 | 材料 | 位置 | 状态 |
 |---|---|---|
-| AAB、SHA-256、versionCode | 出包后另报（一天一次，红米验证后签名） | 待出包 |
+| AAB、SHA-256、versionCode | `C:\work\block-signed\1.1.7\BlockSpree-1.1.7-10107-release-signed.aab`，SHA-256 76f12367…4e09，versionCode 10107 | 已签名（申报依据表第 0 节） |
 | 版本说明（中英） | 本文第 1 节 | 好了 |
 | 隐私政策新稿 | `store/privacy/next/privacy-{en,zh}.html` | 写好未上线，送审当天部署，地址不变（第 2 节） |
 | 数据安全 | `data-safety.csv` + 第 3 节 | 好了 |

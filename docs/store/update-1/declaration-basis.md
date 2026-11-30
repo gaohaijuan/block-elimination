@@ -5,8 +5,10 @@
 
 ## 0. 版本与包体
 - 版本 1.1.7,versionCode 10107;分支 polish。✅
-- 上架包:❓ 出包后补路径、字节数、SHA-256(一天一次,红米验证后签名)。
-- 核包:`npm run mobile:check -- <apk> <aab>`(正式包有年龄题、没有测试入口、dex 里有 setAgeRestrictedTreatment 和 AdConsentPlugin、没有 MobileAdsInitProvider)。❓ 出包时跑。
+- 上架包(已签名):Windows `C:\work\block-signed\1.1.7\BlockSpree-1.1.7-10107-release-signed.aab`,26,096,918 字节,SHA-256 `76f12367b11204e2d1afffd2b2a5336a009f8b5bea6021b5b80908b8675a4e09`;jarsigner -verify:jar verified;签名证书 SHA-256 DC:53:40:A4:…:B7:7C 与上传证书一致。✅
+- 未签名 AAB SHA-256 `d7ccd7bf…`;QA 包 SHA-256 `ef387040…`(/tmp/block-spree-1.1.7)。✅
+- 核包:`npm run mobile:check` 全部通过(正式包 6 件商品、版本 1.1.7、三档年龄题、没有测试用清除年龄、有年龄待遇设置、Firebase 默认关、无广告 SDK 启动 provider、隐私政策入口等)。✅
+- **红米真机(2026-11-30,QA 包 1.1.7)**:非欧洲成人:游戏授予 analytics_storage 后开收集,事件上传;设置「数据统计」关 → 收集关 + analytics_storage 拒绝,再开恢复;欧洲测试地区:拒绝 → gdpr=1 storage=0,收集关,游戏不授予;同意 → storage=1,收集开,游戏仍不授予(Firebase 自己读 TCF);撤回 → 收集关。AdMob 后台「欧洲法规 → 设置」里“为广告用途 / 为数据分析用途启用意见征求模式”两项都已勾选(只读核对)。✅
 
 ## 1. 和 801 的差异(影响申报的)
 1. **去掉插屏广告**(1.1.1)→ 只剩玩家自己点的激励视频;no_ads 商品说明要改;隐私政策广告一节改。✅ `src/services/admob.ts`
@@ -65,5 +67,4 @@
 - 9 岁以下不勾:游戏要读规则、规划落点,不是为幼儿设计的。
 
 ## 8. 待决定 ❓
-- 出包后补第 0 节的包体信息。
-- 欧洲统计同意已在 1.1.6 补上(第 1 节第 6 条),待红米用欧洲测试地区验证“同意 / 拒绝 / 撤回”三种情况后出包。
+- 欧洲统计同意已在 1.1.6 补上,红米三种情况已验证(第 0 节)。
