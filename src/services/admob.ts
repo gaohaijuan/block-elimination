@@ -279,5 +279,6 @@ export type AdDiagnostics = {
   recheck(reset: boolean): Promise<void>;
   privacyOptions(): Promise<void>;
   /** QA app only (docs/ADS_AGE.md): who may see ads and why, a fixed test country, and asking the age again. */
-  age?: { summary(): string; resetAge(): void };
+  /** QA app only (browser.ts, compiled out of a release with its label): the age line and the reset button. */
+  age?: { summary(): string; resetAge(): void; resetLabel: string };
 };

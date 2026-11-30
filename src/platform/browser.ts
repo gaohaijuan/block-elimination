@@ -246,6 +246,7 @@ const adDiagnostics: AdDiagnostics | undefined = adLog && adSession ? {
   ...(typeof __AD_TESTING__ !== 'undefined' && __AD_TESTING__ && adGate ? { age: {
     summary: () => { const e = adGate.eligibility(); return `${adGate.state()} · ${e.band ?? '—'} · ${e.ads ? `放行 ${e.treatment}` : '不请求'} · 统计${(() => { const p = analyticsPlan(e.analytics, analyticsSetting, consentRegion(consentState())); return `${p.mode === 'off' ? '关' : p.mode === 'on' ? '开' : '开(按同意)'} 地区${p.region}${analyticsSetting ? '' : ' 设置已关'}`; })()}（${e.reason}）`; },
     resetAge() { try { localStorage.removeItem(AGE_KEY); } catch { /* private mode */ } location.reload(); },
+    resetLabel: '清除年龄，重新询问',
   } } : {}),
 } : undefined;
 // Store app: Google Play Billing. Local preview: instant fake purchases, or (store smoke) the real gateway over a Play

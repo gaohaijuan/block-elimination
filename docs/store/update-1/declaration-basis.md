@@ -1,10 +1,10 @@
-# 方块消除 Android:申报依据表 v1.1.6(code 10106)
+# 方块消除 Android:申报依据表 v1.1.7(code 10107)
 
 > 用途:给隐私政策、Play「数据安全」「广告 ID」「广告」「目标受众」「内容分级」各项申报提供依据。只写本版包里实际启用的内容,和在审的 801(0.8.1)写差异。
 > 标记:✅ 已在包或代码里核实 · 📄 依据官方文档 · ❓ 待出包后补。编写日期:2026-11-30。
 
 ## 0. 版本与包体
-- 版本 1.1.6,versionCode 10106;分支 polish。✅
+- 版本 1.1.7,versionCode 10107;分支 polish。✅
 - 上架包:❓ 出包后补路径、字节数、SHA-256(一天一次,红米验证后签名)。
 - 核包:`npm run mobile:check -- <apk> <aab>`(正式包有年龄题、没有测试入口、dex 里有 setAgeRestrictedTreatment 和 AdConsentPlugin、没有 MobileAdsInitProvider)。❓ 出包时跑。
 
@@ -15,7 +15,8 @@
 4. **下架两档高价金币包**(1.0.8):在售 6 件;审核说明改 6 件;停售的两件以前下的单照常到账。✅ `src/services/purchases.ts` RETIRED
 5. **统计事件**(1.0.9):level_start/level_end 带 level_name 和 success,新增 tutorial_begin、reward_granted;只对 18+ 发送。✅ `track(` 调用点
 6. **欧洲统计同意**(1.1.6):欧洲经济区/英国/瑞士的成人跟随 UMP,拒绝 TCF 第 1 项就不开,代码不自己授予 analytics_storage;其他地区自动开;设置「数据统计」开关(只对 18+ 显示,默认开)可关;清单 analytics_storage 默认拒绝。✅ `src/services/analytics.ts` analyticsPlan、`AdConsentPlugin.java` 读 TCF 两个键、统计冒烟第 7–8 段、单测 tests/analytics.test.ts
-7. 新图标(1.1.5)、过关庆祝和音效(1.0.5/1.0.6)、云存档加固(0.8.9–1.0.7):不影响申报。
+7. **正式包去掉测试用的“清除年龄”按钮文字**(1.1.7):1.1.2 起这段只在测试包能进的诊断页文字留在了正式包代码里(进不去,但核包查出);移进只在测试包编译的代码块。✅ `npm run mobile:check` “no QA age reset”
+8. 新图标(1.1.5)、过关庆祝和音效(1.0.5/1.0.6)、云存档加固(0.8.9–1.0.7):不影响申报。
 
 ## 2. 清单与权限 ✅(docs/PLAY_CONSOLE.md 第 1 节,1.1.x 未增减)
 | 权限 / 组件 | 来源 | 用途 | 与 801 |

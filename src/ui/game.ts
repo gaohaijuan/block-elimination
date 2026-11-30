@@ -3917,7 +3917,7 @@ export class GameApp {
     choices('测试地区', [['diag:region:', '真实网络', debug.region === ''], ['diag:region:eea', 'EEA', debug.region === 'eea'], ['diag:region:other', '其他地区', debug.region === 'other'], ['diag:region:us_state', '美国受管州', debug.region === 'us_state']]);
     choices('模拟失败', [['diag:fail:', '无', debug.fail === ''], ['diag:fail:update', '更新失败', debug.fail === 'update'], ['diag:fail:form', '表单失败', debug.fail === 'form']]);
     // Age side (QA app): asking the age again (the country no longer matters since 1.1.2).
-    if (diag.age) choices('年龄', [['diag:resetAge', '清除年龄，重新询问', false]]);
+    if (diag.age) choices('年龄', [['diag:resetAge', diag.age.resetLabel, false]]);
     // The decorate-the-yard preview (pretend data, docs/YARD.md) for the QA phone.
     choices('小院', [['yard', '装修小院（预览）', false]]);
     this.text('地区和模拟失败在下次检查时生效；换地区前先重置。', 195, y + 6, 11, C.muted, 'center', 800, 360);
