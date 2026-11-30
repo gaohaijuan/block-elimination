@@ -211,13 +211,16 @@ async function compose(lang, dir, shots) {
   const text = TEXT[lang] ?? TEXT.en;
   // Nunito Black (OFL, Google Fonts) for the headline, kept outside the repo in .local/poster-fonts; inlined.
   const fontDir = '.local/poster-fonts';
-  const fontCss = existsSync(`${fontDir}/nunito.css`) ? readFileSync(`${fontDir}/nunito.css`, 'utf8').replace(/url\((nunito-\d+\.woff2)\)/g, (_, f) => `url(data:font/woff2;base64,${readFileSync(path.join(fontDir, f)).toString('base64')})`) : '';
+  // Chinese, Japanese, Korean and Thai headlines: Noto Sans <script> Black cut to the headline's characters (Google Fonts
+  // `text=` subset, .local/poster-fonts/<lang>.woff2).
+  const own = existsSync(`${fontDir}/${lang}.woff2`) ? `@font-face{font-family:Title;font-weight:900;src:url(data:font/woff2;base64,${readFileSync(`${fontDir}/${lang}.woff2`).toString('base64')})}` : '';
+  const fontCss = own + (existsSync(`${fontDir}/nunito.css`) ? readFileSync(`${fontDir}/nunito.css`, 'utf8').replace(/url\((nunito-\d+\.woff2)\)/g, (_, f) => `url(data:font/woff2;base64,${readFileSync(path.join(fontDir, f)).toString('base64')})`) : '');
   const page = await browser.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
   for (const [n, file] of Object.entries(shots)) {
     const shot = 'data:image/png;base64,' + readFileSync(file).toString('base64');
     await page.setContent(`<!doctype html><html><head><style>${fontCss}
       html,body{margin:0;width:1080px;height:1920px;overflow:hidden}
-      body{background:linear-gradient(180deg,#ffd9b8 0%,#ffc7a0 18%,#f6b48c 100%);font-family:Nunito,'Noto Sans CJK SC',sans-serif;position:relative}
+      body{background:linear-gradient(180deg,#ffd9b8 0%,#ffc7a0 18%,#f6b48c 100%);font-family:Title,Nunito,'Noto Sans CJK SC',sans-serif;position:relative}
       .band{position:absolute;left:0;top:0;width:1080px;height:${BAND + 30}px;display:flex;align-items:center;justify-content:center;padding:0 60px;box-sizing:border-box}
       h1{margin:0;text-align:center;color:#fff;font-weight:900;font-size:${text.size ?? 92}px;line-height:1.04;letter-spacing:.5px;
          -webkit-text-stroke:14px #8a3b1c;paint-order:stroke fill;text-shadow:0 8px 0 #6e2c12,0 14px 22px rgba(110,44,18,.35)}
@@ -225,15 +228,38 @@ async function compose(lang, dir, shots) {
       .shot img{width:100%;height:100%;display:block}
       .fx{position:absolute;pointer-events:none}
     </style></head><body>
-      <div class="band"><h1>${text.titles[n - 1]}</h1></div>
+      <div class="band"><h1 data-one="${text.titles[n - 1].includes('<br>') ? '' : text.titles[n - 1].replace(/"/g, '&quot;')}">${twoLines(text.titles[n - 1])}</h1></div>
       <div class="shot"><img src="${shot}"></div>
       ${(await Promise.all((DRESS[n] ?? []).map(async d => `<img class="fx" src="${await sprite(d.sprite)}" style="left:${d.x}px;top:${d.y}px;width:${d.w}px;height:${d.h}px;transform:rotate(${d.r ?? 0}deg);filter:drop-shadow(0 6px 6px rgba(110,44,18,.3))">`))).join('')}
       <script>document.body.dataset.ready = '1';</script></body></html>`);
     await page.waitForFunction(() => document.body.dataset.ready === '1', null, { timeout: 8000 }).catch(() => undefined);
     await page.evaluate(() => document.fonts.ready);
+    // At most two lines inside the band: shrink the headline until it fits (long German, French, Spanish lines).
+    await page.evaluate(band => {
+      const h = document.querySelector('h1'); let size = parseFloat(getComputedStyle(h).fontSize);
+      // A short title (no forced break) stays on one line when it fits at 84 px or more.
+      if (h.dataset.one) {
+        const two = h.innerHTML; h.innerHTML = `<span style="white-space:nowrap">${h.dataset.one}</span>`;
+        const fit = size * 960 / h.firstChild.getBoundingClientRect().width;
+        if (fit >= 84) { size = Math.min(size, Math.floor(fit)); h.style.fontSize = size + 'px'; } else h.innerHTML = two;
+      }
+      while (size > 48 && (h.scrollWidth > 960 || h.getBoundingClientRect().height > Math.min(band - 70, size * 1.04 * 2 + 4))) { size -= 2; h.style.fontSize = size + 'px'; }
+    }, BAND);
     await page.screenshot({ path: path.join(dir, `P${n}_1080x1920.png`) });
   }
   await page.close();
+}
+/** Two headline lines: split at the first comma (Latin ", ", CJK "，"), else at the space nearest the middle; a title
+ * with neither (Japanese, some Thai) stays on one line. */
+function twoLines(title) {
+  if (title.includes('<br>')) return title;
+  const comma = title.search(/, |，|、/);
+  if (comma > 0) return `${title.slice(0, comma + 1)}<br>${title.slice(comma + (title[comma] === ',' ? 2 : 1))}`;
+  const spaces = [...title.matchAll(/ /g)].map(m => m.index);
+  // No comma or space (Japanese, Thai): one line, shrunk to fit, never broken inside a word.
+  if (!spaces.length) return `<span style="white-space:nowrap">${title}</span>`;
+  const mid = spaces.reduce((a, b) => Math.abs(b - title.length / 2) < Math.abs(a - title.length / 2) ? b : a);
+  return `${title.slice(0, mid)}<br>${title.slice(mid + 1)}`;
 }
 // A little dressing per poster, from the game's own sprites, kept to the edges of the band.
 const DRESS = {
