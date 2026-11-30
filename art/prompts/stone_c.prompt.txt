@@ -1,0 +1,11 @@
+Subject: one board tile for a "stone" obstacle in a block puzzle game: a rounded-square block of light ochre sandstone with two or three soft horizontal layer bands in slightly different sand tones, split by one big bold zig-zag crack from top to bottom, with a couple of small loose pebbles resting at its base inside the tile outline.
+
+Reference images: the attached pictures are tiles from our casual block puzzle game Block Spree: a red clay block tile, a grey steel tile with four rivets, and a wooden crate tile. Match their look exactly: soft matte 3D clay rendering, rounded bevels, gentle top-left light, a soft contact shadow, the same camera angle (straight-on, very slight top view), the same rounded-square tile size and proportions.
+
+Hard rules:
+- This is a STONE obstacle: it must clearly read as cracked rock, never as metal. No grey, no silver, no rivets, no bolts, no screws, no metal plate (the grey steel tile is exactly what it must not look like).
+- It must not look like the wooden crate either: no planks, no wood grain, no cross bracing.
+- Warm stone colours only (cream-beige, sand, tan, warm light brown), muted enough that the five bright block colours (red, yellow, green, blue, purple) stay the stars of the board.
+- Reads in half a second at 56 px on a phone board: chunky shapes, a few big deep cracks, no fine texture, no thin lines, no outline strokes.
+- No text, no numbers, no symbols.
+- One single tile, centred, filling about 90% of a square 1024 x 1024 canvas, on a fully transparent background (PNG with alpha). No frame, no board, no background scene.

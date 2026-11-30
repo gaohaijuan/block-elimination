@@ -1,0 +1,11 @@
+Subject: one board tile for a new "timed bomb" piece in a block puzzle game, designed as a red clay warning tile with a stopwatch. The tile is a rounded square of bright red clay with a thick bevelled border of chunky yellow and dark-brown diagonal hazard stripes. In the centre is a big round stopwatch face of flat blank cream clay (about 68% of the tile width) with a thick golden-yellow rim and a short golden push-button crown on top, the crown poking slightly above the tile edge. Around the face, a thick red arc segment covering three quarters of the rim shows time running out (a chunky ring, not thin ticks).
+
+Reference images: the attached pictures are tiles from our casual block puzzle game Block Spree: a red clay block tile, a grey steel tile with four rivets, and a screenshot of the board. Match their look exactly: soft matte 3D clay, rounded bevels, gentle top-left light, a soft contact shadow, warm saturated colours, the same camera angle (straight-on, very slight top view).
+
+Hard rules:
+- It must NOT look like a black round bomb with a fuse (the game already has one as a helper item). No black sphere, no rope fuse, no spark star.
+- It must NOT look like the grey steel tile: no grey metal plate, no rivets.
+- Leave the number area completely blank and flat (a plain cream face): the game draws a bold countdown digit there in code. No digits, letters or text anywhere in the image.
+- Reads in half a second at 56 px on a phone board, next to plain red, yellow, green, blue and purple clay tiles; the timer face must be the biggest, clearest part.
+- Chunky shapes only: no fine detail, no thin lines, no outline strokes.
+- One single object, centred, filling about 88% of a square 1024 x 1024 canvas, on a fully transparent background (PNG with alpha). No frame, no board, no background scene.
