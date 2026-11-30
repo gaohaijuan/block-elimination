@@ -31,9 +31,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "jarsigner exit $LASTEXITCODE" }
   } finally { Remove-Item Env:BS_PW -ErrorAction SilentlyContinue }
   'pw env gone: ' + (-not (Test-Path Env:BS_PW))
-  'verify: ' + (& "$j\jarsigner.exe" -J-Duser.language=en -verify $dst 2>&1 | Select-Object -Last 1)
-  $fpJar  = (& "$j\keytool.exe" -J-Duser.language=en -printcert -jarfile $dst | Select-String 'SHA256:' | Select-Object -First 1).ToString().Trim()
-  $fpCert = (& "$j\keytool.exe" -J-Duser.language=en -printcert -file (Join-Path $v 'blockspree-upload-cert.der') | Select-String 'SHA256:' | Select-Object -First 1).ToString().Trim()
+  'verify: ' + (& "$j\jarsigner.exe" '-J-Duser.language=en' -verify $dst 2>&1 | Select-Object -Last 1)
+  $fpJar  = (& "$j\keytool.exe" '-J-Duser.language=en' -printcert -jarfile $dst | Select-String 'SHA256:' | Select-Object -First 1).ToString().Trim()
+  $fpCert = (& "$j\keytool.exe" '-J-Duser.language=en' -printcert -file (Join-Path $v 'blockspree-upload-cert.der') | Select-String 'SHA256:' | Select-Object -First 1).ToString().Trim()
   'match: ' + ($fpJar -eq $fpCert)
   $h = (Get-FileHash $dst).Hash; 'signed ' + (Get-Item $dst).Length + ' ' + $h
   Set-Content -Path (Join-Path $out 'SHA256SUMS') -Value ($h.ToLower() + '  ' + (Split-Path $dst -Leaf)) -Encoding ascii
