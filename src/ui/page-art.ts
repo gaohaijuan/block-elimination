@@ -31,7 +31,8 @@ export class PageArt {
     if (!this.imageFactory) return;
     const base = `${basePath.replace(/\/+$/, '')}/`;
     for (const name of Object.keys(PAGE_SPRITES) as PageSprite[]) {
-      if (this.images.has(name) || (packs && !packs.includes(pagePack(name)))) continue;
+      // The yard's art comes only when asked for by name (src/ui/packs.ts).
+      if (this.images.has(name) || (packs ? !packs.includes(pagePack(name)) : pagePack(name) === 'yard')) continue;
       try {
         const image = this.imageFactory() as ImageHandle;
         this.requested++;

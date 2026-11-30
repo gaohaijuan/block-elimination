@@ -356,5 +356,14 @@ const catalog: readonly string[] = [
   "12 oder jünger",
   "13–17",
   "18 oder älter",
+  "Der Eingang",
+  "Der Blumengarten",
+  "Der Teich",
+  "Pavillon & Schaukel",
+  "Fertig!",
+  "Kaufen",
+  "In Benutzung",
+  "Im Besitz",
+  "Fülle den vorherigen Bereich, um freizuschalten",
 ];
 export default catalog;

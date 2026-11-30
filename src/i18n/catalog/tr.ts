@@ -356,5 +356,14 @@ const catalog: readonly string[] = [
   "12 veya altı",
   "13–17",
   "18 veya üzeri",
+  "Giriş Yolu",
+  "Çiçek Bahçesi",
+  "Küçük Gölet",
+  "Çardak ve Salıncak",
+  "Tamamlandı!",
+  "Satın al",
+  "Kullanımda",
+  "Sahip",
+  "Açmak için önceki alanı doldur",
 ];
 export default catalog;

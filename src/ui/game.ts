@@ -23,6 +23,7 @@ import { isLevelUntimed } from '../core/game';
 import { Sound } from './sound';
 import { PraiseArt, digitSprites, wordSprite } from './praise';
 import { PageArt } from './page-art';
+import { YardPage, type YardHost } from './yard-page';
 import { SpriteCache, StillLayer, type LayerFactory } from './bake';
 import { SUBPACKAGES, PRAISE_PACK, type ArtPack } from './packs';
 import type { PageSprite } from './pages-data';
@@ -307,7 +308,11 @@ export class GameApp {
   private bestScore = 0;
   private pop: { text: string; at: number; detail?: string; combo?: number } = { text: '', at: 0 };
   private toast = { text: '', at: 0 };
-  private overlay: 'levels' | 'lesson' | 'leaderboard' | 'settings' | 'acquire' | 'checkin' | 'stamina' | 'shop' | 'tasks' | 'homeSettings' | 'language' | 'tuner' | 'adDiag' | null = null;
+  private overlay: 'levels' | 'lesson' | 'leaderboard' | 'settings' | 'acquire' | 'checkin' | 'stamina' | 'shop' | 'tasks' | 'homeSettings' | 'language' | 'tuner' | 'adDiag' | 'yard' | null = null;
+  /** Decorate-the-yard (docs/YARD.md): a test-build preview over pretend data in 1.1.3. */
+  private yardPage = new YardPage();
+  private pagesBase = 'assets/pages/';
+  private artPacks = false;
   /** Difficulty tuner (test builds): chosen versions, the level on screen and a running bot demo. */
   private tuner: TunerState = { preset: 'standard', picks: {} };
   private tunerLevel = 0;
@@ -390,7 +395,8 @@ export class GameApp {
     const packs = options.imageFactory ? options.assetPacks : undefined;
     const arrived = () => { this.checkBoot(); this.invalidate(); };
     this.praiseArt = new PraiseArt(options.imageFactory, (options.assetBasePath ?? 'assets/ui/').replace(/ui\/?$/, 'praise/'), arrived, Boolean(packs));
-    this.pageArt = new PageArt(options.imageFactory, (options.assetBasePath ?? 'assets/ui/').replace(/ui\/?$/, 'pages/'), arrived, packs ? ['main'] : undefined);
+    this.pagesBase = (options.assetBasePath ?? 'assets/ui/').replace(/ui\/?$/, 'pages/'); this.artPacks = Boolean(packs);
+    this.pageArt = new PageArt(options.imageFactory, this.pagesBase, arrived, packs ? ['main'] : undefined);
     this.praiseArt.setLocale(getLocale()); this.pageArt.setLocale(getLocale());
     this.booting = Boolean(options.imageFactory); this.bootAt = Date.now();
     if (this.booting) this.bootTimer = setTimeout(() => { this.bootTimer = null; if (this.booting) { this.booting = false; this.invalidate(); } }, BOOT_TIMEOUT_MS);
@@ -477,7 +483,7 @@ export class GameApp {
       if (this.paused || this.disposed) return;
       this.draw();
       const now = Date.now();
-      if ((this.rotationMode && !this.overlay && this.state.status === 'playing') || (this.overlay === 'leaderboard' && this.rankingResult?.presentation === 'open-data') || (this.guideVisible() && now - this.guideAt! < GUIDE_ANIMATION_MS) || this.particles.length || now - this.flashAt < 320 || now - this.pop.at < 1000 || now - this.toast.at < 2300 || now - this.scoreAt < 420 || now - this.goalPulseAt < 700 || now - this.earnedStarAt < 850 || now - this.acquiredAt < 700 || now - this.rejected.at < 280 || (this.clearFx && now - this.clearFx.at < 1400) || (this.destructionFx && now - this.destructionFx.at < 1200) || (this.blastFx && now - this.blastFx.at < 700 + this.blastFx.centers.length * BLAST_STAGGER) || (this.placeFx && now - this.placeFx.at < FEEL.landMs) || (this.gainFx && now - this.gainFx.at < 780) || (this.returnFx && now - this.returnFx.at < 230) || (this.state.status !== 'playing' && now - this.resultAt < (this.state.status === 'won' ? WIN.endMs : 1300)) || (this.winFx && now - this.winFx.at < WIN.endMs) || this.floats.length || now - this.shake.at < FEEL.shakeMs || Math.round(this.displayScore) !== this.state.score || (this.drag?.moved && now - this.drag.liftAt < FEEL.liftMs + 30) || (this.overlay === 'stamina' && this.meta.stamina < STAMINA_MAX) || (this.overlay === 'levels' && this.mapFling)) this.invalidate();
+      if ((this.rotationMode && !this.overlay && this.state.status === 'playing') || (this.overlay === 'leaderboard' && this.rankingResult?.presentation === 'open-data') || (this.guideVisible() && now - this.guideAt! < GUIDE_ANIMATION_MS) || this.particles.length || now - this.flashAt < 320 || now - this.pop.at < 1000 || now - this.toast.at < 2300 || now - this.scoreAt < 420 || now - this.goalPulseAt < 700 || now - this.earnedStarAt < 850 || now - this.acquiredAt < 700 || now - this.rejected.at < 280 || (this.clearFx && now - this.clearFx.at < 1400) || (this.destructionFx && now - this.destructionFx.at < 1200) || (this.blastFx && now - this.blastFx.at < 700 + this.blastFx.centers.length * BLAST_STAGGER) || (this.placeFx && now - this.placeFx.at < FEEL.landMs) || (this.gainFx && now - this.gainFx.at < 780) || (this.returnFx && now - this.returnFx.at < 230) || (this.state.status !== 'playing' && now - this.resultAt < (this.state.status === 'won' ? WIN.endMs : 1300)) || (this.winFx && now - this.winFx.at < WIN.endMs) || this.floats.length || now - this.shake.at < FEEL.shakeMs || Math.round(this.displayScore) !== this.state.score || (this.drag?.moved && now - this.drag.liftAt < FEEL.liftMs + 30) || (this.overlay === 'stamina' && this.meta.stamina < STAMINA_MAX) || (this.overlay === 'levels' && this.mapFling) || (this.overlay === 'yard' && this.yardPage.animating(now))) this.invalidate();
       else this.prebakeSoon();
     });
   }
@@ -497,6 +503,7 @@ export class GameApp {
     else if (o === 'language') this.overlay = 'homeSettings';
     else if (o === 'checkin' || o === 'stamina' || o === 'shop' || o === 'homeSettings' || o === 'tuner') this.overlay = null;
     else if (o === 'adDiag') this.overlay = 'homeSettings';
+    else if (o === 'yard') { if (this.yardPage.back()) this.overlay = null; }
     else if (o === 'leaderboard') { this.closeRanking(); return true; }
     else if (o === 'levels') { if (this.screen === 'home') this.overlay = null; else this.returnToEndless(); }
     else if (o === 'acquire') { void this.acquireAction(2); return true; }
@@ -1925,12 +1932,13 @@ export class GameApp {
     else if (this.overlay === 'language') this.drawLanguage();
     else if (this.overlay === 'tuner') { if (this.tunerView === 'grid') this.drawTunerGrid(); else this.drawTunerPage(); }
     else if (this.overlay === 'adDiag') this.drawAdDiagnostics();
+    else if (this.overlay === 'yard') this.drawYard(now);
     else if (this.screen === 'game' && this.state.status !== 'playing' && now - this.resultAt > (this.state.status === 'won' ? WIN.sheetMs : 520)) {
       this.drawModal();
       // A win's toasts (doubling the coins) sit at the top, over the dimmed board, clear of the sheet.
       if (this.state.status === 'won') this.drawPageToast(now, true);
     }
-    if (this.overlay === 'checkin' || this.overlay === 'stamina' || this.overlay === 'shop' || this.overlay === 'tasks' || this.overlay === 'homeSettings' || this.overlay === 'language' || this.overlay === 'tuner' || this.overlay === 'adDiag') this.drawPageToast(now);
+    if (this.overlay === 'checkin' || this.overlay === 'stamina' || this.overlay === 'shop' || this.overlay === 'tasks' || this.overlay === 'homeSettings' || this.overlay === 'language' || this.overlay === 'tuner' || this.overlay === 'adDiag' || this.overlay === 'yard') this.drawPageToast(now);
     // A cloud save further along comes first on the home screen, over the daily pages that open there by themselves.
     if (this.screen === 'home' && this.overlay !== 'levels' && this.cloudOffer) this.drawCloudOffer();
     // The birth-month question comes before anything else on the home screen (asked once; it may be skipped).
@@ -3082,7 +3090,7 @@ export class GameApp {
    */
   private get ageFirst() { return !!this.ageAsk && this.screen === 'game' && this.state.tutorial; }
   private get pageMode() {
-    return this.ageFirst || this.overlay === 'checkin' || this.overlay === 'stamina' || this.overlay === 'shop' || this.overlay === 'tasks' || this.overlay === 'homeSettings' || this.overlay === 'language' || this.overlay === 'tuner' || this.overlay === 'adDiag' ||
+    return this.ageFirst || this.overlay === 'checkin' || this.overlay === 'stamina' || this.overlay === 'shop' || this.overlay === 'tasks' || this.overlay === 'homeSettings' || this.overlay === 'language' || this.overlay === 'tuner' || this.overlay === 'adDiag' || this.overlay === 'yard' ||
       (this.screen === 'home' && !this.overlay);
   }
   private saveMeta(meta: MetaState) {
@@ -3304,7 +3312,10 @@ export class GameApp {
   }
   private async pageAction(id: string) {
     const now = Date.now();
+    if (id === 'close' && this.overlay === 'yard') { if (this.yardPage.back()) this.overlay = null; this.invalidate(); return; }
     if (id === 'close') { this.overlay = this.overlay === 'language' ? 'homeSettings' : null; this.invalidate(); return; }
+    if (id === 'yard') { this.openYard(); return; }
+    if (id.startsWith('yard:')) { this.yardAction(id.slice(5)); return; }
     if (id === 'language') { this.openPage('language'); return; }
     if (id === 'privacy') { try { await this.options.privacy?.show(); } catch { /* Form unavailable offline. */ } this.adsChanged(); return; }
     if (id === 'policy') { const url = this.options.privacyPolicyUrl; try { if (url) this.options.openUrl?.(url); } catch { /* No browser. */ } return; }
@@ -3812,6 +3823,8 @@ export class GameApp {
       // A skipped birth-month question can be answered here; an answer stays as it is.
       ...(this.testTools ? [{ id: 'tuner', icon: 'icon_settings' as PageSprite, label: '难度调试' }] : []),
       ...(this.options.adDiagnostics ? [{ id: 'adDiag', icon: 'icon_privacy' as PageSprite, label: '广告同意诊断' }] : []),
+      // Decorate-the-yard preview (test builds only until it is finished, docs/YARD.md).
+      ...(this.testTools ? [{ id: 'yard', icon: 'icon_home' as PageSprite, label: '装修小院（预览）' }] : []),
     ];
     const r = this.dialogRect(350, 96 + rows.length * 62 + 30);
     this.dialogFrame(r, tx('设置'));
@@ -3831,6 +3844,36 @@ export class GameApp {
       c.restore();
     });
     if (this.options.version) this.text(tx('版本 {0}', this.options.version), 195, r.y + r.h - 24, 14, C.ink, 'center', 800);
+  }
+  /** Decorate-the-yard preview (src/ui/yard-page.ts): its art loads the first time it opens (not in the mini game yet). */
+  private openYard() {
+    this.stopRotation(); this.pointerCancel(); this.overlay = 'yard'; this.toast.at = 0;
+    if (!this.artPacks) this.pageArt.load(this.pagesBase, ['yard']);
+    this.yardPage.open();
+    this.invalidate();
+  }
+  private yardAction(id: string) {
+    const result = this.yardPage.action(id);
+    if (result?.kind === 'shop') { this.openPage('shop'); return; }
+    if (result?.kind === 'note') this.notify(result.text);
+    else if (result?.kind === 'sound') {
+      if (result.sound === 'place') { this.sound.drop(); this.feedback('place'); }
+      else if (result.sound === 'win') { this.sound.win(); this.feedback('win'); }
+      else this.sound.button();
+    }
+    this.invalidate();
+  }
+  private drawYard(now: number) {
+    const c = this.ctx, left = -this.offsetX / this.scale;
+    this.hitsFloor = this.hits.length;
+    const host: YardHost = {
+      ctx: c, art: this.pageArt, top: this.safeTop, bottom: this.logicalH - this.safeBottom, height: this.logicalH, left, width: this.width / this.scale,
+      text: (text, x, y, size, color, align, weight, maxWidth) => this.text(text, x, y, size, color, align, weight, maxWidth),
+      row: (cx, cy, parts, maxWidth, gap) => this.row(cx, cy, parts, maxWidth, gap),
+      button: (id, sprite, r, label, size, icon) => this.pageButton(id, sprite, r, label, size, icon),
+      hit: (id, r) => this.hit(id, r), press: (id, r) => this.pressScale(id, r), backButton: () => this.backButton(),
+    };
+    this.yardPage.draw(host, now);
   }
   /** Store test builds: UMP state, debug region, simulated failures and the consent / ad steps in order (no IDs). */
   private drawAdDiagnostics() {
@@ -3865,6 +3908,8 @@ export class GameApp {
     choices('模拟失败', [['diag:fail:', '无', debug.fail === ''], ['diag:fail:update', '更新失败', debug.fail === 'update'], ['diag:fail:form', '表单失败', debug.fail === 'form']]);
     // Age side (QA app): asking the age again (the country no longer matters since 1.1.2).
     if (diag.age) choices('年龄', [['diag:resetAge', '清除年龄，重新询问', false]]);
+    // The decorate-the-yard preview (pretend data, docs/YARD.md) for the QA phone.
+    choices('小院', [['yard', '装修小院（预览）', false]]);
     this.text('地区和模拟失败在下次检查时生效；换地区前先重置。', 195, y + 6, 11, C.muted, 'center', 800, 360);
     y += 18;
     ([['diag:recheck', '按此设置重新检查', 'btn_mint'], ['diag:reset', '重置同意后检查', 'btn_cream'], ['diag:privacy', '打开隐私选项', 'btn_cream']] as const).forEach(([id, label, sprite], i) => {

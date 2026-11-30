@@ -356,5 +356,14 @@ const catalog: readonly string[] = [
   "12 or under",
   "13–17",
   "18 or over",
+  "Garden Gate",
+  "Flower Garden",
+  "Little Pond",
+  "Pavilion & Swing",
+  "All Done!",
+  "Buy",
+  "In use",
+  "Owned",
+  "Fill the previous area to unlock",
 ];
 export default catalog;

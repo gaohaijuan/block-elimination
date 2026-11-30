@@ -356,5 +356,14 @@ const catalog: readonly string[] = [
   "12 atau di bawahnya",
   "13–17",
   "18 atau lebih",
+  "Gerbang",
+  "Taman Bunga",
+  "Kolam Kecil",
+  "Gazebo & Ayunan",
+  "Selesai!",
+  "Beli",
+  "Dipakai",
+  "Dimiliki",
+  "Isi area sebelumnya untuk membuka",
 ];
 export default catalog;

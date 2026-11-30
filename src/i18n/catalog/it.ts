@@ -356,5 +356,14 @@ const catalog: readonly string[] = [
   "12 anni o meno",
   "13–17 anni",
   "18 anni o più",
+  "L'ingresso",
+  "Il giardino",
+  "Il laghetto",
+  "Gazebo e altalena",
+  "Finito!",
+  "Acquista",
+  "In uso",
+  "Posseduto",
+  "Completa l'area precedente per sbloccare",
 ];
 export default catalog;

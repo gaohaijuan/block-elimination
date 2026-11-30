@@ -35,6 +35,8 @@ export async function copyRuntimeAssets() {
       // Start clean so retired art never lingers in a package.
       for (const dir of new Set([path.join(root, output, '..', folder), ...(minigame ? SUBPACKAGES.map(pack => path.join(root, 'platforms/minigame', pack, folder)) : [])])) await rm(dir, { recursive: true, force: true });
       for (const name of files) {
+        // The yard (a test-build preview) stays out of the WeChat builds for now (src/ui/packs.ts).
+        if (output.startsWith('platforms/') && folder === 'pages' && pagePack(name.replace(/\.(png|jpg)$/, '')) === 'yard') continue;
         await mkdir(target(name), { recursive: true });
         await copyFile(path.join(root, 'assets', folder, name), path.join(target(name), name));
       }

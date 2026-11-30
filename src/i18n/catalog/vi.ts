@@ -356,5 +356,14 @@ const catalog: readonly string[] = [
   "12 tuổi trở xuống",
   "13–17 tuổi",
   "18 tuổi trở lên",
+  "Lối cổng",
+  "Vườn hoa",
+  "Ao nhỏ",
+  "Đình và xích đu",
+  "Hoàn thành!",
+  "Mua",
+  "Đang dùng",
+  "Đã có",
+  "Lấp đầy khu trước để mở khóa",
 ];
 export default catalog;

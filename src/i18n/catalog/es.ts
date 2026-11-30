@@ -356,5 +356,14 @@ const catalog: readonly string[] = [
   "12 o menos",
   "13–17",
   "18 o más",
+  "La entrada",
+  "El jardín",
+  "El estanque",
+  "Cenador y columpio",
+  "¡Terminado!",
+  "Comprar",
+  "En uso",
+  "Tuyo",
+  "Completa la zona anterior para desbloquear",
 ];
 export default catalog;
