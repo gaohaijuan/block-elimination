@@ -68,6 +68,7 @@ try {
   await shot(page, 'y1-overview');
 
   // 2. A "+" opens the drawer; a card previews; buying takes the pretend coins and places the piece.
+  await page.evaluate(() => { window.__ev = []; window.__game.options.analytics = { log: (name, params) => window.__ev.push([name, params]) }; });
   await tap(page, 'yard:place:gate.bench');
   y = await yard(page);
   assert.equal(y.place, 'gate.bench'); assert.equal(y.preview, null);
@@ -84,6 +85,9 @@ try {
   let s = await saved();
   assert.equal(s.coins, 1400, 'the coins are saved'); assert.equal(s.yard.placed['gate.bench'], 2, 'with the piece, in the same save');
   assert.equal(await page.evaluate(() => window.__game.economy.coins), 1400, 'the game wallet too');
+  const ev = await page.evaluate(() => window.__ev);
+  assert.deepEqual(ev.find(e => e[0] === 'select_content'), ['select_content', { content_type: 'yard', item_id: 'gate.bench.2' }], 'the style card looked at');
+  assert.deepEqual(ev.find(e => e[0] === 'spend_virtual_currency'), ['spend_virtual_currency', { virtual_currency_name: 'coins', value: 600, item_name: 'gate.bench.2' }], 'the coins spent');
   // Another style of the same place: bought too, then the first one back for free.
   await tap(page, 'yard:style:1');
   await tap(page, 'yard:buy');

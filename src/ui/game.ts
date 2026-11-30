@@ -3912,7 +3912,11 @@ export class GameApp {
         page.bind(before.state, before.coins); this.notify(tx('保存失败，请稍后再试')); this.invalidate(); return;
       }
       if (meta !== this.meta) this.saveMeta(meta);
+      // Coins going back out (docs/YARD.md §5 统计): what was bought and for how much.
+      if (page.coins < before.coins) this.track('spend_virtual_currency', { virtual_currency_name: 'coins', value: before.coins - page.coins, item_name: page.state.owned.find(piece => !before.state.owned.includes(piece)) ?? '' });
     }
+    // Which styles players look at: every style card tapped.
+    if (id.startsWith('style:') && page.place) this.track('select_content', { content_type: 'yard', item_id: `${page.place}.${id.slice(6)}` });
     if (result?.kind === 'shop') { this.openPage('shop'); return; }
     if (result?.kind === 'reward') { this.sound.win(); this.feedback('win'); this.invalidate(); return; }
     if (result?.kind === 'note') this.notify(result.text);
