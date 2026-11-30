@@ -1,4 +1,12 @@
 {
- "_note": "Headlines of the five portrait store images (scripts/store-posters.mjs), the same wording as the 1.1.x posters (art/prompts/poster_N_<lang>).",
- "en": { "titles": ["Drag blocks,<br>fill the lines!", "Clear lines,<br>chain combos!", "200 clever<br>levels!", "Handy boosters<br>help you win!", "Earn stars,<br>open chests!"] }
+ "_note": "Headlines of the five portrait store images in store order (scripts/store-posters.mjs): 1 combo, 2 drag, 3 map, 4 booster, 5 win; wording from the 1.1.x posters (art/prompts/poster_N_<lang>: old P2 is now 1, old P1 is 2).",
+ "en": {
+  "titles": [
+   "Clear lines,<br>chain combos!",
+   "Drag blocks,<br>fill the lines!",
+   "200 clever<br>levels!",
+   "Handy boosters<br>help you win!",
+   "Earn stars,<br>open chests!"
+  ]
+ }
 }

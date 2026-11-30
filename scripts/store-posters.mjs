@@ -33,14 +33,17 @@ const langs = (arg('--lang') ?? 'en').split(',');
 const out = arg('--out') ?? '.local/store-posters';
 const only = arg('--only')?.split(',');
 const TEXT = JSON.parse(readFileSync(new URL('./store-poster-text.json', import.meta.url), 'utf8'));
-const BOMB_FRAME = Number(arg('--bomb-frame') ?? 140);
+const BOOSTER_FRAMES = [200, 240, 280], BOOSTER_FRAME = Number(arg('--booster-frame') ?? 240);
 const VIEW = { width: 405, height: 593 }, SCALE = 8 / 3, BAND = 1920 - Math.round(593 * SCALE);
 await buildAll();
 const server = serve(0); await once(server, 'listening');
 const base = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}) });
-// A player some way in: the first crates level after 30 is the one in play (colourful board, crates to break).
+// A player some way in (levels 1–93 done, 94 next). Each scene its own level so the five images do not look alike
+// (大总管 12-01): the combo on the crates level 94, the drag on 70 (stars: no crates, all five colours), the
+// bulldozer on 64 (bombs). Colour-goal levels are avoided: their supply leans to one colour.
 const playIndex = LEVELS.findIndex((level, i) => i >= 30 && level.mechanic === 'crates'), playLevel = LEVELS[playIndex];
+const dragLevel = LEVELS[69], boosterLevel = LEVELS[63];
 
 /** In-page helpers: real moves by the game's own rules (commit), preferring ones that clear or fill. */
 const HELPERS = `
@@ -69,7 +72,7 @@ async function openGame(lang) {
   }, LEVELS.slice(0, playIndex).map(l => l.id));
   return page;
 }
-const startPlay = page => page.evaluate(id => { const g = window.__game; g.overlay = null; g.startLevel(id); g.overlay = null; g.screen = 'game'; }, playLevel.id);
+const startPlay = (page, level = playLevel) => page.evaluate(id => { const g = window.__game; g.overlay = null; g.startLevel(id); g.overlay = null; g.screen = 'game'; }, level.id);
 /**
  * Real moves that build a full, colourful board without clearing: each move favours rows and columns that are nearly
  * full (so later moves clear several at once) and keeps every piece left in the tray placeable (no grey pieces).
@@ -85,7 +88,7 @@ const fill = (page, count) => page.evaluate(count => {
       const b = g.state.board.map(row => row.slice()); g.state.pieces[m.index].cells.forEach(c => { b[m.y + c.y][m.x + c.x] = 1; });
       const rest = g.state.pieces.filter((p, j) => p && j !== m.index);
       if (!rest.every(p => { for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if (window.__fits(b, p, x, y)) return true; return false; })) continue;
-      const score = dense(b) + Math.random() * 6;
+      const score = dense(b) + Math.random() * 24;
       if (!best || score > best.score) best = { ...m, score };
     }
     if (!best) break;
@@ -100,27 +103,35 @@ async function capture(lang, dir) {
   const shots = {};
   const page = await openGame(lang);
   const want = n => !only || only.includes(String(n));
-  // 1. A piece in the hand over the board, its landing shown and the line it completes lit (a real drag).
-  if (want(1)) {
+  // 2. A piece in the hand over the board, its landing shown and the line it completes lit (a real drag).
+  if (want(2)) {
     // Play move by move; the first moment with a fresh tray of three (all placeable), at least 5 moves in, and a piece
     // that completes a line is the one shown in the hand.
     const ready = () => page.evaluate(() => {
       const g = window.__game;
-      if (g.state.status !== 'playing' || !g.state.pieces.slice(0, 3).every(Boolean)) return null;
+      if (g.state.status !== 'playing' || g.state.pieces.slice(0, 3).filter(Boolean).length < 2) return null;
       if (!g.state.pieces.every(p => !p || [...Array(64).keys()].some(k => window.__fits(g.state.board, p, k % 8, Math.floor(k / 8))))) return null;
-      if (g.state.board.flat().filter(Boolean).length < 22) return null;
+      if (g.state.board.flat().filter(Boolean).length < 38) return null;
       const moves = window.__moves().filter(m => m.lines >= 1 && m.cells >= 2);
       if (!moves.length) return null;
       moves.sort((a, b) => b.lines - a.lines || b.cells - a.cells); return moves[0];
     });
-    for (let attempt = 0; attempt < 30 && !shots[1]; attempt++) {
-      await startPlay(page);
+    for (let attempt = 0; attempt < 120 && !shots[2]; attempt++) {
+      await startPlay(page, dragLevel);
       let target = null;
-      for (let step = 0; step < 30 && !target; step++) {
+      for (let step = 0; step < 40 && !target; step++) {
         target = await ready();
-        if (!target) { const before = await page.evaluate(() => window.__game.state.moves); await fill(page, 1); if (await page.evaluate(b => window.__game.state.moves === b, before)) break; }
+        if (!target) {
+          const before = await page.evaluate(() => window.__game.state.moves); await fill(page, 1);
+          // Nowhere to go without clearing: play a clearing move (as a player would) and carry on.
+          if (await page.evaluate(b => window.__game.state.moves === b, before)) {
+            const moved = await page.evaluate(() => { const g = window.__game, m = window.__moves(); if (!m.length || g.state.status !== 'playing') return false; g.commit(m[Math.floor(Math.random() * m.length)]); return true; });
+            if (!moved) break;
+            await page.waitForTimeout(500);
+          }
+        }
       }
-      if (process.env.POSTER_DEBUG) console.error('p1', attempt, JSON.stringify(target));
+      if (process.env.POSTER_DEBUG) console.error('drag', attempt, JSON.stringify(target), await page.evaluate(() => window.__game.state.board.flat().filter(Boolean).length));
       if (!target) continue;
       await settle(page);
       const geo = await page.evaluate(({ index }) => {
@@ -135,15 +146,15 @@ async function capture(lang, dir) {
       await page.mouse.move(...px((geo.slot.x + fx) / 2, (geo.slot.y + fy) / 2), { steps: 6 });
       await page.mouse.move(...px(fx, fy), { steps: 6 });
       const hit = await page.evaluate(t => { const gh = window.__game.ghost; return !!gh && gh.x === t.x && gh.y === t.y && gh.index === t.index; }, target);
-      if (hit) { await page.waitForTimeout(450); await page.screenshot({ path: shots[1] = path.join(dir, 'raw-1.png') }); }
+      if (hit) { await page.waitForTimeout(450); await page.screenshot({ path: shots[2] = path.join(dir, 'raw-2.png') }); }
       await page.mouse.up(); await page.waitForTimeout(300);
     }
   }
-  // 2. The moment a move clears two or more lines at once (the clear burst and praise on screen).
-  if (want(2)) {
-    for (let attempt = 0; attempt < 40 && !shots[2]; attempt++) {
+  // 1. The moment a move clears two or more lines at once (the clear burst and praise on screen).
+  if (want(1)) {
+    for (let attempt = 0; attempt < 40 && !shots[1]; attempt++) {
       await startPlay(page); await fill(page, 6 + attempt % 6); await settle(page);
-      for (let step = 0; step < 18 && !shots[2]; step++) {
+      for (let step = 0; step < 18 && !shots[1]; step++) {
         const next = await page.evaluate(() => {
           const g = window.__game; if (g.state.status !== 'playing') return 'over';
           const moves = window.__moves(); if (!moves.length) return 'over';
@@ -154,8 +165,8 @@ async function capture(lang, dir) {
         if (next === 'over') break;
         if (next === 'stuck') { await fill(page, 1); await page.waitForTimeout(300); continue; }
         if (next === 'multi') {
-          for (const ms of [140, 260, 420]) { await page.waitForTimeout(ms === 140 ? 140 : ms - (ms === 260 ? 140 : 260)); await page.screenshot({ path: path.join(dir, `raw-2-${ms}.png`) }); }
-          shots[2] = path.join(dir, 'raw-2-140.png');
+          for (const ms of [140, 260, 420]) { await page.waitForTimeout(ms === 140 ? 140 : ms - (ms === 260 ? 140 : 260)); await page.screenshot({ path: path.join(dir, `raw-1-${ms}.png`) }); }
+          shots[1] = path.join(dir, 'raw-1-140.png');
         } else await page.waitForTimeout(450);
       }
     }
@@ -165,14 +176,22 @@ async function capture(lang, dir) {
     await page.evaluate(() => { const g = window.__game; g.goHome(); g.overlay = null; g.openLevels(); g.invalidate(); });
     await settle(page); await page.screenshot({ path: shots[3] = path.join(dir, 'raw-3.png') });
   }
-  // 4. A booster at work: the bomb booster blasting a crowded board.
+  // 4. A booster at work: the bulldozer clearing the bottom rows of a crowded board (its toast hidden, 大总管 12-01).
   if (want(4)) {
-    for (let attempt = 0; attempt < 40; attempt++) { await startPlay(page); await fill(page, 9 + attempt % 6); await settle(page); if (await allFit(page) && await page.evaluate(() => window.__game.state.pieces.filter(Boolean).length >= 2)) break; }
-    await page.evaluate(() => window.__game.openPower('bomb'));
-    // The blast frames; the strongest one is picked by eye once (BOMB_FRAME) and used for every language.
-    let waited = 0;
-    for (const ms of [40, 90, 140, 190, 240]) { await page.waitForTimeout(ms - waited); waited = ms; await page.screenshot({ path: path.join(dir, `raw-4-${ms}.png`) }); }
-    shots[4] = path.join(dir, `raw-4-${BOMB_FRAME}.png`);
+    for (let attempt = 0; attempt < 40; attempt++) {
+      await startPlay(page, boosterLevel); await fill(page, 9 + attempt % 6); await settle(page);
+      const ok = await page.evaluate(() => { const g = window.__game, b = g.state.board; return b.slice(5).flat().filter(Boolean).length >= 14 && g.state.pieces.slice(0, 3).filter(Boolean).length >= 2; });
+      if (ok && await allFit(page)) break;
+    }
+    // The game's effects run on Date.now(): the clock is held at fixed moments after the bulldozer starts, so every
+    // language gets the same instant (the machine's own screenshot latency no longer decides it).
+    await page.evaluate(() => { window.__realNow = Date.now; window.__t0 = Date.now(); window.__game.openPower('bulldozer'); });
+    for (const ms of BOOSTER_FRAMES) {
+      await page.evaluate(ms => { const g = window.__game; Date.now = () => window.__t0 + ms; g.toast.at = 0; g.powerMessage = ''; g.draw(); }, ms);
+      await page.screenshot({ path: path.join(dir, `raw-4-${ms}.png`) });
+    }
+    await page.evaluate(() => { Date.now = window.__realNow; });
+    shots[4] = path.join(dir, `raw-4-${BOOSTER_FRAME}.png`);
   }
   // 5. A three-star win with its coins and the three-star chest.
   if (want(5)) {
@@ -218,7 +237,7 @@ async function compose(lang, dir, shots) {
 }
 // A little dressing per poster, from the game's own sprites, kept to the edges of the band.
 const DRESS = {
-  2: [{ sprite: 'rating_star_gold', x: 40, y: 250, w: 74, h: 74, r: -14 }, { sprite: 'rating_star_gold', x: 968, y: 236, w: 60, h: 60, r: 12 }],
+  1: [{ sprite: 'rating_star_gold', x: 40, y: 250, w: 74, h: 74, r: -14 }, { sprite: 'rating_star_gold', x: 968, y: 236, w: 60, h: 60, r: 12 }],
   3: [{ sprite: 'rating_star_gold', x: 46, y: 248, w: 70, h: 70, r: -10 }, { sprite: 'rating_star_gold', x: 960, y: 240, w: 70, h: 70, r: 10 }],
   5: [{ sprite: 'icon_coin', x: 36, y: 256, w: 76, h: 76, r: -12 }, { sprite: 'icon_coin', x: 972, y: 236, w: 62, h: 62, r: 14 }],
 };
