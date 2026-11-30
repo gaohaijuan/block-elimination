@@ -105,7 +105,9 @@ export function walletConflict(local: Saves, cloud: CloudCopy, device?: string):
   const mine = walletOf(local), theirs = walletOf(cloud.saves), ledger = new Set(mine.purchases.tokens);
   if (theirs.purchases.tokens.some(token => !ledger.has(token))) return true;
   if (device && cloud.dev === device) return false;
-  return theirs.coins !== mine.coins || (Object.keys(theirs.inventory) as (keyof typeof theirs.inventory)[]).some(kind => theirs.inventory[kind] !== mine.inventory[kind]);
+  // Yard pieces bought there count as wallet too (docs/YARD.md §5): a new phone must not cover furniture paid for elsewhere.
+  const pieces = (w: typeof mine) => [...(w.yard?.owned ?? [])].sort().join(',');
+  return theirs.coins !== mine.coins || pieces(theirs) !== pieces(mine) || (Object.keys(theirs.inventory) as (keyof typeof theirs.inventory)[]).some(kind => theirs.inventory[kind] !== mine.inventory[kind]);
 }
 
 /**

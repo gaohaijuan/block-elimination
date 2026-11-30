@@ -23,6 +23,7 @@ import { isLevelUntimed } from '../core/game';
 import { Sound } from './sound';
 import { PraiseArt, digitSprites, wordSprite } from './praise';
 import { PageArt } from './page-art';
+import { emptyYard } from '../services/yard';
 import { YardPage, type YardHost } from './yard-page';
 import { SpriteCache, StillLayer, type LayerFactory } from './bake';
 import { SUBPACKAGES, PRAISE_PACK, type ArtPack } from './packs';
@@ -3862,12 +3863,27 @@ export class GameApp {
   private openYard() {
     this.stopRotation(); this.pointerCancel(); this.overlay = 'yard'; this.toast.at = 0;
     if (!this.artPacks) this.pageArt.load(this.pagesBase, ['yard']);
+    this.yardPage.bind(this.economy.yard ?? emptyYard(), this.economy.coins);
     this.yardPage.open();
     this.invalidate();
   }
   private yardAction(id: string) {
+    // The page works on the player's own yard and coins; what a tap changed is saved in one write (docs/YARD.md §5).
+    const before = { state: this.economy.yard ?? emptyYard(), coins: this.economy.coins };
+    this.yardPage.bind(before.state, before.coins);
     const result = this.yardPage.action(id);
+    const page = this.yardPage;
+    if (page.state !== before.state || page.coins !== before.coins || result?.kind === 'reward') {
+      let economy: EconomyState = { ...this.economy, coins: page.coins, yard: page.state }, meta = this.meta;
+      if (result?.kind === 'reward') ({ economy, meta } = applyReward(meta, economy, result.reward, Date.now()));
+      if (!this.saveEconomy(economy)) {
+        this.economy = sanitizeEconomy({ ...this.economy, coins: before.coins, yard: before.state });
+        page.bind(before.state, before.coins); this.notify(tx('保存失败，请稍后再试')); this.invalidate(); return;
+      }
+      if (meta !== this.meta) this.saveMeta(meta);
+    }
     if (result?.kind === 'shop') { this.openPage('shop'); return; }
+    if (result?.kind === 'reward') { this.sound.win(); this.feedback('win'); this.invalidate(); return; }
     if (result?.kind === 'note') this.notify(result.text);
     else if (result?.kind === 'sound') {
       if (result.sound === 'place') { this.sound.drop(); this.feedback('place'); }

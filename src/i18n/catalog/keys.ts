@@ -368,4 +368,5 @@ export const KEYS: readonly string[] = [
   "数据统计",
   "数据统计已开启",
   "数据统计已关闭",
+  "保存失败，请稍后再试",
 ];

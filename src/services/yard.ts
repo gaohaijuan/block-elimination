@@ -3,7 +3,7 @@
  * places filled opens the next one and gives its reward once. Pure functions over a plain state; the 1.1.3 shell keeps
  * that state in memory with its own pretend coins (nothing touches the wallet or the save yet).
  */
-import { YARD_AREAS, YARD_STYLES, areaOf, pieceId, placesOf, priceOf, type YardArea, type YardPlace, type YardStyle } from '../config/yard.ts';
+import { ALL_PLACES, YARD_AREAS, YARD_STYLES, areaOf, pieceId, placesOf, priceOf, type YardArea, type YardPlace, type YardStyle } from '../config/yard.ts';
 import type { Reward } from './meta.ts';
 
 export type YardState = {
@@ -16,6 +16,28 @@ export type YardState = {
 };
 
 export const emptyYard = (): YardState => ({ owned: [], placed: {}, claimed: [] });
+export const isEmptyYard = (state: YardState) => !state.owned.length && !state.claimed.length;
+const PIECES = new Set(ALL_PLACES.flatMap(place => YARD_STYLES.map(style => pieceId(place, style))));
+/**
+ * A saved yard (economy save, field `yard`) owns nothing it should not: only pieces that exist, a style on a place
+ * only when it is owned, and a reward marked given only for a filled area, in order. Anything else starts empty.
+ */
+export function sanitizeYard(value: unknown): YardState {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return emptyYard();
+  const source = value as Record<string, unknown>;
+  const owned = [...new Set(Array.isArray(source.owned) ? source.owned.filter((id): id is string => typeof id === 'string' && PIECES.has(id)) : [])];
+  const placed: Partial<Record<YardPlace, YardStyle>> = {};
+  const given = source.placed && typeof source.placed === 'object' && !Array.isArray(source.placed) ? source.placed as Record<string, unknown> : {};
+  for (const place of ALL_PLACES) {
+    const style = given[place];
+    if (YARD_STYLES.includes(style as YardStyle) && owned.includes(pieceId(place, style as YardStyle))) placed[place] = style as YardStyle;
+  }
+  const state: YardState = { owned, placed, claimed: [] };
+  const claimed = Array.isArray(source.claimed) ? source.claimed : [];
+  const kept: YardArea[] = [];
+  for (const area of YARD_AREAS) { if (!claimed.includes(area.id) || !areaDone(state, area.id)) break; kept.push(area.id); }
+  return { ...state, claimed: kept };
+}
 export const owns = (state: YardState, place: YardPlace, style: YardStyle) => state.owned.includes(pieceId(place, style));
 export const placedCount = (state: YardState, area: YardArea) => placesOf(area).filter(place => state.placed[place]).length;
 export const areaDone = (state: YardState, area: YardArea) => placedCount(state, area) === placesOf(area).length;
@@ -51,11 +73,3 @@ export function claimArea(state: YardState, area: YardArea): { state: YardState;
 }
 /** A filled area whose reward is still to be given (its celebration shows). */
 export const unclaimedArea = (state: YardState): YardArea | null => YARD_AREAS.find(a => areaDone(state, a.id) && !state.claimed.includes(a.id))?.id ?? null;
-
-/** Pretend data for the 1.1.3 shell: the gate half done (path, mailbox and the fine pot), 2000 pretend coins. */
-export function sampleYard(): { state: YardState; coins: number } {
-  return {
-    coins: 2000,
-    state: { owned: ['gate.path.1', 'gate.mailbox.1', 'gate.pot.1', 'gate.pot.2'], placed: { 'gate.path': 1, 'gate.mailbox': 1, 'gate.pot': 2 }, claimed: [] },
-  };
-}

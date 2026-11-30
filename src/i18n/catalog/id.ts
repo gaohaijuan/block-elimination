@@ -368,5 +368,6 @@ const catalog: readonly string[] = [
   "Statistik penggunaan",
   "Statistik penggunaan aktif",
   "Statistik penggunaan nonaktif",
+  "Gagal menyimpan. Coba lagi nanti.",
 ];
 export default catalog;

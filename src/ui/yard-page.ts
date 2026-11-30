@@ -5,15 +5,14 @@
  * its style in the yard, the cream button buys it, an owned style stands there at once. A filled area shows the
  * terracotta "done" ribbon and its reward card; taking the reward parts the next area's cloud.
  *
- * 1.1.3 is a shell over pretend data (src/services/yard.ts sampleYard): it opens from the test builds' settings only
- * and never touches the wallet or the save.
+ * The yard and the coins are the player's (economy save): the game binds them (bind) and saves what a tap changed.
  */
 import { YARD_AREAS, YARD_STYLES, YARD_ZOOM, areaDef, areaOf, pieceLayout, pieceSprite, placeLayout, placesOf, priceOf, type YardArea, type YardPlace, type YardStyle } from '../config/yard.ts';
 import { YARD_CLOUDS, YARD_PICTURE, YARD_TAG_FACE } from '../config/yard-layout.ts';
 import { t as tx } from '../i18n/index.ts';
 import type { InventoryKind } from '../services/economy.ts';
 import type { Reward } from '../services/meta.ts';
-import { areaDone, buyPiece, claimArea, currentArea, openAreas, owns, placedCount, sampleYard, unclaimedArea, usePiece, type YardState } from '../services/yard.ts';
+import { areaDone, buyPiece, claimArea, currentArea, openAreas, owns, placedCount, emptyYard, unclaimedArea, usePiece, type YardState } from '../services/yard.ts';
 import type { PageArt } from './page-art.ts';
 import type { PageSprite } from './pages-data.ts';
 
@@ -59,9 +58,13 @@ export class YardPage {
   private camAt = 0;
 
   constructor() {
-    const sample = sampleYard();
-    this.state = sample.state; this.coins = sample.coins; this.area = currentArea(this.state);
+    this.state = emptyYard(); this.coins = 0; this.area = currentArea(this.state);
   }
+  /**
+   * The player's yard and coins (the economy save, docs/YARD.md §5). The game binds them before the page opens and
+   * before every tap, and saves what a tap changed; when that save fails it binds the old ones back.
+   */
+  bind(state: YardState, coins: number) { this.state = state; this.coins = coins; }
 
   /** Opened again: the drawer closed, the area in progress in view. */
   open() { this.place = null; this.preview = null; this.area = this.celebrating ?? currentArea(this.state); this.cam = null; }
@@ -90,7 +93,7 @@ export class YardPage {
    * A tap (ids without the `yard:` prefix). Returns what the page cannot do itself: 'shop' (go buy coins) or a note to
    * show, else null.
    */
-  action(id: string, now = Date.now()): { kind: 'shop' } | { kind: 'note'; text: string } | { kind: 'sound'; sound: 'place' | 'button' | 'win' } | null {
+  action(id: string, now = Date.now()): { kind: 'shop' } | { kind: 'note'; text: string } | { kind: 'sound'; sound: 'place' | 'button' | 'win' } | { kind: 'reward'; area: YardArea; reward: Reward } | null {
     if (id === 'dismiss') { this.closeDrawer(); return null; }
     if (id === 'locked') return { kind: 'note', text: tx('摆满上一区就能解锁') };
     if (id === 'prev' || id === 'next') {
@@ -129,7 +132,7 @@ export class YardPage {
       // The next area's cloud parts and the camera goes there.
       const next = YARD_AREAS[YARD_AREAS.findIndex(a => a.id === area) + 1]?.id;
       if (next) { this.parting = { area: next, at: now }; this.area = next; }
-      return { kind: 'sound', sound: 'button' };
+      return { kind: 'reward', area, reward: claimed.reward };
     }
     return null;
   }

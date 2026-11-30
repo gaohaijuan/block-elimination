@@ -1,4 +1,5 @@
 import { LEVELS } from '../core/levels.ts';
+import { isEmptyYard, sanitizeYard, type YardState } from './yard.ts';
 
 export type InventoryKind = 'hint' | 'rotate' | 'refresh' | 'bomb' | 'bulldozer';
 export type LevelReward = { bestScore: number; stars: number; rewardStars: number };
@@ -12,6 +13,8 @@ export type EconomyState = {
   pendingDoubles: { runId: string; coins: number }[];
   /** Store purchases (src/services/purchases.ts): tokens already granted, and the one-time unlocks. */
   purchases: PurchaseLedger;
+  /** Decorate-the-yard (docs/YARD.md §5): pieces bought, where they stand, rewards given. Left out while empty. */
+  yard?: YardState;
 };
 /**
  * `tokens`: orders granted, the last HISTORY_LIMIT finished ones plus every one still `open` (granted, not yet consumed or
@@ -113,8 +116,9 @@ export function sanitizeEconomy(value: unknown): EconomyState {
     for (const token of open) if (!all.includes(token)) all.push(token);
     const tokens = trimLedger(all, open), products = ledgerProducts(bought.products, tokens);
     const purchases: PurchaseLedger = { tokens, ...(open.length ? { open } : {}), ...(products ? { products } : {}), noAds: bought.noAds === true, superPack: bought.superPack === true };
+    const yard = sanitizeYard(source.yard);
     return { version: 1, coins: nonnegative(source.coins), inventory, levels, claimedRuns, doubledRuns,
-      pendingDoubles: [...pending].slice(-HISTORY_LIMIT).map(([runId, coins]) => ({ runId, coins })), purchases };
+      pendingDoubles: [...pending].slice(-HISTORY_LIMIT).map(([runId, coins]) => ({ runId, coins })), purchases, ...(isEmptyYard(yard) ? {} : { yard }) };
   } catch { return initialEconomy(); }
 }
 

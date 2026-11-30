@@ -368,5 +368,6 @@ const catalog: readonly string[] = [
   "Statistiques d'utilisation",
   "Statistiques d'utilisation activées",
   "Statistiques d'utilisation désactivées",
+  "Sauvegarde impossible. Réessaie plus tard.",
 ];
 export default catalog;

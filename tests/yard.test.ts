@@ -5,7 +5,7 @@ import { ALL_PLACES, YARD_AREAS, YARD_STYLES, pieceId, pieceSprite, placesOf, pr
 import { YARD_CLOUDS, YARD_PIECES, YARD_PLACES } from '../src/config/yard-layout.ts';
 import { PAGE_SPRITES } from '../src/ui/pages-data.ts';
 import { pagePack } from '../src/ui/packs.ts';
-import { areaDone, buyPiece, claimArea, currentArea, emptyYard, isOpen, openAreas, sampleYard, unclaimedArea, usePiece } from '../src/services/yard.ts';
+import { areaDone, buyPiece, claimArea, currentArea, emptyYard, isOpen, openAreas, unclaimedArea, usePiece } from '../src/services/yard.ts';
 
 const sprites = PAGE_SPRITES as Record<string, { file: string }>;
 
@@ -85,10 +85,33 @@ test('filling an area opens the next and gives its reward once', () => {
   assert.equal(claimArea(claimed!.state, 'garden'), null, 'not before it is filled');
 });
 
-test('the shell starts from pretend data: the gate half done', () => {
-  const { state, coins } = sampleYard();
-  assert.equal(coins, 2000);
-  assert.equal(currentArea(state), 'gate');
-  assert.equal(Object.keys(state.placed).length, 3);
-  for (const [place, style] of Object.entries(state.placed)) assert.ok(state.owned.includes(`${place}.${style}`));
+test('a saved yard keeps only real pieces, owned styles and rewards of filled areas, in order (1.2.0 wallet)', async () => {
+  const { sanitizeYard } = await import('../src/services/yard.ts');
+  assert.deepEqual(sanitizeYard(undefined), emptyYard());
+  assert.deepEqual(sanitizeYard('x'), emptyYard());
+  const y = sanitizeYard({ owned: ['gate.path.1', 'gate.path.1', 'gate.nope.1', 'gate.bench.9', 42], placed: { 'gate.path': 1, 'gate.bench': 2, 'pond.koi': 3 }, claimed: ['gate', 'garden'] });
+  assert.deepEqual(y.owned, ['gate.path.1'], 'duplicates and unknown pieces dropped');
+  assert.deepEqual(y.placed, { 'gate.path': 1 }, 'a style stands only when owned');
+  assert.deepEqual(y.claimed, [], 'the gate is not filled: no reward marked given');
+  const places = ['path', 'mailbox', 'pot', 'lamp', 'bench', 'fence'];
+  const full = sanitizeYard({ owned: places.map(p => `gate.${p}.1`), placed: Object.fromEntries(places.map(p => [`gate.${p}`, 1])), claimed: ['garden', 'gate'] });
+  assert.deepEqual(full.claimed, ['gate'], 'the garden is not filled');
+});
+
+test('the economy save carries the yard, and leaves it out while empty', async () => {
+  const { sanitizeEconomy } = await import('../src/services/economy.ts');
+  assert.equal('yard' in sanitizeEconomy({ version: 1, coins: 5 }), false, 'old saves read as before');
+  const e = sanitizeEconomy({ version: 1, coins: 50, yard: { owned: ['gate.path.1'], placed: { 'gate.path': 1 }, claimed: [] } });
+  assert.deepEqual(e.yard, { owned: ['gate.path.1'], placed: { 'gate.path': 1 }, claimed: [] });
+  assert.deepEqual(sanitizeEconomy(JSON.stringify(e)), e, 'round trip');
+});
+
+test('cloud save: yard pieces bought on another phone count as wallet (no silent overwrite)', async () => {
+  const { walletConflict } = await import('../src/services/cloud-save.ts');
+  const { ECONOMY_STORAGE_KEY } = await import('../src/services/economy.ts');
+  const wallet = (yard?: object) => JSON.stringify({ version: 1, coins: 100, inventory: { hint: 3, rotate: 3, refresh: 3, bomb: 0, bulldozer: 0 }, ...(yard ? { yard } : {}) });
+  const local = { [ECONOMY_STORAGE_KEY]: wallet() };
+  const cloud = { v: 1 as const, at: 1, dev: 'other', saves: { [ECONOMY_STORAGE_KEY]: wallet({ owned: ['gate.path.1'], placed: { 'gate.path': 1 }, claimed: [] }) } };
+  assert.equal(walletConflict(local, cloud, 'mine'), true);
+  assert.equal(walletConflict({ [ECONOMY_STORAGE_KEY]: cloud.saves[ECONOMY_STORAGE_KEY] }, cloud, 'mine'), false);
 });

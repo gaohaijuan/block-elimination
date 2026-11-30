@@ -368,5 +368,6 @@ const catalog: readonly string[] = [
   "數據統計",
   "數據統計已開啟",
   "數據統計已關閉",
+  "儲存失敗，請稍後再試",
 ];
 export default catalog;

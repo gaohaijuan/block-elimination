@@ -1,9 +1,9 @@
 /**
- * Decorate-the-yard preview (docs/YARD.md; 1.1.3 shell over pretend data), by real taps: settings → 装修小院（预览）,
+ * Decorate-the-yard (docs/YARD.md), by real taps over the player's own wallet (1.2.0): settings → 装修小院（预览）,
  * a "+" opens the drawer with three styles, a card previews its style in the yard, the cream button buys it with the
- * pretend coins, an owned style switches for free, short of coins the button turns grey with 「前往」 to the shop,
- * filling the gate shows the "done" ribbon and its reward, taking it parts the garden's cloud and the camera moves in.
- * The real wallet and save never change. YARD_SHOTS=<dir> also saves a picture of each state.
+ * player's coins (coins and piece saved together), an owned style switches for free, short of coins the button turns
+ * grey with 「前往」 to the shop, filling the gate shows the "done" ribbon, taking it adds its boosters and parts the
+ * garden's cloud, and everything is still there after a reload. YARD_SHOTS=<dir> also saves a picture of each state.
  *   node scripts/yard-smoke.mjs
  */
 import { chromium } from 'playwright';
@@ -41,11 +41,14 @@ try {
   browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
   const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   page.on('pageerror', error => errors.push(error.message));
-  await page.addInitScript(() => { localStorage.clear(); localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true'); });
+  // A player with 2000 coins whose gate is half done (path, mailbox and the fine pot), once, before the first load.
+  await page.addInitScript(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1'); localStorage.clear(); localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true');
+    localStorage.setItem('wood-blocks.economy.v1', JSON.stringify({ version: 1, coins: 2000, inventory: { hint: 3, rotate: 3, refresh: 3, bomb: 0, bulldozer: 0 },
+      yard: { owned: ['gate.path.1', 'gate.mailbox.1', 'gate.pot.1', 'gate.pot.2'], placed: { 'gate.path': 1, 'gate.mailbox': 1, 'gate.pot': 2 }, claimed: [] } })); });
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('wood-blocks.economy.v1')));
   await page.goto(`http://127.0.0.1:${server.address().port}/?debug=1&device=plain&stamina=free`);
   await page.waitForFunction(() => window.__game && !window.__game.booting);
   await page.evaluate(() => { const g = window.__game; g.goHome(); g.overlay = null; g.draw(); });
-  const wallet = await page.evaluate(() => ({ coins: window.__game.economy.coins, save: localStorage.getItem('wood-blocks.economy.v1') }));
 
   // 1. Not on the home page; the test build's settings open it. Its art loads only now.
   assert.equal(await page.evaluate(() => window.__game.pageArt.has('yard_base')), false, 'yard art is not loaded at start-up');
@@ -76,6 +79,9 @@ try {
   assert.equal(y.coins, 2000 - 600);
   assert.equal(y.placed['gate.bench'], 2);
   assert.ok(y.owned.includes('gate.bench.2'));
+  let s = await saved();
+  assert.equal(s.coins, 1400, 'the coins are saved'); assert.equal(s.yard.placed['gate.bench'], 2, 'with the piece, in the same save');
+  assert.equal(await page.evaluate(() => window.__game.economy.coins), 1400, 'the game wallet too');
   // Another style of the same place: bought too, then the first one back for free.
   await tap(page, 'yard:style:1');
   await tap(page, 'yard:buy');
@@ -100,7 +106,7 @@ try {
   assert.equal((await yard(page)).place, null);
 
   // 4. Fill the gate: the ribbon and the reward; taking it opens the garden and the camera moves in.
-  await page.evaluate(() => { window.__game.yardPage.coins = 5000; });
+  await page.evaluate(() => { const g = window.__game; g.economy = { ...g.economy, coins: 5000 }; });
   for (const place of ['gate.lamp', 'gate.fence']) { await tap(page, `yard:place:${place}`); await tap(page, 'yard:style:1'); await tap(page, 'yard:buy'); }
   y = await yard(page);
   assert.equal(Object.keys(y.placed).length, 6);
@@ -110,6 +116,9 @@ try {
   await tap(page, 'yard:claim');
   y = await yard(page);
   assert.deepEqual(y.claimed, ['gate']); assert.equal(y.area, 'garden');
+  s = await saved();
+  assert.deepEqual(s.yard.claimed, ['gate']);
+  assert.deepEqual([s.inventory.hint, s.inventory.rotate, s.inventory.refresh], [5, 5, 5], 'the gate reward: two of each, saved');
   await settle(page);
   const zoom = await page.evaluate(() => window.__game.yardPage.cam.k);
   assert.ok(zoom > 1.5, `the camera comes close to the garden (${zoom})`);
@@ -123,10 +132,15 @@ try {
   assert.equal((await yard(page)).area, 'gate');
   await shot(page, 'gate-after');
 
-  // 5. Leaving: back to the home page; the real wallet and save never changed.
+  // 5. Leaving, then a cold start: the yard and the coins are still the player's.
   await tap(page, 'close');
   assert.equal(await page.evaluate(() => window.__game.overlay), null);
-  assert.deepEqual(await page.evaluate(() => ({ coins: window.__game.economy.coins, save: localStorage.getItem('wood-blocks.economy.v1') })), wallet);
+  const before = await saved();
+  await page.reload();
+  await page.waitForFunction(() => window.__game && !window.__game.booting);
+  assert.deepEqual(await saved(), before, 'nothing lost or doubled on reload');
+  assert.deepEqual(await page.evaluate(() => window.__game.economy.yard), before.yard);
+  assert.equal(await page.evaluate(() => window.__game.economy.coins), before.coins);
   assert.deepEqual(errors, []);
   console.log('yard smoke passed');
 } finally {
