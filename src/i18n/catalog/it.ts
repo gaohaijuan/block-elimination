@@ -376,5 +376,7 @@ const catalog: readonly string[] = [
   "Gazebo",
   "Ricompensa!",
   "Arredato {0}/{1}",
+  "Bomba a tempo",
+  "Eliminala prima dello zero o intorno diventa pietra",
 ];
 export default catalog;

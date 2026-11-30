@@ -1,11 +1,11 @@
 import { LEVELS } from './levels.ts';
 import { LAB_LEVELS } from './lab-levels.ts';
 import { COLOR_COUNT, migrateLegacyColor } from './colors.ts';
-import type { LevelDefinition, LevelGoalProgress, LevelProgress } from './level-types.ts';
+import type { LevelDefinition, LevelGoalProgress, LevelProgress, TimerCell } from './level-types.ts';
 
 /** Platform-independent rules shared by endless play and authored challenges. */
 export type Cell = { x: number; y: number };
-export type Piece = { id: string; cells: Cell[]; color?: number; star?: boolean; bomb?: boolean };
+export type Piece = { id: string; cells: Cell[]; color?: number; star?: boolean; bomb?: boolean; timer?: number };
 export type GameState = {
   mode: 'endless' | 'goal' | 'level';
   seed: number;
@@ -38,6 +38,9 @@ export type Placement = {
   /** Lab mechanics: crates cracked (still standing) and bomb centres that went off, in order. */
   hits?: Cell[];
   blasts?: Cell[];
+  /** Timed bombs: defused this move, and the ones that went off with the blocks they turned to stone. */
+  defused?: Cell[];
+  fizzles?: { center: Cell; stones: Cell[] }[];
 };
 
 /**
@@ -61,8 +64,13 @@ export function unlockExtraSlot(state: GameState): GameState | null {
   return next;
 }
 
-/** Board values above the five colours: steel never clears; a crate cracks on its first clear and breaks on the second. */
-export const STEEL = 6, CRATE = 7, CRATE_CRACKED = 8;
+/**
+ * Board values above the five colours: steel never clears; a crate cracks on its first clear and breaks on the second;
+ * stone (left by a timed bomb that went off) blocks like steel, but a blast or a tool breaks it.
+ */
+export const STEEL = 6, CRATE = 7, CRATE_CRACKED = 8, STONE = 9;
+/** Placements a timed bomb dealt in the tray counts down from, unless the level says otherwise. */
+export const TIMER_START = 6;
 export const isColorBlock = (value: number) => value >= 1 && value <= COLOR_COUNT;
 /** Campaign levels first, then lab (test) levels. Looked up live: tests add fixtures to LEVELS at runtime. */
 export function findLevel(id: string | undefined): LevelDefinition | undefined {
@@ -220,15 +228,15 @@ function resolveBoard(source: number[][], piece: Piece, x: number, y: number) {
   return { board, placed, cleared, rows, columns, hits, broken };
 }
 
-/** Clear cells in place: colour blocks empty, crates crack then break, steel and empty cells are untouched. */
-function strike(board: number[][], cells: Cell[]) {
+/** Clear cells in place: colour blocks empty, crates crack then break, stone breaks only in a blast (or a tool), steel and empty cells are untouched. */
+function strike(board: number[][], cells: Cell[], blast = false) {
   const cleared: Cell[] = [], hits: Cell[] = [];
   let broken = 0;
   for (const cell of cells) {
     const value = board[cell.y][cell.x];
     if (value === CRATE) { board[cell.y][cell.x] = CRATE_CRACKED; hits.push({ ...cell }); }
     else if (value === CRATE_CRACKED) { board[cell.y][cell.x] = 0; cleared.push({ ...cell }); broken++; }
-    else if (isColorBlock(value)) { board[cell.y][cell.x] = 0; cleared.push({ ...cell }); }
+    else if (isColorBlock(value) || blast && value === STONE) { board[cell.y][cell.x] = 0; cleared.push({ ...cell }); }
   }
   return { cleared, hits, broken };
 }
@@ -251,12 +259,39 @@ function detonate(board: number[][], bombs: Cell[], cleared: Cell[]) {
         const x = center.x + dx, y = center.y + dy;
         if (x >= 0 && y >= 0 && x < BOARD_SIZE && y < BOARD_SIZE) area.push({ x, y });
       }
-      const result = strike(board, area);
+      const result = strike(board, area, true);
       for (const cell of result.cleared) { gone.add(key(cell)); extra.push(cell); }
       hits.push(...result.hits); broken += result.broken;
     }
   }
   return { bombs: waiting, blasts, extra, hits, broken };
+}
+
+/**
+ * Timed bombs after a move or a tool: those whose block was cleared are defused; on a placement (`tick`) the rest count
+ * down one, then the newly dealt one (`added`) joins without counting. One reaching 0 goes off: the plain colour blocks in
+ * its 3×3 (its own included) turn to stone. Blocks carrying a star, a bomb or another timed bomb stay as they are, so
+ * nothing chains. Mutates `board`.
+ */
+function settleTimers(board: number[][], timers: TimerCell[], cleared: Cell[], tick: boolean, added: TimerCell | null, keep: Cell[]) {
+  const key = (cell: Cell) => cell.y * BOARD_SIZE + cell.x;
+  const gone = new Set(cleared.map(key));
+  const all = added ? [...timers, added] : timers;
+  const defused = all.filter(timer => gone.has(key(timer))).map(({ x, y }) => ({ x, y }));
+  const live = all.filter(timer => !gone.has(key(timer))).map(timer => ({ ...timer, left: tick && timer !== added ? timer.left - 1 : timer.left }));
+  const fire = live.filter(timer => timer.left <= 0), left = live.filter(timer => timer.left > 0);
+  const protect = new Set([...keep, ...left].map(key));
+  const fizzles: { center: Cell; stones: Cell[] }[] = [];
+  for (const center of fire) {
+    const stones: Cell[] = [];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const x = center.x + dx, y = center.y + dy;
+      if (x < 0 || y < 0 || x >= BOARD_SIZE || y >= BOARD_SIZE || protect.has(y * BOARD_SIZE + x) || !isColorBlock(board[y][x])) continue;
+      board[y][x] = STONE; stones.push({ x, y });
+    }
+    fizzles.push({ center: { x: center.x, y: center.y }, stones });
+  }
+  return { timers: left, defused, fizzles };
 }
 
 function supplyPotential(board: number[][]): number {
@@ -499,6 +534,11 @@ function makeLevelBatch(level: LevelDefinition, batch: number): (Piece | null)[]
 }
 
 /** Retries share a seed and opening; the same actions reproduce later supply. */
+/** Levels with timed bombs (on the board or as a goal) carry their counters; others keep their exact progress shape. */
+function usesTimers(level: LevelDefinition) {
+  return !!level.timers?.length || level.goals.some(goal => goal.kind === 'timers');
+}
+
 export function createLevel(id: string): GameState {
   const level = findLevel(id);
   if (!level) throw new RangeError(`Unknown level: ${id}`);
@@ -517,6 +557,7 @@ export function createLevel(id: string): GameState {
       clearedIce: 0,
       clearedColors: Array(COLOR_COUNT).fill(0),
       ...(usesLabMechanics(level) ? { bombs: (level.bombs ?? []).map(cell => ({ ...cell })), detonated: 0, brokenCrates: 0, bestCombo: 0 } : {}),
+      ...(usesTimers(level) ? { timers: (level.timers ?? []).map(cell => ({ ...cell })), defused: 0, fizzled: 0 } : {}),
       ...(levelDurationMs(level) !== undefined ? { timeRemainingMs: levelDurationMs(level) } : {}),
     },
   };
@@ -538,6 +579,7 @@ export function getLevelGoals(state: GameState): LevelGoalProgress[] {
     current: goal.kind === 'lines' ? state.lines : goal.kind === 'gems' ? state.level!.collectedGems
       : goal.kind === 'ice' ? state.level!.clearedIce : goal.kind === 'crates' ? state.level!.brokenCrates ?? 0
       : goal.kind === 'bombs' ? state.level!.detonated ?? 0 : goal.kind === 'combo' ? state.level!.bestCombo ?? 0
+      : goal.kind === 'timers' ? state.level!.defused ?? 0
       : state.level!.clearedColors?.[goal.color ?? -1] ?? 0,
   }));
 }
@@ -615,6 +657,11 @@ function makeFlowBatch(state: GameState, level: LevelDefinition) {
   if (bombs && bombs.current < bombs.target && (state.level?.bombs?.length ?? 0) < 2) {
     supply.pieces[(state.batch + 1) % CANDIDATE_COUNT].bomb = true;
   }
+  // Timed-bomb goals: keep two ticking (board and tray together) until the target is reached.
+  const timers = goals.find(goal => goal.kind === 'timers');
+  if (timers && timers.current < timers.target && (state.level?.timers?.length ?? 0) + state.pieces.filter(piece => piece?.timer).length < 2) {
+    supply.pieces[(state.batch + 2) % CANDIDATE_COUNT].timer = Math.max(2, Math.round(level.timerStart ?? TIMER_START));
+  }
   const stars = goals.find(goal => goal.kind === 'gems');
   if (stars && stars.current < stars.target) {
     const outstanding = stars.target - stars.current;
@@ -682,11 +729,17 @@ function applyMove(state: GameState, index: number, x: number, y: number, refill
     cleared = [...lineCleared, ...chain.extra]; hits = [...lineHits, ...chain.hits]; blasts = chain.blasts;
     broken += chain.broken; bombsLeft = chain.bombs;
   }
+  let timersLeft = state.level?.timers, defused: Cell[] = [], fizzles: { center: Cell; stones: Cell[] }[] = [];
+  if (state.level?.timers) {
+    const added = piece.timer && placed[0] ? { ...placed[0], left: piece.timer } : null;
+    const keep = [...state.level.gems, ...(piece.star && placed[0] ? [placed[0]] : []), ...(bombsLeft ?? [])];
+    ({ timers: timersLeft, defused, fizzles } = settleTimers(board, state.level.timers, cleared, true, added, keep));
+  }
   const level = getLevel(state);
   // A miss normally resets the streak; combo goals forgive COMBO_GRACE misses in a row.
   const misses = lineCount ? 0 : (state.level?.comboMisses ?? 0) + 1;
   const combo = lineCount ? state.combo + 1 : hasComboGoal(level) && state.combo > 0 && misses <= COMBO_GRACE ? state.combo : 0;
-  const gained = 10 + lineCount * 20 + (lineCount ? Math.max(0, combo - 1) * 10 : 0) + blasts.length * 30 + broken * 20;
+  const gained = 10 + lineCount * 20 + (lineCount ? Math.max(0, combo - 1) * 10 : 0) + blasts.length * 30 + broken * 20 + defused.length * 30;
   const score = state.score + gained;
   const moves = state.moves + 1;
   const lines = state.lines + lineCount;
@@ -708,6 +761,8 @@ function applyMove(state: GameState, index: number, x: number, y: number, refill
       ...(state.level.bombs ? { bombs: bombsLeft!.map(cell => ({ ...cell })), detonated: (state.level.detonated ?? 0) + blasts.length,
         brokenCrates: (state.level.brokenCrates ?? 0) + broken, bestCombo: Math.max(state.level.bestCombo ?? 0, combo),
         comboMisses: combo ? Math.min(misses, COMBO_GRACE) : 0 } : {}),
+      ...(state.level.timers ? { timers: timersLeft!.map(cell => ({ ...cell })), defused: (state.level.defused ?? 0) + defused.length,
+        fizzled: (state.level.fizzled ?? 0) + fizzles.length } : {}),
     };
   }
   const goals = getLevelGoals({ ...state, lines, ...(progress ? { level: progress } : {}) });
@@ -754,6 +809,7 @@ function applyMove(state: GameState, index: number, x: number, y: number, refill
       tutorial: false, status, ...(progress ? { level: progress } : {}) }),
     placed, cleared, rows, columns, gained,
     ...(hits.length || blasts.length ? { hits, blasts } : {}),
+    ...(defused.length || fizzles.length ? { defused, fizzles } : {}),
   };
 }
 
@@ -776,7 +832,8 @@ function copyState(state: GameState): GameState {
   return { ...state, board: state.board.map(row => row.slice()), pieces: state.pieces.map(piece => piece && {
     ...piece, cells: piece.cells.map(cell => ({ ...cell })),
   }), ...(state.level ? { level: { ...state.level, gems: state.level.gems.map(cell => ({ ...cell })),
-    ice: state.level.ice.map(cell => ({ ...cell })), ...(state.level.bombs ? { bombs: state.level.bombs.map(cell => ({ ...cell })) } : {}), clearedColors: Array.from({ length: COLOR_COUNT }, (_, color) => state.level!.clearedColors?.[color] ?? 0) } } : {}) };
+    ice: state.level.ice.map(cell => ({ ...cell })), ...(state.level.bombs ? { bombs: state.level.bombs.map(cell => ({ ...cell })) } : {}),
+    ...(state.level.timers ? { timers: state.level.timers.map(cell => ({ ...cell })) } : {}), clearedColors: Array.from({ length: COLOR_COUNT }, (_, color) => state.level!.clearedColors?.[color] ?? 0) } } : {}) };
 }
 
 /** Rotate clockwise around the bounding box and normalize to a top-left origin. */
@@ -819,7 +876,7 @@ function canDestroy(state: GameState): boolean {
 }
 
 function hasDestructible(state: GameState, area: Cell[]): boolean {
-  return area.some(cell => isColorBlock(state.board[cell.y][cell.x]) || state.board[cell.y][cell.x] === CRATE || state.board[cell.y][cell.x] === CRATE_CRACKED ||
+  return area.some(cell => isColorBlock(state.board[cell.y][cell.x]) || state.board[cell.y][cell.x] === CRATE || state.board[cell.y][cell.x] === CRATE_CRACKED || state.board[cell.y][cell.x] === STONE ||
     state.mode === 'level' && state.level?.ice.some(ice => ice.x === cell.x && ice.y === cell.y));
 }
 
@@ -828,7 +885,7 @@ function destroyArea(state: GameState, area: Cell[]): Destruction | null {
   if (!hasDestructible(state, area)) return null;
   const next = copyState(state);
   const keys = new Set(area.map(cell => cell.y * BOARD_SIZE + cell.x));
-  const struck = strike(next.board, area);
+  const struck = strike(next.board, area, true);
   let cleared = struck.cleared;
   if (next.mode === 'level' && next.level) {
     const progress = next.level;
@@ -839,6 +896,12 @@ function destroyArea(state: GameState, area: Cell[]): Destruction | null {
       progress.bombs = chain.bombs;
       progress.detonated = (progress.detonated ?? 0) + chain.blasts.length;
       progress.brokenCrates = (progress.brokenCrates ?? 0) + struck.broken + chain.broken;
+    }
+    if (progress.timers) {
+      // Tools defuse the timed bombs whose block they clear; they are not a placement, so nothing counts down.
+      const settled = settleTimers(next.board, progress.timers, cleared, false, null, []);
+      progress.timers = settled.timers;
+      progress.defused = (progress.defused ?? 0) + settled.defused.length;
     }
     const removedGems = new Set(progress.gems.filter(cell => keys.has(cell.y * BOARD_SIZE + cell.x)).map(cell => cell.y * BOARD_SIZE + cell.x));
     const removedIce = new Set(progress.ice.filter(cell => keys.has(cell.y * BOARD_SIZE + cell.x)).map(cell => cell.y * BOARD_SIZE + cell.x));
@@ -892,7 +955,8 @@ export function reviveGame(state: GameState): { state: GameState; cleared: Cell[
     const { width, height } = getPieceBounds(piece);
     for (let y = 0; y <= BOARD_SIZE - height; y++) for (let x = 0; x <= BOARD_SIZE - width; x++) {
       const blocked = piece.cells.filter(cell => next.board[y + cell.y][x + cell.x] !== 0).map(cell => ({ x: x + cell.x, y: y + cell.y }));
-      if (blocked.some(cell => !isColorBlock(next.board[cell.y][cell.x]) || state.level?.bombs?.some(bomb => bomb.x === cell.x && bomb.y === cell.y))) continue;
+      if (blocked.some(cell => !isColorBlock(next.board[cell.y][cell.x]) || state.level?.bombs?.some(bomb => bomb.x === cell.x && bomb.y === cell.y) ||
+        state.level?.timers?.some(timer => timer.x === cell.x && timer.y === cell.y))) continue;
       if (state.mode === 'level' && blocked.some(cell => state.level!.gems.some(gem => gem.x === cell.x && gem.y === cell.y) ||
         protectedColors.has(state.board[cell.y][cell.x] - 1))) continue;
       if (!best || blocked.length < best.length) best = blocked;
@@ -939,7 +1003,9 @@ function positionValue(state: GameState): number {
     const goals = getLevelGoals(state);
     const objectiveValue = goals.reduce((sum, goal) => sum + Math.min(1, goal.current / Math.max(1, goal.target)) * 1200 +
       (goal.current >= goal.target ? 250 : 0), 0);
-    return objectiveValue + state.score * 2 + state.combo * 12 - occupied * 7 - trapped * 30 + almostFull;
+    // Timed bombs about to go off: the closer, the more an expert wants their row or column cleared now.
+    const urgency = (state.level?.timers ?? []).reduce((sum, timer) => sum + (timer.left <= 3 ? 90 / timer.left : 0), 0);
+    return objectiveValue + state.score * 2 + state.combo * 12 - occupied * 7 - trapped * 30 + almostFull - urgency;
   }
   // Survival needs usable space for the next supply, while goal mode can take
   // a short-term points gain. Both modes still use the exact same placements.

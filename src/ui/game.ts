@@ -2810,10 +2810,10 @@ export class GameApp {
     this.drawSheet(b);
     this.plaque(tx('新玩法'), 195, b.y + 4, 230);
     const names: Record<LevelDefinition['mechanic'], string> = { lines: tx('消线'), gems: tx('星星收集'), colors: tx('颜色消除'), ice: tx('破冰'), dual: tx('组合目标'),
-      crates: tx('木箱'), bombs: tx('炸弹块'), steel: tx('铁块'), combo: tx('连消挑战'), mixed: tx('混合') };
+      crates: tx('木箱'), bombs: tx('炸弹块'), steel: tx('铁块'), combo: tx('连消挑战'), timers: tx('定时炸弹'), mixed: tx('混合') };
     const lines: Record<LevelDefinition['mechanic'], string> = { lines: tx('填满一行或一列就能消除'), gems: tx('消除带星方块，收集星星'), colors: tx('消除指定颜色的方块'),
       ice: tx('铺满行列，清除薄冰'), dual: tx('同时完成所有目标'), crates: tx('木箱消两次才碎'), bombs: tx('消掉炸弹方块，炸开周围一圈'),
-      steel: tx('铁块不会消失，能帮你凑满行列'), combo: tx('连着消除涨连消，空一步也不断'), mixed: tx('铁块、木箱和炸弹一起上') };
+      steel: tx('铁块不会消失，能帮你凑满行列'), combo: tx('连着消除涨连消，空一步也不断'), timers: tx('倒数结束前消掉它，不然周围变石块'), mixed: tx('铁块、木箱和炸弹一起上') };
     // P05: the picture straight on the panel, then the mechanic's name and one line (user: less text).
     const art = `art_lesson_${level.mechanic}` as PageSprite, top = b.y + 40, bottom = b.y + b.h - 150;
     if (this.pageArt.has(art)) this.pageArt.fit(c, art, 195, (top + bottom) / 2, b.w - 50, bottom - top);

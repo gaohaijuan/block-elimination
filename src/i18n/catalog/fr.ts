@@ -376,5 +376,7 @@ const catalog: readonly string[] = [
   "Kiosque",
   "Récompense !",
   "Décoré {0}/{1}",
+  "Bombe à retardement",
+  "Vide-la avant la fin du compte, sinon tout devient pierre",
 ];
 export default catalog;

@@ -376,5 +376,7 @@ const catalog: readonly string[] = [
   "Pavillon",
   "Belohnung!",
   "Dekoriert {0}/{1}",
+  "Zeitbombe",
+  "Vor Ablauf abräumen, sonst wird alles drumherum zu Stein",
 ];
 export default catalog;

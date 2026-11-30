@@ -17,7 +17,9 @@ function casualValue(before: GameState, after: GameState): number {
   }
   const goals = getLevelGoals(after), previous = getLevelGoals(before);
   const gain = goals.reduce((sum, goal, i) => sum + Math.min(goal.target, goal.current) - Math.min(goal.target, previous[i].current), 0);
-  return (after.lines - before.lines) * 60 + gain * 40 - occupied * 3 - trapped * 28 - rough * 6;
+  // A casual player notices a timed bomb only when it is about to go off (1 left).
+  const panic = (after.level?.timers ?? []).filter(timer => timer.left <= 1).length;
+  return (after.lines - before.lines) * 60 + gain * 40 - occupied * 3 - trapped * 28 - rough * 6 - panic * 30;
 }
 
 /** One casual move; `random` returns [0, 1). Null when no piece fits. */

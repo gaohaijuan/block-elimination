@@ -376,5 +376,7 @@ const catalog: readonly string[] = [
   "涼亭",
   "獲得獎勵",
   "已裝修 {0}/{1}",
+  "定時炸彈",
+  "倒數結束前消掉它，不然周圍變石塊",
 ];
 export default catalog;

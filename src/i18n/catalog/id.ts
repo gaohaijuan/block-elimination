@@ -376,5 +376,7 @@ const catalog: readonly string[] = [
   "Gazebo",
   "Hadiah!",
   "Dihias {0}/{1}",
+  "Bom waktu",
+  "Hapus sebelum hitungan habis, atau sekitarnya jadi batu",
 ];
 export default catalog;

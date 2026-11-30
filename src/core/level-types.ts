@@ -1,9 +1,11 @@
 import type { Cell, Hint, Piece } from './game.ts';
 
-export type LevelGoalKind = 'lines' | 'gems' | 'ice' | 'color' | 'crates' | 'bombs' | 'combo';
+export type LevelGoalKind = 'lines' | 'gems' | 'ice' | 'color' | 'crates' | 'bombs' | 'combo' | 'timers';
 export type LevelGoal = { kind: LevelGoalKind; target: number; color?: number };
 export type LevelGoalProgress = LevelGoal & { current: number };
-export type LevelMechanic = 'lines' | 'gems' | 'ice' | 'dual' | 'colors' | 'crates' | 'bombs' | 'steel' | 'combo' | 'mixed';
+export type LevelMechanic = 'lines' | 'gems' | 'ice' | 'dual' | 'colors' | 'crates' | 'bombs' | 'steel' | 'combo' | 'timers' | 'mixed';
+/** A timed bomb (1.3.0): a colour block counting down `left` placements; clearing its block defuses it. */
+export type TimerCell = Cell & { left: number };
 export type LevelDifficulty = 4 | 5 | 6 | 7 | 8;
 
 /** Fixed challenges and seeded, board-aware campaign levels share a replayable witness. */
@@ -22,6 +24,9 @@ export type LevelDefinition = {
   ice: Cell[];
   /** Lab mechanics: blocks carrying a bomb (3×3 blast when cleared). Crates and steel live in `board`. */
   bombs?: Cell[];
+  /** Timed bombs on the board at the start, and the countdown of the ones dealt in the tray (default TIMER_START). */
+  timers?: TimerCell[];
+  timerStart?: number;
   /** Lab levels sit outside the 30-level campaign: no unlocks, stars, coins or leaderboard. */
   lab?: boolean;
   goals: LevelGoal[];
@@ -51,6 +56,10 @@ export type LevelProgress = {
   detonated?: number;
   brokenCrates?: number;
   bestCombo?: number;
+  /** Timed bombs (present when the level uses them): still ticking, defused, and gone off (their 3×3 turned to stone). */
+  timers?: TimerCell[];
+  defused?: number;
+  fizzled?: number;
   /** Combo goals: placements in a row without a clear while the streak is kept alive. */
   comboMisses?: number;
   /** Remaining active-play time. Pure core only changes this through advanceLevelTime. */
