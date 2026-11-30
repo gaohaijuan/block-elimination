@@ -99,19 +99,25 @@ const STATES = [
     g.state = { ...g.state, status: 'lost', board: Array.from({ length: 8 }, (_, y) => Array.from({ length: 8 }, (_, x) => (x + y) % 2)) };
     g.powerUses.revive = 0; g.resultAt = Date.now() - 4000;
   }],
-  // Decorate-the-yard preview (docs/YARD.md): its art loads when it opens.
-  ['yard', async g => { g.goHome(); g.yardPage = new g.yardPage.constructor(); g.openYard(); await yardArt(g); }],
-  ['yard-drawer', async g => { g.goHome(); g.yardPage = new g.yardPage.constructor(); g.openYard(); await yardArt(g); g.yardAction('place:gate.bench'); g.yardAction('style:2'); }],
-  ['yard-short', async g => { g.goHome(); g.yardPage = new g.yardPage.constructor(); g.openYard(); await yardArt(g); g.yardPage.coins = 100; g.yardAction('place:gate.fence'); g.yardAction('style:3'); }],
-  ['yard-owned', async g => { g.goHome(); g.yardPage = new g.yardPage.constructor(); g.openYard(); await yardArt(g); g.yardAction('place:gate.pot'); }],
+  // Decorate-the-yard (docs/YARD.md) over the player's wallet (1.2.0): 2000 coins, the gate half done.
+  ['yard', async g => { yardWallet(g); g.openYard(); await yardArt(g); }],
+  ['yard-drawer', async g => { yardWallet(g); g.openYard(); await yardArt(g); g.yardAction('place:gate.bench'); g.yardAction('style:2'); }],
+  ['yard-short', async g => { yardWallet(g, 100); g.openYard(); await yardArt(g); g.yardAction('place:gate.fence'); g.yardAction('style:3'); }],
+  ['yard-owned', async g => { yardWallet(g); g.openYard(); await yardArt(g); g.yardAction('place:gate.pot'); }],
   ['yard-done', async g => {
-    g.goHome(); g.yardPage = new g.yardPage.constructor(); g.openYard(); await yardArt(g); g.yardPage.coins = 1e5;
+    yardWallet(g, 1e5); g.openYard(); await yardArt(g);
     for (const place of ['gate.lamp', 'gate.bench', 'gate.fence']) { g.yardAction(`place:${place}`); g.yardAction('style:1'); g.yardAction('buy'); }
   }],
   ['yard-garden', async g => {
-    g.goHome(); g.yardPage = new g.yardPage.constructor(); g.openYard(); await yardArt(g); g.yardPage.coins = 1e5;
+    yardWallet(g, 1e5); g.openYard(); await yardArt(g);
     for (const place of ['gate.lamp', 'gate.bench', 'gate.fence']) { g.yardAction(`place:${place}`); g.yardAction('style:1'); g.yardAction('buy'); }
     g.yardAction('claim'); g.yardPage.parting = null; g.yardPage.cam = null;
+  }],
+  // The home page's yard with the first-steps note (three levels won, coins, nothing bought).
+  ['home-yard-guide', async g => {
+    g.goHome(); g.overlay = null; g.economy = { ...g.economy, coins: 300, yard: undefined };
+    g.campaignProgress = { ...g.campaignProgress, completed: ['level-01', 'level-02', 'level-03'] };
+    await yardArt(g);
   }],
   ['endless-over', g => { g.goHome(); g.overlay = null; g.screen = 'game'; if (g.state.mode === 'level') g.returnToEndless(); g.state = { ...g.state, status: 'lost', score: 4321 }; g.resultAt = Date.now() - 4000; }],
 ].filter(([name]) => !only || only.includes(name));
@@ -191,7 +197,9 @@ try {
         g.keepToast = false;
         // The yard's art arrives when the yard opens.
         window.yardArt ??= g => new Promise(done => { const wait = () => g.pageArt.has('yard_base') && g.pageArt.has('yard_drawer') && !g.pageArt.pending ? done() : setTimeout(wait, 30); wait(); });
-        await new Function('g', 'ids', 'yardArt', `return (${setup})(g, ids, yardArt)`)(g, ids, window.yardArt);
+        window.yardWallet ??= (g, coins = 2000) => { g.goHome(); g.yardPage = new g.yardPage.constructor();
+          g.economy = { ...g.economy, coins, yard: { owned: ['gate.path.1', 'gate.mailbox.1', 'gate.pot.1', 'gate.pot.2'], placed: { 'gate.path': 1, 'gate.mailbox': 1, 'gate.pot': 2 }, claimed: [] } }; };
+        await new Function('g', 'ids', 'yardArt', 'yardWallet', `return (${setup})(g, ids, yardArt, yardWallet)`)(g, ids, window.yardArt, window.yardWallet);
         if (!g.keepToast) g.toast.at = 0;
         g.particles = [];
         window.__audit.events = []; window.__audit.on = true;
