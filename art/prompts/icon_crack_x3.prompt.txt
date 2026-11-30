@@ -1,0 +1,9 @@
+Change: the yellow block has taken a hard hit and is shattering. Wide, deep, jagged cracks radiate from around the star (never across it) to every edge; the top-right corner has broken clean off and is flying away to the upper right, tilted; five or six big chunky yellow clay shards burst outward around the block with short motion streaks. Bright cyan-white light shines through every crack and from the broken corner. Overall the block is clearly breaking apart, much more than in the reference, but the silhouette still reads as one square block.
+
+Reference image: the attached picture is our approved app icon "M1" for the casual block puzzle game Block Spree. Keep everything about it the same except what is asked below: the same deep purple background with the soft light burst, the same big chunky golden-yellow clay block seen from the same angle and at the same size (about 70% of the canvas), the same glossy bright cyan five-point star on its front face, the same soft 3D clay look with rounded bevels and gentle top-left light.
+
+Hard rules:
+- The cyan star stays perfectly whole: no crack, chip or line touches the star. The star is what players collect.
+- Chunky pieces only: a few big readable clay shards, no fine dust, no tiny specks, no thin hair-line cracks.
+- It must read in one second at 48 px on a phone home screen: a yellow star block that is blowing apart.
+- No text, no letters, no outline strokes, no frame. Square 1024 x 1024, artwork fills the canvas edge to edge; keep the block and the shards inside the central rounded-square safe area (about 8% margin) so a rounded-corner mask cuts nothing.
