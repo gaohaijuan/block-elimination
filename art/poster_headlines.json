@@ -1,0 +1,100 @@
+{
+ "zh-CN": [
+  "拖动方块，填满整行！",
+  "消除连线，连击不停！",
+  "200 个烧脑关卡！",
+  "好用道具助你过关！",
+  "赢星星，开宝箱！"
+ ],
+ "zh-TW": [
+  "拖動方塊，填滿整行！",
+  "消除連線，連擊不停！",
+  "200 個燒腦關卡！",
+  "好用道具助你過關！",
+  "贏星星，開寶箱！"
+ ],
+ "ja-JP": [
+  "ブロックで列をうめよう！",
+  "列を消して連続コンボ！",
+  "頭を使う200ステージ！",
+  "便利なアイテムで突破！",
+  "星を集めて宝箱を開けよう！"
+ ],
+ "ko-KR": [
+  "블록을 끌어 줄을 채워요!",
+  "줄을 지우고 콤보를 이어요!",
+  "머리 쓰는 200개 레벨!",
+  "든든한 아이템으로 클리어!",
+  "별을 모아 상자를 열어요!"
+ ],
+ "es-ES": [
+  "¡Arrastra bloques y llena líneas!",
+  "¡Borra líneas y encadena combos!",
+  "¡200 niveles ingeniosos!",
+  "¡Potenciadores que te ayudan a ganar!",
+  "¡Gana estrellas y abre cofres!"
+ ],
+ "pt-BR": [
+  "Arraste blocos e complete linhas!",
+  "Limpe linhas e faça combos!",
+  "200 fases desafiadoras!",
+  "Reforços que ajudam a vencer!",
+  "Ganhe estrelas e abra baús!"
+ ],
+ "fr-FR": [
+  "Glisse les blocs, remplis les lignes !",
+  "Efface des lignes, enchaîne les combos !",
+  "200 niveaux astucieux !",
+  "Des bonus pour t'aider à gagner !",
+  "Gagne des étoiles, ouvre des coffres !"
+ ],
+ "de-DE": [
+  "Blöcke ziehen, Reihen füllen!",
+  "Reihen löschen, Combos ketten!",
+  "200 knifflige Level!",
+  "Praktische Booster helfen dir!",
+  "Sterne sammeln, Truhen öffnen!"
+ ],
+ "it-IT": [
+  "Trascina i blocchi, riempi le linee!",
+  "Elimina linee, concatena combo!",
+  "200 livelli ingegnosi!",
+  "Potenziamenti che ti aiutano a vincere!",
+  "Guadagna stelle, apri forzieri!"
+ ],
+ "ru-RU": [
+  "Тащи блоки, заполняй линии!",
+  "Убирай линии, собирай комбо!",
+  "200 хитрых уровней!",
+  "Бустеры помогут победить!",
+  "Получай звёзды, открывай сундуки!"
+ ],
+ "tr-TR": [
+  "Blokları sürükle, sıraları doldur!",
+  "Sıraları temizle, kombo yap!",
+  "200 zekâ dolu seviye!",
+  "Güçlendiriciler kazanmana yardım eder!",
+  "Yıldız kazan, sandık aç!"
+ ],
+ "id": [
+  "Geser balok, penuhi barisnya!",
+  "Hapus baris, rangkai kombo!",
+  "200 level asah otak!",
+  "Booster praktis bantu kamu menang!",
+  "Kumpulkan bintang, buka peti!"
+ ],
+ "th": [
+  "ลากบล็อก เติมให้เต็มแถว!",
+  "ล้างแถว ต่อคอมโบ!",
+  "200 ด่านสุดท้าทาย!",
+  "ไอเทมช่วยให้ชนะง่ายขึ้น!",
+  "สะสมดาว เปิดหีบสมบัติ!"
+ ],
+ "vi": [
+  "Kéo khối, lấp đầy hàng!",
+  "Xóa hàng, nối combo!",
+  "200 màn chơi thử thách!",
+  "Vật phẩm giúp bạn chiến thắng!",
+  "Nhận sao, mở rương!"
+ ]
+}
