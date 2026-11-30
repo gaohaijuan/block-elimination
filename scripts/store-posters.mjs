@@ -33,6 +33,7 @@ const langs = (arg('--lang') ?? 'en').split(',');
 const out = arg('--out') ?? '.local/store-posters';
 const only = arg('--only')?.split(',');
 const TEXT = JSON.parse(readFileSync(new URL('./store-poster-text.json', import.meta.url), 'utf8'));
+const COMBO_FRAMES = [200, 300, 400, 500], COMBO_FRAME = Number(arg('--combo-frame') ?? 200);
 const BOOSTER_FRAMES = [200, 240, 280], BOOSTER_FRAME = Number(arg('--booster-frame') ?? 240);
 const VIEW = { width: 405, height: 593 }, SCALE = 8 / 3, BAND = 1920 - Math.round(593 * SCALE);
 await buildAll();
@@ -154,19 +155,31 @@ async function capture(lang, dir) {
   if (want(1)) {
     for (let attempt = 0; attempt < 40 && !shots[1]; attempt++) {
       await startPlay(page); await fill(page, 6 + attempt % 6); await settle(page);
-      for (let step = 0; step < 18 && !shots[1]; step++) {
+      for (let step = 0; step < 40 && !shots[1]; step++) {
         const next = await page.evaluate(() => {
           const g = window.__game; if (g.state.status !== 'playing') return 'over';
           const moves = window.__moves(); if (!moves.length) return 'over';
           const multi = moves.filter(m => m.lines >= 2);
-          if (multi.length) { g.commit(multi.sort((a, b) => b.lines - a.lines)[0]); return 'multi'; }
+          if (multi.length) { window.__realNow = Date.now; window.__t0 = Date.now(); g.commit(multi.sort((a, b) => b.lines - a.lines)[0]); return 'multi'; }
           return 'stuck';
         });
         if (next === 'over') break;
-        if (next === 'stuck') { await fill(page, 1); await page.waitForTimeout(300); continue; }
+        if (next === 'stuck') {
+          const before = await page.evaluate(() => window.__game.state.moves); await fill(page, 1);
+          if (await page.evaluate(b => window.__game.state.moves === b, before)) {
+            const moved = await page.evaluate(() => { const g = window.__game, m = window.__moves(); if (!m.length || g.state.status !== 'playing') return false; g.commit(m[Math.floor(Math.random() * m.length)]); return true; });
+            if (!moved) break;
+          }
+          await page.waitForTimeout(450); continue;
+        }
         if (next === 'multi') {
-          for (const ms of [140, 260, 420]) { await page.waitForTimeout(ms === 140 ? 140 : ms - (ms === 260 ? 140 : 260)); await page.screenshot({ path: path.join(dir, `raw-1-${ms}.png`) }); }
-          shots[1] = path.join(dir, 'raw-1-140.png');
+          // Clock held at fixed moments after the move (as for the bulldozer): the same instant in every language.
+          for (const ms of COMBO_FRAMES) {
+            await page.evaluate(ms => { Date.now = () => window.__t0 + ms; window.__game.draw(); }, ms);
+            await page.screenshot({ path: path.join(dir, `raw-1-${ms}.png`) });
+          }
+          await page.evaluate(() => { Date.now = window.__realNow; });
+          shots[1] = path.join(dir, `raw-1-${COMBO_FRAME}.png`);
         } else await page.waitForTimeout(450);
       }
     }
