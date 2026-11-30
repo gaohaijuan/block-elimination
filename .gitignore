@@ -10,3 +10,4 @@ project.private.config.json
 !.env.example
 *.zip
 art/raw/
+store/posters/
