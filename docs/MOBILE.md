@@ -144,7 +144,7 @@ cd android && ./gradlew assembleDebug   # → android/app/build/outputs/apk/debu
 - win-orca 上的重活(网页构建打包、Capacitor/Gradle、签名、安卓模拟器测试)同一时间只许一个项目做。开始前 `powershell -NoProfile -ExecutionPolicy Bypass -File E:\work\_tools\buildlock.ps1 acquire block-spree`(有人用会每 30 秒等一次),做完不论成败马上 `... release block-spree`,查看 `... status`;锁超过 2 小时算失效,一次重活别超过 2 小时。进程设 BelowNormal,在 Windows 上跑 Gradle 要加 `--max-workers=4`。
 - 方块消除的网页构建、Gradle、单测冒烟都在 252(Linux)上跑,不占 win-orca,不用排队。**在 win-orca 上的只有签名**:`scripts/windows/sign-release.ps1 -Version <x.y.z> -Code <versionCode> -Expect <未签名 AAB SHA-256 前 16 位>`,脚本里 acquire/release 用 try/finally 包住、BelowNormal。
 - 只读查看、改代码、252 上的测试不用排队。
-- **252 里的重活也限量**(252 跑在主人 Windows 的 Docker 里,吃同一颗 CPU;大总管 2026-11-30):构建、单测、冒烟、game-tuner 模拟一律 `nice -n 19`,并行最多 4 个。`package.json` 的脚本已默认带 `nice -n 19`,单测 `--test-concurrency=4`,Gradle `--max-workers=4`(`android/gradle.properties` 也写了 `org.gradle.workers.max=4`);冒烟脚本一次只开一个无头浏览器。改完只跑必要的几套冒烟,不整套反复跑;**真玩测试用 Orca 控制主人 Windows 上自己开的浏览器标签**(按打包锁排队,测完关标签),不在 252 里用无头浏览器长时间跑游戏。跑完的浏览器、模拟器、dev server、watch 一律关掉。
+- 252 里的重活限量(nice 19、并行 4、夜里跑)和 win-orca 签名排队:**2026-11-30 夜主人解除**(251 已关,资源够用),按正常速度跑;签名脚本里的锁保留无妨。照旧:不在主人桌面弹窗口;用完的浏览器、模拟器、后台进程关掉;真玩在红米上抽样。
 
 ## 桌面试玩快捷方式(Windows)
 - 只有玩家看得见的改动(内容版、界面改动)出包时才更新桌面试玩;只放文件、不开窗口(大总管 2026-11-30)。
