@@ -993,8 +993,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      1140,
-      1630
+      1440,
+      2060
     ],
     "maxTimeBonus": 0
   },
@@ -1002,8 +1002,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      740,
-      1060
+      660,
+      940
     ],
     "maxTimeBonus": 0
   },
@@ -1047,8 +1047,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      1180,
-      1690
+      1170,
+      1670
     ],
     "maxTimeBonus": 0
   },
@@ -1056,8 +1056,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      550,
-      780
+      480,
+      690
     ],
     "maxTimeBonus": 0
   },
@@ -1101,8 +1101,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      1240,
-      1770
+      1290,
+      1840
     ],
     "maxTimeBonus": 0
   },
@@ -1110,8 +1110,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      540,
-      770
+      390,
+      560
     ],
     "maxTimeBonus": 0
   },
@@ -1155,8 +1155,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      1220,
-      1740
+      1400,
+      2000
     ],
     "maxTimeBonus": 0
   },
@@ -1164,8 +1164,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      500,
-      710
+      450,
+      640
     ],
     "maxTimeBonus": 0
   },
@@ -1218,8 +1218,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      520,
-      740
+      480,
+      680
     ],
     "maxTimeBonus": 0
   },
@@ -1263,8 +1263,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      1200,
-      1710
+      1640,
+      2340
     ],
     "maxTimeBonus": 0
   },
@@ -1272,8 +1272,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      600,
-      860
+      450,
+      640
     ],
     "maxTimeBonus": 0
   },
@@ -1317,8 +1317,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      1040,
-      1480
+      1020,
+      1460
     ],
     "maxTimeBonus": 0
   },
@@ -1326,8 +1326,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      770,
-      1100
+      690,
+      980
     ],
     "maxTimeBonus": 0
   },
@@ -1371,8 +1371,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      1990,
-      2840
+      1860,
+      2660
     ],
     "maxTimeBonus": 0
   },
@@ -1380,8 +1380,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      920,
-      1320
+      510,
+      730
     ],
     "maxTimeBonus": 0
   },
@@ -1425,8 +1425,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      1060,
-      1520
+      1080,
+      1540
     ],
     "maxTimeBonus": 0
   },
@@ -1434,8 +1434,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      500,
-      720
+      480,
+      690
     ],
     "maxTimeBonus": 0
   },
@@ -1479,8 +1479,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      1180,
-      1680
+      1290,
+      1840
     ],
     "maxTimeBonus": 0
   },
@@ -1488,8 +1488,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      290,
-      420
+      390,
+      560
     ],
     "maxTimeBonus": 0
   },
@@ -1524,8 +1524,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      1140,
-      1630
+      960,
+      1370
     ],
     "maxTimeBonus": 0
   },
@@ -1533,8 +1533,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      980,
-      1400
+      1800,
+      2570
     ],
     "maxTimeBonus": 0
   },
@@ -1542,8 +1542,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      640,
-      910
+      450,
+      650
     ],
     "maxTimeBonus": 0
   },
@@ -1587,8 +1587,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      1070,
-      1530
+      2040,
+      2910
     ],
     "maxTimeBonus": 0
   },
@@ -1641,8 +1641,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      810,
-      1150
+      1020,
+      1460
     ],
     "maxTimeBonus": 0
   },
@@ -1650,8 +1650,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      780,
-      1120
+      720,
+      1030
     ],
     "maxTimeBonus": 0
   },
@@ -1695,8 +1695,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      1620,
-      2310
+      1400,
+      2000
     ],
     "maxTimeBonus": 0
   },
@@ -1704,8 +1704,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      1130,
-      1610
+      520,
+      740
     ],
     "maxTimeBonus": 0
   },
@@ -1749,8 +1749,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      1480,
-      2120
+      1440,
+      2060
     ],
     "maxTimeBonus": 0
   },
@@ -1758,8 +1758,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      520,
-      740
+      460,
+      660
     ],
     "maxTimeBonus": 0
   },
