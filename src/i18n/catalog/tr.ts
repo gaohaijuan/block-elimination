@@ -370,5 +370,7 @@ const catalog: readonly string[] = [
   "Kullanım istatistikleri kapalı",
   "Kaydedilemedi. Sonra tekrar dene.",
   "Avlunu paralarla süsle!",
+  "Önce",
+  "Sonra",
 ];
 export default catalog;

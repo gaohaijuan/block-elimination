@@ -370,5 +370,7 @@ const catalog: readonly string[] = [
   "Statistiques d'utilisation désactivées",
   "Sauvegarde impossible. Réessaie plus tard.",
   "Décore ton jardin avec tes pièces !",
+  "Avant",
+  "Après",
 ];
 export default catalog;

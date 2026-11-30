@@ -370,5 +370,7 @@ const catalog: readonly string[] = [
   "사용 통계 꺼짐",
   "저장하지 못했어요. 나중에 다시 해 주세요",
   "코인으로 마당을 꾸며 보세요!",
+  "꾸미기 전",
+  "꾸민 후",
 ];
 export default catalog;

@@ -370,5 +370,7 @@ const catalog: readonly string[] = [
   "Đã tắt thống kê sử dụng",
   "Không lưu được. Thử lại sau.",
   "Dùng xu trang trí sân nhé!",
+  "Trước",
+  "Sau",
 ];
 export default catalog;

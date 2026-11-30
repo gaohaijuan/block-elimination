@@ -119,6 +119,11 @@ try {
   assert.equal(y.place, null, 'the drawer gives way to the celebration');
   assert.ok(await has(page, 'yard:claim'));
   await shot(page, 'y3-done');
+  // Before / after: the gate's pieces go away and come back; nothing is bought or lost.
+  await tap(page, 'yard:compare');
+  assert.equal(await page.evaluate(() => window.__game.yardPage.before), true);
+  await tap(page, 'yard:compare');
+  assert.equal(await page.evaluate(() => window.__game.yardPage.before), false);
   await tap(page, 'yard:claim');
   y = await yard(page);
   assert.deepEqual(y.claimed, ['gate']); assert.equal(y.area, 'garden');

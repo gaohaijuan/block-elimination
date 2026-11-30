@@ -370,5 +370,7 @@ const catalog: readonly string[] = [
   "數據統計已關閉",
   "儲存失敗，請稍後再試",
   "用金幣裝修小院吧",
+  "裝修前",
+  "裝修後",
 ];
 export default catalog;

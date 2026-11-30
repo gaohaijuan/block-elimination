@@ -108,6 +108,11 @@ const STATES = [
     yardWallet(g, 1e5); g.openYard(); await yardArt(g);
     for (const place of ['gate.lamp', 'gate.bench', 'gate.fence']) { g.yardAction(`place:${place}`); g.yardAction('style:1'); g.yardAction('buy'); }
   }],
+  ['yard-before', async g => {
+    yardWallet(g, 1e5); g.openYard(); await yardArt(g);
+    for (const place of ['gate.lamp', 'gate.bench', 'gate.fence']) { g.yardAction(`place:${place}`); g.yardAction('style:1'); g.yardAction('buy'); }
+    g.yardAction('compare');
+  }],
   ['yard-garden', async g => {
     yardWallet(g, 1e5); g.openYard(); await yardArt(g);
     for (const place of ['gate.lamp', 'gate.bench', 'gate.fence']) { g.yardAction(`place:${place}`); g.yardAction('style:1'); g.yardAction('buy'); }

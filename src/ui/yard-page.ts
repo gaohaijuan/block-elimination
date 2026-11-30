@@ -58,6 +58,8 @@ export class YardPage {
   /** The crumbs of the last landing (logical page coordinates, set when it is first drawn) and the confetti of a filled area. */
   private burst: { at: number; bits: Bit[] } | null = null;
   private confetti: { at: number; bits: Bit[] } | null = null;
+  /** The celebration's before / after switch (docs/YARD.md §4): true shows the filled area as it was, empty. */
+  before = false;
   private parting: { area: YardArea; at: number } | null = null;
   private cam: Camera | null = null;
   private camFrom: Camera | null = null;
@@ -74,7 +76,7 @@ export class YardPage {
   bind(state: YardState, coins: number) { this.state = state; this.coins = coins; }
 
   /** Opened again: the drawer closed, the area in progress in view. */
-  open() { this.place = null; this.preview = null; this.area = this.celebrating ?? currentArea(this.state); this.cam = null; }
+  open() { this.before = false; this.place = null; this.preview = null; this.area = this.celebrating ?? currentArea(this.state); this.cam = null; }
   /**
    * Areas on show: open ones whose cloud has parted. A filled area opens the next, but its cloud stays until the
    * filled area's reward is taken (the celebration comes first).
@@ -132,10 +134,11 @@ export class YardPage {
       return { kind: 'sound', sound: 'place' };
     }
     if (id === 'shop') return { kind: 'shop' };
+    if (id === 'compare' && this.celebrating) { this.before = !this.before; return { kind: 'sound', sound: 'button' }; }
     if (id === 'claim') {
       const area = this.celebrating, claimed = area && claimArea(this.state, area);
       if (!claimed) return null;
-      this.state = claimed.state;
+      this.state = claimed.state; this.before = false;
       // The next area's cloud parts and the camera goes there.
       const next = YARD_AREAS[YARD_AREAS.findIndex(a => a.id === area) + 1]?.id;
       if (next) { this.parting = { area: next, at: now }; this.area = next; }
@@ -214,6 +217,7 @@ export class YardPage {
       if (!areas.includes(def.id)) continue;
       for (const place of placesOf(def.id)) {
         const style = place === this.place && this.preview ? this.preview : this.state.placed[place];
+        if (this.before && def.id === celebrate) continue;
         if (style) shown.push({ place, style, z: placeLayout(place).z });
       }
     }
@@ -431,6 +435,8 @@ export class YardPage {
       h.row(cx, card.y + 32, [{ icon: REWARD_ICON[kind as InventoryKind | 'stamina'], w: 36, h: 34 }, { lines: [{ text: `×${n}`, size: 19, color: INK }] }], step - 8, 4);
     });
     h.button('yard:claim', 'btn_terracotta', { x: 70, y: card.y + card.h - 52, w: 250, h: 44 }, tx('领取'), 20);
+    // Before / after: the same spot, the pieces of this area away or back.
+    h.button('yard:compare', 'btn_mint', { x: 250, y: top - 50, w: 124, h: 40 }, this.before ? tx('装修后') : tx('装修前'), 17);
   }
 }
 
