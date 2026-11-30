@@ -1,0 +1,11 @@
+Subject: one board tile for a new countdown piece in a block puzzle game, designed as a chunky toy countdown box, like a game-show buzzer timer. A rounded-square box of glossy tomato-red clay (the same red as our red tile) with a thick darker-red bevelled frame. Its front is one wide flat blank cream display window with rounded corners, taking about 70% of the tile width and sitting slightly recessed. On top, a big round golden-yellow push button; on the frame at the two lower corners, two small round yellow lights. Friendly and toy-like, clearly a timer.
+
+Reference images: the attached pictures are tiles from our casual block puzzle game Block Spree: a red clay block tile, a grey steel tile with four rivets, and a screenshot of the board. Match their look exactly: soft matte 3D clay, rounded bevels, gentle top-left light, a soft contact shadow, warm saturated colours, the same camera angle (straight-on, very slight top view).
+
+Hard rules:
+- It must NOT look like a black round bomb with a fuse (the game already has one as a helper item). No black sphere, no rope fuse, no spark star.
+- It must NOT look like the grey steel tile: no grey metal plate, no rivets.
+- Leave the number area completely blank and flat (a plain cream face): the game draws a bold countdown digit there in code. No digits, letters or text anywhere in the image.
+- Reads in half a second at 56 px on a phone board, next to plain red, yellow, green, blue and purple clay tiles; the timer face must be the biggest, clearest part.
+- Chunky shapes only: no fine detail, no thin lines, no outline strokes.
+- One single object, centred, filling about 88% of a square 1024 x 1024 canvas, on a fully transparent background (PNG with alpha). No frame, no board, no background scene.
