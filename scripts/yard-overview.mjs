@@ -41,7 +41,8 @@ try {
     for (const area of YARD_AREAS.map(a => a.id)) {
       await page.evaluate(([style, area, places]) => {
         const g = window.__game, y = g.yardPage;
-        y.state = { owned: places.flatMap(p => [1, 2, 3].map(s => `${p}.${s}`)), placed: Object.fromEntries(places.map(p => [p, style])), claimed: ['gate', 'garden', 'pond', 'pavilion'] };
+        g.economy = { ...g.economy, coins: 2000, yard: { owned: places.flatMap(p => [1, 2, 3].map(s => `${p}.${s}`)), placed: Object.fromEntries(places.map(p => [p, style])), claimed: ['gate', 'garden', 'pond', 'pavilion'] } };
+        y.bind(g.economy.yard, g.economy.coins);
         y.place = null; y.preview = null; y.drop = null; y.parting = null; y.area = area; y.cam = null; g.draw();
       }, [style, area, ALL_PLACES]);
       await page.waitForTimeout(900);

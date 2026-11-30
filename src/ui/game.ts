@@ -317,6 +317,8 @@ export class GameApp {
   private overlay: 'levels' | 'lesson' | 'leaderboard' | 'settings' | 'acquire' | 'checkin' | 'stamina' | 'shop' | 'tasks' | 'homeSettings' | 'language' | 'tuner' | 'adDiag' | 'yard' | null = null;
   /** Decorate-the-yard (docs/YARD.md): a test-build preview over pretend data in 1.1.3. */
   private yardPage = new YardPage();
+  /** The home page's picture of the yard (its own copy, so drawing home never touches the open page). */
+  private homeYard = new YardPage();
   /** The yard is in the app and web builds; the mini game does not carry its art yet (docs/YARD.md). */
   private get yardOn() { return !this.artPacks; }
   private yardArtAsked = false;
@@ -3713,13 +3715,13 @@ export class GameApp {
     // plaque in its corner shows a red dot when there is something to buy or a reward to take.
     if (this.yardOn && !this.yardArtAsked) { this.yardArtAsked = true; this.pageArt.load(this.pagesBase, ['yard']); }
     if (this.yardOn && this.pageArt.has('yard_base')) {
-      this.yardPage.bind(this.economy.yard ?? emptyYard(), this.economy.coins);
-      c.save(); this.pressScale('yard', hero); this.yardPage.drawMini(c, this.pageArt, hero); c.restore();
+      this.homeYard.bind(this.economy.yard ?? emptyYard(), this.economy.coins);
+      c.save(); this.pressScale('yard', hero); this.homeYard.drawMini(c, this.pageArt, hero); c.restore();
       this.hit('yard', hero);
       const bx = 352, by = heroBottom - 34;
       this.pageArt.fit(c, 'btn_round', bx, by, 54, 54);
       this.pageArt.fit(c, 'icon_home', bx, by - 1, 32, 32);
-      if (this.yardPage.hasNews()) this.pageArt.fit(c, 'badge_red_dot', bx + 19, by - 19, 15, 15);
+      if (this.homeYard.hasNews()) this.pageArt.fit(c, 'badge_red_dot', bx + 19, by - 19, 15, 15);
     } else this.pageArt.fit(c, 'hero_home', 195, (heroTop + heroBottom) / 2, 390, hero.h);
     // Each big button's icon and two lines as one group on the middle of its face.
     const face = (sprite: ButtonArt, r: Rect) => this.pageArt.has(sprite) ? this.pageArt.faceMiddle(sprite, r.y, r.w, r.h) : r.y + r.h / 2;

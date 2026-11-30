@@ -184,7 +184,21 @@ export class YardPage {
 
     // Tapping the yard outside the places closes the drawer.
     if (this.place) h.hit('yard:dismiss', { x: 0, y: view.y, w: 390, h: view.h });
+    // The yard stays below the header: nothing of a neighbouring area reaches the title or the arrows (大总管 11-30).
+    c.save(); c.beginPath(); c.rect(h.left, view.y, h.width, view.h); c.clip();
     art.draw(c, 'yard_base', sx(0), sy(0), YARD_PICTURE.w * cam.k, YARD_PICTURE.h * cam.k);
+    // Close up on an inner area, the rest of the yard steps back (about 40% darker and greyer) so the area being
+    // decorated stands out (大总管 11-30): a soft shade around the area here, the other areas' pieces greyed below.
+    const focus = this.area !== 'gate' && cam.k > 1.2 ? YARD_CLOUDS[this.area as Exclude<YardArea, 'gate'>].rect : null;
+    if (focus) {
+      const fx = sx(focus[0] + focus[2] / 2), fy = sy(focus[1] + focus[3] / 2), rx = focus[2] / 2 * cam.k, ry = focus[3] / 2 * cam.k;
+      // Only over the yard itself: the pink beyond its edge stays as it is.
+      c.save(); c.beginPath(); c.rect(sx(0), sy(0), YARD_PICTURE.w * cam.k, YARD_PICTURE.h * cam.k); c.clip();
+      c.translate(fx, fy); c.scale(1, ry / rx);
+      const g = c.createRadialGradient(0, 0, rx * .82, 0, 0, rx * 1.18);
+      g.addColorStop(0, 'rgba(84,52,40,0)'); g.addColorStop(1, 'rgba(84,52,40,.46)');
+      c.fillStyle = g; c.fillRect(-4000, -4000, 8000, 8000); c.restore();
+    }
 
     // Pieces in drawing order; a locked area's pieces stay hidden under its cloud.
     type Shown = { place: YardPlace; style: YardStyle; z: number };
@@ -213,6 +227,7 @@ export class YardPage {
       }
       c.save();
       if (this.place && place !== this.place && areaOf(place) === areaOf(this.place)) c.globalAlpha = .9;
+      if (focus && areaOf(place) !== this.area) c.filter = 'saturate(40%) brightness(66%)';
       art.draw(c, pieceSprite(place, style) as PageSprite, x - piece.u * w * (2 - squash), y - piece.v * ph * squash + lift, w * (2 - squash), ph * squash);
       c.restore();
       // A standing piece in the area in view is tapped to change its style.
@@ -251,6 +266,7 @@ export class YardPage {
       }
     }
 
+    c.restore();
     this.drawHeader(h, base);
     if (this.place) this.drawDrawer(h, drawerTop);
     else if (celebrate) this.drawCelebration(h, celebrate, view, cardTop);
@@ -269,8 +285,8 @@ export class YardPage {
   /** What the camera frames: the whole yard for the gate, else the area's pieces (every style), as close as allowed. */
   private frame(view: Rect): Camera {
     const P = YARD_PICTURE;
-    // The whole yard right under the header, as in the approved layout (room to spare stays below).
-    if (this.area === 'gate') { const k = Math.min(view.w / P.w, view.h / P.h); return { cx: P.w / 2, cy: view.h / 2 / k, k }; }
+    // The whole yard in the middle of what the header and the drawer leave (no empty band below, 大总管 11-30).
+    if (this.area === 'gate') { const k = Math.min(view.w / P.w, view.h / P.h); return { cx: P.w / 2, cy: P.h / 2, k }; }
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const place of placesOf(this.area)) for (const style of YARD_STYLES) {
       const p = placeLayout(place), piece = pieceLayout(place, style);
@@ -279,9 +295,10 @@ export class YardPage {
     }
     const m = 16, w = x1 - x0 + m * 2, ht = y1 - y0 + m * 2 + 24;
     const k = Math.min(YARD_ZOOM[this.area], view.w / w, view.h / ht);
-    // Centred on the area, held inside the picture where the picture is larger than the view.
+    // Centred on the area, held inside the picture where the picture is larger than the view; at the top edge the
+    // picture may come part way down, so the pavilion (at the very top) is not left over half a page of empty floor.
     const hw = view.w / 2 / k, hh = view.h / 2 / k, clamp = (v: number, lo: number, hi: number) => lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v));
-    return { cx: clamp((x0 + x1) / 2, hw, P.w - hw), cy: clamp((y0 + y1) / 2 + 8, hh, P.h - hh), k };
+    return { cx: clamp((x0 + x1) / 2, hw, P.w - hw), cy: clamp((y0 + y1) / 2 + 8, hh * .8, P.h - hh), k };
   }
   /** Each empty place's "+" at its basic piece's middle, pushed apart until none overlaps another or leaves the view. */
   private markers(places: YardPlace[], sx: (x: number) => number, sy: (y: number) => number, view: Rect) {
