@@ -34,7 +34,8 @@ export function nativeAdMob(): AdMobPlugin | null {
 }
 
 /** Google UMP through the app's own AdConsent plugin (android/.../AdConsentPlugin.java): every call resolves with the SDK's state. */
-export type ConsentState = { ok: boolean; error?: number; status: string; canRequestAds: boolean; privacyOptions: boolean };
+/** `gdprApplies` (1 yes, 0 no, -1 not stored) and `storageConsent` (TCF purpose 1) come from the TCF keys UMP writes. */
+export type ConsentState = { ok: boolean; error?: number; status: string; canRequestAds: boolean; privacyOptions: boolean; gdprApplies?: number; storageConsent?: boolean };
 export type ConsentPlugin = {
   cached(): Promise<ConsentState>;
   /** `underAgeOfConsent`: the player is under 18 (TFUA): UMP asks nothing and shows no form. */
@@ -84,13 +85,15 @@ export type AdMobSession = {
 };
 /** What the SDK must hold for each treatment (AdConsentPlugin.configure): under 18 as children with rating G, adults T. */
 export const EXPECTED: Record<AdTreatment, { rating: string; treatment: string }> = { child: { rating: 'G', treatment: 'CHILD' }, adult: { rating: 'T', treatment: 'UNSPECIFIED' } };
-export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin | null, testing: boolean, options: { log?: (step: string) => void; debug?: () => ConsentDebug; gate?: () => Eligibility } = {}): AdMobSession {
+export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin | null, testing: boolean, options: { log?: (step: string) => void; debug?: () => ConsentDebug; gate?: () => Eligibility; onConsent?: () => void } = {}): AdMobSession {
   const log = options.log ?? (() => undefined);
   /** Who may see ads now (src/services/ad-eligibility.ts); without a gate (older tests) everyone, as an adult. */
   const gate = (): Eligibility => { try { return options.gate?.() ?? { ads: true, treatment: 'adult', band: 'adult', analytics: true, reason: 'no gate' }; } catch { return { ads: false, band: null, analytics: false, reason: 'gate failed' }; } };
   let ready: Promise<void> | null = null, initialized: Promise<void> | null = null, last: ConsentState | null = null, refused = false;
   /** The treatment the SDK holds (null: not set yet); the answer last seen; the generation of loaded ads. */
   let configured: AdTreatment | null = null, seen = gate(), generation = 0;
+  /** A fresh consent state; analytics follows it (src/services/analytics.ts consentRegion). */
+  const remember = (s: ConsentState | null) => { last = s; try { options.onConsent?.(); } catch { /* Ads go on regardless. */ } };
   const configure = async (treatment: AdTreatment) => {
     if (!consent) return;
     const done = await consent.configure({ treatment }).catch(() => null);
@@ -107,7 +110,7 @@ export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin |
     if (!now.ads) { log(`ads blocked: ${now.reason}`); throw new Error('age'); }
     if (configured !== now.treatment) await configure(now.treatment);
   };
-  const describe = (s: ConsentState) => `${s.ok ? 'ok' : `failed${s.error !== undefined ? ` error=${s.error}` : ''}`} status=${s.status} canRequestAds=${s.canRequestAds} privacyOptions=${s.privacyOptions}`;
+  const describe = (s: ConsentState) => `${s.ok ? 'ok' : `failed${s.error !== undefined ? ` error=${s.error}` : ''}`} status=${s.status} canRequestAds=${s.canRequestAds} privacyOptions=${s.privacyOptions}${s.gdprApplies !== undefined ? ` gdpr=${s.gdprApplies} storage=${s.storageConsent ? 1 : 0}` : ''}`;
   /** The SDK's stored state; null when even that can't be read. */
   const stored = async (): Promise<ConsentState | null> => {
     try { return { ...(await consent!.cached()), ok: false }; } catch { return null; }
@@ -127,12 +130,12 @@ export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin |
     const region = debug?.region ?? '';
     const child = allowedNow.treatment === 'child';
     let s = await step(`consent.update${region ? ` region=${region}` : ''}${child ? ' underAge' : ''}`, () => consent.update({ ...(region ? { debugGeography: region } : {}), ...(child ? { underAgeOfConsent: true } : {}) }), debug?.fail === 'update');
-    last = s;
+    remember(s);
     // Under 18: no form, and ads go on without consent (the CHILD treatment keeps them non-personalised; in the EEA
     // Google serves limited ads), as the studio rule says (07 §2–3).
     if (child) { refused = false; log('consent: under age, no form'); await sdk(); return; }
     if (s?.ok) s = await step('consent.form', () => consent.showIfRequired(), debug?.fail === 'form');
-    last = s;
+    remember(s);
     if (!s?.canRequestAds) {
       refused = !!s?.ok;
       log(refused ? 'ads blocked: consent refused' : 'ads blocked: consent unknown');
@@ -168,7 +171,7 @@ export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin |
   /** Privacy options just answered with the SDK's fresh state: follow it without another update. */
   const after = (s: ConsentState | null) => {
     if (!s) return;
-    last = s; refused = !s.canRequestAds && s.ok;
+    remember(s); refused = !s.canRequestAds && s.ok;
     ready = s.canRequestAds ? sdk().catch(error => { ready = null; throw error; }) : refused ? Promise.reject(new Error('consent')) : null;
     ready?.catch(() => undefined);
   };

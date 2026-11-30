@@ -90,6 +90,8 @@ type Options = {
   analytics?: AnalyticsGateway;
   /** Store app: Google UMP privacy options (a settings entry appears when the region requires it). */
   privacy?: { required(): boolean; show(): Promise<void> };
+  /** Settings「数据统计」(studio rule 08 §2): shown to players who answered 18 or over; on by default, off stops collection. */
+  analyticsSetting?: { visible(): boolean; on(): boolean; set(on: boolean): void };
   /** Store app: the public privacy policy page (a settings row once it is set), opened outside the game by openUrl. */
   privacyPolicyUrl?: string;
   openUrl?: (url: string) => void;
@@ -3354,6 +3356,11 @@ export class GameApp {
     if (this.overlay === 'tuner') { this.tunerAction(id); return; }
     if (id === 'sound') { this.toggleSound(); return; }
     if (id === 'vibe') { this.toggleVibration(); this.feedback('place'); return; }
+    if (id === 'stats') {
+      const setting = this.options.analyticsSetting;
+      try { if (setting) { const on = !setting.on(); setting.set(on); this.announce(on ? tx('数据统计已开启') : tx('数据统计已关闭')); } } catch { /* Settings stay. */ }
+      this.sound.button(); this.invalidate(); return;
+    }
     if (id === 'claim' || id === 'claimDouble') {
       if (this.rewardBusy) return;
       if (id === 'claimDouble') {
@@ -3808,12 +3815,15 @@ export class GameApp {
   private drawHomeSettings() {
     this.dim();
     const privacy = this.privacyRequired, restore = !!this.options.billing, c = this.ctx;
+    let stats: { on(): boolean } | null = null;
+    try { stats = this.options.analyticsSetting?.visible() ? this.options.analyticsSetting : null; } catch { /* No setting. */ }
     let cloud: CloudState | null = null;
     try { cloud = this.options.cloudSave?.state() ?? null; } catch { /* No cloud save. */ }
     type Row = { id: string; icon: PageSprite; label: string; on?: boolean; value?: string };
     const rows: Row[] = [
       { id: 'sound', icon: 'icon_sound', label: tx('音效'), on: this.sound.enabled },
       { id: 'vibe', icon: 'icon_vibrate', label: tx('震动'), on: this.feedbackEnabled },
+      ...(stats ? [{ id: 'stats', icon: 'icon_privacy' as PageSprite, label: tx('数据统计'), on: stats.on() }] : []),
       { id: 'language', icon: 'icon_language', label: tx('语言'), value: LOCALES.find(item => item.code === getLocale())?.name ?? '' },
       ...(privacy ? [{ id: 'privacy', icon: 'icon_privacy' as PageSprite, label: tx('隐私选项') }] : []),
       ...(this.options.privacyPolicyUrl ? [{ id: 'policy', icon: 'icon_privacy' as PageSprite, label: tx('隐私政策') }] : []),

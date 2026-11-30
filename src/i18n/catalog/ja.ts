@@ -365,5 +365,8 @@ const catalog: readonly string[] = [
   "使用中",
   "所持",
   "前のエリアを埋めると解放",
+  "利用状況の統計",
+  "利用状況の統計オン",
+  "利用状況の統計オフ",
 ];
 export default catalog;

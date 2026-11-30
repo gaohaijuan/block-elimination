@@ -365,5 +365,8 @@ const catalog: readonly string[] = [
   "Kullanımda",
   "Sahip",
   "Açmak için önceki alanı doldur",
+  "Kullanım istatistikleri",
+  "Kullanım istatistikleri açık",
+  "Kullanım istatistikleri kapalı",
 ];
 export default catalog;

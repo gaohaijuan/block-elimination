@@ -4,9 +4,9 @@ import { CAMPAIGN_STORAGE_KEY, sanitizeCampaign, type CampaignProgress } from '.
 import { ECONOMY_STORAGE_KEY, sanitizeEconomy, type EconomyState } from '../services/economy';
 import { createUnavailableLeaderboard } from '../services/leaderboard';
 import { isBrowserTestConvenience, isBrowserTestUnlock, STORE_BUILD } from '../services/testing';
-import { createAdLog, createAdMobRewarded, createAdMobSession, nativeAdMob, nativeConsent, type AdDiagnostics, type ConsentDebug } from '../services/admob';
+import { createAdLog, createAdMobRewarded, createAdMobSession, nativeAdMob, nativeConsent, type AdDiagnostics, type ConsentDebug, type ConsentState } from '../services/admob';
 import type { AdUnits } from '../config/store-release';
-import { createAnalytics, nativeAnalyticsPlugin } from '../services/analytics';
+import { analyticsPlan, consentRegion, createAnalytics, nativeAnalyticsPlugin } from '../services/analytics';
 import { createPlayBilling, createPreviewBilling, nativePurchases } from '../services/billing';
 import { PRODUCTS, type BillingGateway } from '../services/purchases';
 import { BEST_SCORE_KEY, createCloudSync, META_KEY, PROGRESS_SAVE_KEYS, RUN_KEY, TUTORIAL_SEEN_KEY, type CloudSync } from '../services/cloud-save';
@@ -219,21 +219,32 @@ const adGate = admob || agePreview ? createAdGate({
   write: value => localStorage.setItem(AGE_KEY, value),
   onChange: () => { for (const listener of ageListeners) try { listener(); } catch { /* next */ } },
 }) : null;
-// Store app: Firebase Analytics, collecting only for players who answered 18 or over (studio rule 2026-11-29: no
-// answer or under 18, nothing). Analytics smoke: a stand-in plugin in preview builds.
-const analyticsPlugin = STORE_BUILD ? nativeAnalyticsPlugin() : typeof __STORE_BUILD__ === 'undefined' && previewParams.has('debug') ? (window as any).__analyticsPlugin ?? null : null;
-const analytics = analyticsPlugin ? createAnalytics(analyticsPlugin, () => adGate?.eligibility().analytics ?? false) : undefined;
+// Store app: Firebase Analytics (studio rule 08 §2, src/services/analytics.ts analyticsPlan): only players who answered 18
+// or over and left「数据统计」on in settings; in the EEA, UK and Switzerland only with UMP consent, read from the
+// state the ad session keeps. Firebase starts with the app (its init provider), before UMP. Analytics smoke: stand-in
+// plugin and consent state in preview builds.
+const ANALYTICS_KEY = 'wood-blocks.analytics.v1';
+function readAnalyticsSetting(): boolean {
+  try { return (JSON.parse(localStorage.getItem(ANALYTICS_KEY) ?? '{}') as { on?: unknown }).on !== false; } catch { return true; }
+}
+let analyticsSetting = readAnalyticsSetting();
+const previewAnalytics = typeof __STORE_BUILD__ === 'undefined' && previewParams.has('debug');
+let consentState: () => ConsentState | null = () => previewAnalytics ? (window as any).__consentState ?? { ok: true, status: 'NOT_REQUIRED', canRequestAds: true, privacyOptions: false, gdprApplies: 0 } : null;
+const analyticsPlugin = STORE_BUILD ? nativeAnalyticsPlugin() : previewAnalytics ? (window as any).__analyticsPlugin ?? null : null;
+const analytics = analyticsPlugin ? createAnalytics(analyticsPlugin, () => analyticsPlan(adGate?.eligibility().analytics ?? false, analyticsSetting, consentRegion(consentState()))) : undefined;
 if (analytics) ageListeners.push(() => analytics.sync());
+if (analytics && previewAnalytics) (window as any).__analyticsSync = () => analytics.sync();
 // Store app: the age answer first, then consent (UMP, every launch), then the SDK only if canRequestAds. Rewarded
 // videos only (user 2026-11-29: no interstitials; 0.5.0–1.1.0 kept one preloaded).
-const adSession = admob && AD_UNITS ? createAdMobSession(admob, consentPlugin, AD_UNITS.testing, { log: adLog?.add, debug: readConsentDebug, ...(adGate ? { gate: adGate.eligibility } : {}) }) : null;
+const adSession = admob && AD_UNITS ? createAdMobSession(admob, consentPlugin, AD_UNITS.testing, { log: adLog?.add, debug: readConsentDebug, onConsent: () => analytics?.sync(), ...(adGate ? { gate: adGate.eligibility } : {}) }) : null;
+if (adSession) consentState = adSession.state;
 const adDiagnostics: AdDiagnostics | undefined = adLog && adSession ? {
   lines: adLog.lines, state: adSession.state, allowed: adSession.allowed, blocked: adSession.blocked, debug: readConsentDebug,
   setDebug(debug) { try { localStorage.setItem(CONSENT_DEBUG_KEY, JSON.stringify(debug)); } catch { /* private mode */ } },
   recheck: reset => adSession.restart(reset),
   privacyOptions: adSession.showPrivacyOptions,
   ...(typeof __AD_TESTING__ !== 'undefined' && __AD_TESTING__ && adGate ? { age: {
-    summary: () => { const e = adGate.eligibility(); return `${adGate.state()} · ${e.band ?? '—'} · ${e.ads ? `放行 ${e.treatment}` : '不请求'} · 统计${e.analytics ? '开' : '关'}（${e.reason}）`; },
+    summary: () => { const e = adGate.eligibility(); return `${adGate.state()} · ${e.band ?? '—'} · ${e.ads ? `放行 ${e.treatment}` : '不请求'} · 统计${(() => { const p = analyticsPlan(e.analytics, analyticsSetting, consentRegion(consentState())); return `${p.mode === 'off' ? '关' : p.mode === 'on' ? '开' : '开(按同意)'} 地区${p.region}${analyticsSetting ? '' : ' 设置已关'}`; })()}（${e.reason}）`; },
     resetAge() { try { localStorage.removeItem(AGE_KEY); } catch { /* private mode */ } location.reload(); },
   } } : {}),
 } : undefined;
@@ -304,7 +315,11 @@ function vibrate(kind: FeedbackKind) {
     navigator.vibrate?.(VIBRATE_MS[kind]);
   } catch { /* Vibration is optional. */ }
 }
-const app = new GameApp({ canvas, imageFactory: typeof Image === 'function' ? () => new Image() : undefined, assetBasePath: './assets/ui/', width: holder.clientWidth, height: holder.clientHeight, pixelRatio: window.devicePixelRatio || 1, ...PHONE, initialBest: readBest(), onBest: writeBest, tutorialSeen: readTutorialSeen(), onTutorialSeen: writeTutorialSeen, initialCampaign: readCampaign(), onCampaignChange: writeCampaign, initialEconomy: readEconomy(), onEconomyChange: writeEconomy, leaderboard: createUnavailableLeaderboard(), testUnlockAll: isBrowserTestUnlock(LOCAL_HOST, SEARCH), testConvenience: isBrowserTestConvenience(LOCAL_HOST, SEARCH), rewarded: admob && adSession && AD_UNITS ? createAdMobRewarded(admob, AD_UNITS.rewarded, AD_UNITS.testing, adSession, adLog?.add) : createUnavailableRewarded(), billing, ...(billing ? { paidPreview } : {}), ...(cloudSave ? { cloudSave } : {}), adDiagnostics, ...(analytics ? { analytics } : {}), ...(adSession ? { privacy: { required: adSession.privacyRequired, show: adSession.showPrivacyOptions } } : {}), ...(STORE_BUILD && POLICY_URL ? { privacyPolicyUrl: POLICY_URL, openUrl } : {}), ...(STORE_BUILD ? { adsAvailable: () => admob !== null && !adSession?.blocked() && (adGate?.eligibility().ads ?? true) } : {}), ...(agePreview && adGate ? { adsAvailable: () => adGate.eligibility().ads } : {}), ...(adGate ? { ageGate: adGate } : {}), ...(previewParams.get('ads') === 'off' ? { adsAvailable: () => false } : {}), audioFactory: browserAudio, audioLoad: name => fetch(`./assets/audio/${name}.wav`).then(r => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }), initialSound: readSound(), onSoundChange: writeSound, initialVibration: readVibration(), onVibrationChange: writeVibration, initialRun: readRun(), onRunChange: writeRun, version: APP_VERSION, locale: LOCALE, onLocaleChange: writeLocale, initialMeta: readMeta(), onMetaChange: writeMeta, initialTuner: readTuner(), onTunerChange: writeTuner, startScreen: previewParams.get('home') === '0' ? 'game' : 'home', staminaFree: previewParams.get('stamina') === 'free', onFeedback: vibrate, createLayer: STORE_BUILD || previewParams.get('layers') !== 'off' ? (width, height) => Object.assign(document.createElement('canvas'), { width, height }) : undefined, frameMeter: !!AD_UNITS?.testing || (!STORE_BUILD && previewParams.get('frames') === '1'), onFrames: line => console.info(`[frames] ${line}`), requestFrame: cb => requestAnimationFrame(cb), cancelFrame: id => cancelAnimationFrame(id), onStatus: announceStatus });
+const app = new GameApp({ canvas, imageFactory: typeof Image === 'function' ? () => new Image() : undefined, assetBasePath: './assets/ui/', width: holder.clientWidth, height: holder.clientHeight, pixelRatio: window.devicePixelRatio || 1, ...PHONE, initialBest: readBest(), onBest: writeBest, tutorialSeen: readTutorialSeen(), onTutorialSeen: writeTutorialSeen, initialCampaign: readCampaign(), onCampaignChange: writeCampaign, initialEconomy: readEconomy(), onEconomyChange: writeEconomy, leaderboard: createUnavailableLeaderboard(), testUnlockAll: isBrowserTestUnlock(LOCAL_HOST, SEARCH), testConvenience: isBrowserTestConvenience(LOCAL_HOST, SEARCH), rewarded: admob && adSession && AD_UNITS ? createAdMobRewarded(admob, AD_UNITS.rewarded, AD_UNITS.testing, adSession, adLog?.add) : createUnavailableRewarded(), billing, ...(billing ? { paidPreview } : {}), ...(cloudSave ? { cloudSave } : {}), adDiagnostics, ...(analytics ? { analytics, analyticsSetting: {
+  visible: () => adGate?.eligibility().band === 'adult',
+  on: () => analyticsSetting,
+  set(on: boolean) { analyticsSetting = on; try { localStorage.setItem(ANALYTICS_KEY, JSON.stringify({ on })); } catch { /* private mode */ } analytics.sync(); },
+} } : {}), ...(adSession ? { privacy: { required: adSession.privacyRequired, show: adSession.showPrivacyOptions } } : {}), ...(STORE_BUILD && POLICY_URL ? { privacyPolicyUrl: POLICY_URL, openUrl } : {}), ...(STORE_BUILD ? { adsAvailable: () => admob !== null && !adSession?.blocked() && (adGate?.eligibility().ads ?? true) } : {}), ...(agePreview && adGate ? { adsAvailable: () => adGate.eligibility().ads } : {}), ...(adGate ? { ageGate: adGate } : {}), ...(previewParams.get('ads') === 'off' ? { adsAvailable: () => false } : {}), audioFactory: browserAudio, audioLoad: name => fetch(`./assets/audio/${name}.wav`).then(r => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }), initialSound: readSound(), onSoundChange: writeSound, initialVibration: readVibration(), onVibrationChange: writeVibration, initialRun: readRun(), onRunChange: writeRun, version: APP_VERSION, locale: LOCALE, onLocaleChange: writeLocale, initialMeta: readMeta(), onMetaChange: writeMeta, initialTuner: readTuner(), onTunerChange: writeTuner, startScreen: previewParams.get('home') === '0' ? 'game' : 'home', staminaFree: previewParams.get('stamina') === 'free', onFeedback: vibrate, createLayer: STORE_BUILD || previewParams.get('layers') !== 'off' ? (width, height) => Object.assign(document.createElement('canvas'), { width, height }) : undefined, frameMeter: !!AD_UNITS?.testing || (!STORE_BUILD && previewParams.get('frames') === '1'), onFrames: line => console.info(`[frames] ${line}`), requestFrame: cb => requestAnimationFrame(cb), cancelFrame: id => cancelAnimationFrame(id), onStatus: announceStatus });
 (window as any).__blockFontLoaded = () => app.fontsChanged();
 void cloudSync?.start();
 // A changed age answer or country: the session redoes its setting and drops what loaded before; entries follow.

@@ -365,5 +365,8 @@ const catalog: readonly string[] = [
   "Utilisé",
   "Possédé",
   "Complète la zone précédente pour débloquer",
+  "Statistiques d'utilisation",
+  "Statistiques d'utilisation activées",
+  "Statistiques d'utilisation désactivées",
 ];
 export default catalog;

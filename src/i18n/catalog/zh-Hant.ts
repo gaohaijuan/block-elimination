@@ -365,5 +365,8 @@ const catalog: readonly string[] = [
   "使用中",
   "已擁有",
   "擺滿上一區就能解鎖",
+  "數據統計",
+  "數據統計已開啟",
+  "數據統計已關閉",
 ];
 export default catalog;

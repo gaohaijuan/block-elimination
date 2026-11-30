@@ -14,8 +14,8 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // versionName follows package.json; versionCode = major*10000 + minor*100 + patch.
-        versionCode 10105
-        versionName "1.1.5"
+        versionCode 10106
+        versionName "1.1.6"
         manifestPlaceholders = [admobAppId: 'ca-app-pub-3940256099942544~3347511713']
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

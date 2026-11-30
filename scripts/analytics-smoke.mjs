@@ -21,10 +21,13 @@ const localChrome = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || (existsSync(localChrome) ? localChrome : undefined);
 const errors = [];
 const DENIED = ['consent AD_STORAGE DENIED', 'consent AD_USER_DATA DENIED', 'consent AD_PERSONALIZATION DENIED'];
+/** Off outside the EEA (the preview's stand-in UMP answers 'GDPR does not apply'): collection off, storage denied. */
+const OFF = ['enabled false', 'consent ANALYTICS_STORAGE DENIED'];
+const ON = [...DENIED, 'consent ANALYTICS_STORAGE GRANTED', 'enabled true'];
 let browser;
 
 /** A fresh phone; the stand-in plugin is there before the game boots, as in the store app. */
-async function open({ tutorial = false, age = null } = {}) {
+async function open({ tutorial = false, age = null, consent = null } = {}) {
   const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 390, height: 844 } });
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(opts => {
@@ -34,13 +37,14 @@ async function open({ tutorial = false, age = null } = {}) {
       if (!opts.tutorial) localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true');
       if (opts.age) localStorage.setItem('wood-blocks.age.v1', JSON.stringify({ v: 2, band: opts.age, at: Date.now() }));
     }
+    if (opts.consent) window.__consentState = opts.consent;
     const calls = window.__analyticsCalls = [];
     window.__analyticsPlugin = {
       async setEnabled({ enabled }) { calls.push(`enabled ${enabled}`); },
       async setConsent({ type, status }) { calls.push(`consent ${type} ${status}`); },
       async logEvent({ name, params }) { calls.push(`event ${name}${params ? ' ' + JSON.stringify(params) : ''}`); },
     };
-  }, { tutorial, age });
+  }, { tutorial, age, consent });
   await page.goto(base);
   await page.waitForFunction(() => window.__game && !window.__game.booting && window.__adGate);
   await page.waitForTimeout(150);
@@ -67,7 +71,7 @@ try {
   let page = await open();
   assert.deepEqual((await page.evaluate(() => window.__game.hits.map(h => h.id))).filter(id => id.startsWith('age')), ['age:under13', 'age:teen', 'age:adult'], 'the age screen is up');
   await shop(page);
-  assert.deepEqual(await calls(page), ['enabled false'], 'collection off, nothing logged before an answer');
+  assert.deepEqual(await calls(page), OFF, 'collection off, nothing logged before an answer');
   await page.close();
 
   // 2. 18 and over: ad consent denied, then on; game events arrive. The answer holds after a restart.
@@ -75,7 +79,7 @@ try {
   await answer(page, 'adult');
   await shop(page);
   const adult = await calls(page);
-  assert.deepEqual(adult, ['enabled false', ...DENIED, 'enabled true', 'event shop_open'], adult.join(' | '));
+  assert.deepEqual(adult, [...OFF, ...ON, 'event shop_open'], adult.join(' | '));
   await page.reload(); await page.waitForFunction(() => window.__game && !window.__game.booting); await page.waitForTimeout(200);
   await shop(page);
   const restarted = await calls(page);
@@ -87,7 +91,7 @@ try {
     page = await open();
     await answer(page, band);
     await shop(page);
-    assert.deepEqual(await calls(page), ['enabled false'], `${band}: off`);
+    assert.deepEqual(await calls(page), OFF, `${band}: off`);
     await page.close();
   }
 
@@ -143,8 +147,57 @@ try {
   assert.ok((await calls(page)).includes('event tutorial_begin'), `answered before: ${(await calls(page)).join(' | ')}`);
   await page.close();
 
+  // 7. Settings「数据统计」(08 §2): only an adult sees it; on by default; off stops collection and denies storage, on
+  // again resumes; the choice survives a restart. A child has no such row.
+  page = await open({ age: 'adult' });
+  await page.evaluate(() => window.__game.openPage('homeSettings'));
+  await page.waitForTimeout(150);
+  let row = await page.evaluate(() => window.__game.hits.some(h => h.id === 'stats'));
+  assert.ok(row, 'adult: 数据统计 row in settings');
+  await clear(page);
+  await tap(page, 'stats');
+  await shop(page);
+  assert.deepEqual(await calls(page), OFF, 'switched off: collection off, storage denied, event dropped');
+  await clear(page);
+  await tap(page, 'stats');
+  await shop(page);
+  assert.deepEqual(await calls(page), ['consent ANALYTICS_STORAGE GRANTED', 'enabled true', 'event shop_open'], 'switched on again');
+  await tap(page, 'stats');
+  await page.reload(); await page.waitForFunction(() => window.__game && !window.__game.booting); await page.waitForTimeout(200);
+  await shop(page);
+  assert.ok(!(await calls(page)).some(c => c.startsWith('event') || c === 'enabled true'), 'off survives a restart');
+  await page.close();
+  page = await open({ age: 'teen' });
+  await page.evaluate(() => window.__game.openPage('homeSettings'));
+  await page.waitForTimeout(150);
+  assert.ok(!(await page.evaluate(() => window.__game.hits.some(h => h.id === 'stats'))), 'a child: no 数据统计 row');
+  await page.close();
+
+  // 8. EEA, UK, Switzerland: an adult follows UMP. Purpose 1 refused: off, and the game sets no analytics consent;
+  // accepted: on, still without granting analytics storage itself (consent mode writes it); withdrawn: off again.
+  const EEA = storage => ({ ok: true, status: 'OBTAINED', canRequestAds: true, privacyOptions: true, gdprApplies: 1, storageConsent: storage });
+  page = await open({ age: 'adult', consent: EEA(false) });
+  await shop(page);
+  let eea = await calls(page);
+  assert.deepEqual(eea, ['enabled false'], `EEA refused: ${eea.join(' | ')}`);
+  await clear(page);
+  await page.evaluate(s => { window.__consentState = s; window.__analyticsSync(); }, EEA(true));
+  await shop(page);
+  eea = await calls(page);
+  assert.deepEqual(eea, [...DENIED, 'enabled true', 'event shop_open'], `EEA accepted: ${eea.join(' | ')}`);
+  await clear(page);
+  await page.evaluate(s => { window.__consentState = s; window.__analyticsSync(); }, EEA(false));
+  await shop(page);
+  assert.deepEqual(await calls(page), ['enabled false'], 'EEA withdrawn in privacy options: off');
+  await page.close();
+  // Region not known yet (UMP has not answered): an adult is not measured.
+  page = await open({ age: 'adult', consent: { ok: false, status: 'UNKNOWN', canRequestAds: false, privacyOptions: false, gdprApplies: -1 } });
+  await shop(page);
+  assert.deepEqual(await calls(page), ['enabled false'], 'unknown region: off');
+  await page.close();
+
   assert.deepEqual(errors, []);
-  console.log('Analytics smoke passed: a new install asked its age before the tutorial, tutorial_begin once an adult answers (none for a child); level_start / level_end with level_name and success, ad_rewarded apart from reward_granted (none when the video is not finished; No Ads paid without a video); off before an answer (events dropped); 18+ measured with ad consent denied first; under 18 never measured; an answer survives a restart.');
+  console.log('Analytics smoke passed: a new install asked its age before the tutorial, tutorial_begin once an adult answers (none for a child); level_start / level_end with level_name and success, ad_rewarded apart from reward_granted (none when the video is not finished; No Ads paid without a video); off before an answer (events dropped); 18+ measured with ad consent denied first (outside the EEA the game grants analytics storage); under 18 never measured; an answer survives a restart; settings 数据统计 (adults only) turns it off and on and is kept; in the EEA an adult follows UMP purpose 1 and the game never grants storage itself; unknown region: off.');
 } finally {
   await browser?.close();
   server.close();

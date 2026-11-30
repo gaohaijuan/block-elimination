@@ -365,5 +365,8 @@ const catalog: readonly string[] = [
   "사용 중",
   "보유",
   "이전 구역을 채우면 열려요",
+  "사용 통계",
+  "사용 통계 켜짐",
+  "사용 통계 꺼짐",
 ];
 export default catalog;

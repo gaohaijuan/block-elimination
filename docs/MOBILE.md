@@ -43,7 +43,13 @@
   - 埋点(`src/services/analytics.ts`):level_start / level_end / endless_end / tutorial_begin / tutorial_complete / ad_rewarded / reward_granted / shop_open(ad_interstitial 1.1.1 起没有) / purchase_granted;不带个人信息,不设用户 ID。
   - **工作室统一口径(2026-11-29,1.0.9 起)**:level_start、level_end 带 `level_name`(`level_<关号>`)和 `success`(过关 1、失败 0,Firebase 的 SUCCESS 是整数),原有 level/result/score/stars 照留;有教学就记 tutorial_begin / tutorial_complete;激励广告分两条:`ad_rewarded`(视频结果 completed/cancelled/unavailable/busy/error)和 `reward_granted`(奖励真正发到存档后才记,`placement` 同上,`via` = video / no_ads,买了去广告不看视频直接领也记);广告展示只靠 AdMob SDK 的 ad_impression,ad_interstitial 是自定义名,不重复。
   - **教学事件(1.1.2 起)**:新装先问年龄(三档,盖在教学棋盘上),答完才开始教学,这时记 tutorial_begin;18 岁及以上教学开始和完成都收得到,未满 18 岁不收(统计冒烟第 6 段)。1.0.9–1.1.1 年龄题在教学之后,新装用户的教学事件全被丢。
-  - **谁被统计**(1.1.2 起,工作室规则 08 第 2 节):`adGate.eligibility().analytics` 为真才开,也就是答了 18 岁及以上;没答、12 岁及以下、13–17 岁都不收集,事件直接丢弃不排队。清单里默认关收集、关 ADID、拒绝广告存储/广告用户数据/广告个性化,开启前再把三项广告同意设为拒绝,统计永不用于广告。**还要改(下一版)**:欧洲经济区/英国/瑞士的成人跟随 UMP 结果(AdMob 账号已开同意模式,代码不自己授予 analytics_storage);设置里加「数据统计」开关可撤回。
+  - **谁被统计**(1.1.6 起,工作室规则 08 第 2 节,`src/services/analytics.ts` 的 `analyticsPlan`):只有答了 18 岁及以上、且设置里「数据统计」开着的玩家;没答、12 岁及以下、13–17 岁都不收集,事件直接丢弃不排队。地区按 UMP 写的 TCF 键(`AdConsentPlugin` 读 `IABTCF_gdprApplies` 和 `IABTCF_PurposeConsents` 第 1 位,只读这两个值,不碰同意串):
+    - 欧洲经济区/英国/瑞士以外:游戏自己把 analytics_storage 设为同意,再打开收集;
+    - 欧洲经济区/英国/瑞士:跟随 UMP。玩家拒绝“存储和访问设备信息”(TCF 第 1 项)就不开;同意了才打开收集,而且代码不自己授予 analytics_storage,由 AdMob 同意模式写进 Firebase(AdMob 账号已开同意模式);
+    - UMP 还没回过话、也没存过结果:不开。
+  - Firebase 随应用启动(初始化 provider),早于 UMP。清单默认关收集、关 ADID,四项同意(analytics_storage、广告存储、广告用户数据、广告个性化)默认拒绝;开启前再把三项广告同意设为拒绝,统计永不用于广告。
+  - **设置「数据统计」**(只对 18 岁及以上显示,默认开,存 `wood-blocks.analytics.v1`):关掉 = 关收集;在欧洲以外再撤回 analytics_storage。欧洲只关收集,同意本身留给 UMP 的「隐私选项」。统计冒烟第 7、8 段;单测 tests/analytics.test.ts。
+  - 测试包「广告同意诊断」页的年龄行会显示统计状态(开/开(按同意)/关、地区、设置是否关),UMP 日志带 gdpr= 和 storage=。
   - **`google-services.json` 不进公开仓库**(`android/.gitignore`):放在 `android/app/`,备份在本机 `.local/`,丢了从 Firebase 控制台 › 项目设置 › 你的应用重新下载(含两个应用)。正式包缺它或里面没有正式包名会被 `checkStoreRelease` 拦下。
   - 测试:`tests/analytics.test.ts`、`npm run test:analytics`(真实年龄屏+年龄判定+替身插件);核包检查两个包各带自己包名的 Firebase 应用。
 - **返回键**:`@capacitor/app` 的 backButton → `GameApp.back()`:先关弹窗/页面,游戏中打开暂停菜单,主页上才退出 App。

@@ -86,7 +86,7 @@ try {
   line('Play Games project for the cloud save', !!games && readFileSync(path.join(release, 'base/resources.pb'), 'latin1').includes(String(games)));
   const releasePkg = JSON.parse(readFileSync(new URL('../store-release.json', import.meta.url), 'utf8')).packageName, releaseApp = firebaseApp(releasePkg);
   const manifestPb = readFileSync(path.join(release, 'base/manifest/AndroidManifest.xml'), 'latin1');
-  line('Firebase Analytics for this package, off until the age answer allows it', !!releaseApp && readFileSync(path.join(release, 'base/resources.pb'), 'latin1').includes(releaseApp) && dex.includes('FirebaseAnalyticsPlugin') && ['firebase_analytics_collection_enabled', 'google_analytics_adid_collection_enabled', 'google_analytics_default_allow_ad_personalization_signals'].every(k => manifestPb.includes(k)));
+  line('Firebase Analytics for this package, off until the age answer allows it', !!releaseApp && readFileSync(path.join(release, 'base/resources.pb'), 'latin1').includes(releaseApp) && dex.includes('FirebaseAnalyticsPlugin') && ['firebase_analytics_collection_enabled', 'google_analytics_adid_collection_enabled', 'google_analytics_default_allow_analytics_storage', 'google_analytics_default_allow_ad_personalization_signals'].every(k => manifestPb.includes(k)));
   // Nothing of the ads SDK at launch and no Privacy Sandbox ad permissions (studio checklist, 2026-11-29).
   line('no ads SDK init provider, no ad services permissions', !manifestPb.includes('MobileAdsInitProvider') && !manifestPb.includes('ACCESS_ADSERVICES_'));
   // Privacy policy (Play 应用内容 requires it): the settings row links to store-release.json's page.

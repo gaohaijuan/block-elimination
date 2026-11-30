@@ -365,5 +365,8 @@ const catalog: readonly string[] = [
   "In uso",
   "Posseduto",
   "Completa l'area precedente per sbloccare",
+  "Statistiche di utilizzo",
+  "Statistiche di utilizzo attive",
+  "Statistiche di utilizzo disattivate",
 ];
 export default catalog;

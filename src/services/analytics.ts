@@ -4,10 +4,10 @@
  * project in google-services.json. Linked to AdMob, the ads SDK adds each ad's impression and revenue (ad_impression).
  * Events never carry personal data; no user ID is set.
  *
- * Who is measured follows who may see ads (src/services/ad-eligibility.ts, docs/ADS_AGE.md): age unknown, under 13,
- * or a teen without a rule for their country means nothing is collected. The app ships with collection off
- * (AndroidManifest firebase_analytics_collection_enabled=false), so nothing is sent before the answer allows it;
- * Analytics data is never used for ads (ad storage, ad user data and ad personalisation stay denied, no advertising ID).
+ * Who is measured: see analyticsPlan (18 and over only; in the EEA, UK and Switzerland only with UMP consent; a
+ * settings switch). The app ships with collection off and all four consent types denied (AndroidManifest), so nothing
+ * is sent before the plan allows it; Analytics data is never used for ads (ad storage, ad user data and ad
+ * personalisation stay denied, no advertising ID).
  */
 export type AnalyticsParams = Record<string, string | number>;
 /**
@@ -28,31 +28,69 @@ export interface AnalyticsPlugin {
 /** Consent types never granted: Analytics here only measures play, it never feeds ads. */
 export const AD_CONSENT_TYPES = ['AD_STORAGE', 'AD_USER_DATA', 'AD_PERSONALIZATION'] as const;
 
+/**
+ * Where the player is for consent, from UMP's state (AdConsentPlugin reads the TCF keys UMP writes): `eea` when GDPR
+ * applies (EEA, UK, Switzerland), `other` once UMP has answered without it, `unknown` before that (or when it never
+ * answered and nothing is stored). `storage` is TCF purpose 1, "store and/or access information on a device".
+ */
+export type ConsentRegionState = { region: 'eea' | 'other' | 'unknown'; storage: boolean };
+export function consentRegion(state: { ok: boolean; gdprApplies?: number; storageConsent?: boolean } | null | undefined): ConsentRegionState {
+  if (!state) return { region: 'unknown', storage: false };
+  if (state.gdprApplies === 1) return { region: 'eea', storage: state.storageConsent === true };
+  if (state.gdprApplies === 0 || state.ok) return { region: 'other', storage: false };
+  return { region: 'unknown', storage: false };
+}
+
+/**
+ * Who is measured (studio rule, game-studio-pipeline 08 §2; docs/ADS_AGE.md): only a player who answered 18 or over and
+ * has not switched「数据统计」off in settings, and then
+ * - outside the EEA, UK and Switzerland: on (`on`: the game grants analytics storage itself);
+ * - inside them: only with UMP consent (`consent`): the game never grants analytics storage there, Google's consent
+ *   mode writes the player's choice; a refused purpose 1 (store/access information) keeps collection off;
+ * - region not known yet (UMP has not answered): off.
+ */
+export type AnalyticsMode = 'off' | 'on' | 'consent';
+export type AnalyticsPlan = { mode: AnalyticsMode; region: ConsentRegionState['region'] };
+export function analyticsPlan(adult: boolean, setting: boolean, consent: ConsentRegionState): AnalyticsPlan {
+  const region = consent.region;
+  if (!adult || !setting || region === 'unknown') return { mode: 'off', region };
+  if (region === 'eea') return { mode: consent.storage ? 'consent' : 'off', region };
+  return { mode: 'on', region };
+}
+
 export interface Analytics extends AnalyticsGateway {
-  /** Re-reads `allowed()` and switches collection to match (call after the age answer or the country changes). */
+  /** Re-reads the plan and switches collection to match (after the age answer, a consent change or the setting). */
   sync(): void;
 }
 
 /**
- * Measurement over `plugin`, on only while `allowed()` holds. Events logged while it does not are dropped here, so
- * none is queued for later either.
+ * Measurement over `plugin`, following `plan()`. Events logged while it is off are dropped here, so none is queued for
+ * later either. Analytics storage is granted only in `on` (outside the EEA); switching off there denies it again
+ * (withdrawal = collection off + consent denied). In the EEA the game only turns collection on or off and leaves the
+ * consent to UMP, except that a grant of its own from earlier (a player who moved into the EEA) is taken back.
  */
-export function createAnalytics(plugin: AnalyticsPlugin, allowed: () => boolean): Analytics {
-  let on: boolean | null = null;
+export function createAnalytics(plugin: AnalyticsPlugin, plan: () => AnalyticsPlan): Analytics {
+  let enabled: boolean | null = null, storage: 'GRANTED' | 'DENIED' | null = null, adDenied = false;
   const quiet = (call: () => Promise<unknown> | undefined) => { try { void call()?.catch(() => undefined); } catch { /* Analytics never affects play. */ } };
+  const setStorage = (status: 'GRANTED' | 'DENIED') => { if (storage === status) return; storage = status; quiet(() => plugin.setConsent({ type: 'ANALYTICS_STORAGE', status })); };
   const sync = () => {
-    let next = false;
-    try { next = allowed(); } catch { next = false; }
-    if (next === on) return;
-    on = next;
-    if (next) for (const type of AD_CONSENT_TYPES) quiet(() => plugin.setConsent({ type, status: 'DENIED' }));
-    quiet(() => plugin.setEnabled({ enabled: next }));
+    let next: AnalyticsPlan = { mode: 'off', region: 'unknown' };
+    try { next = plan(); } catch { next = { mode: 'off', region: 'unknown' }; }
+    const on = next.mode !== 'off';
+    if (on) {
+      if (!adDenied) { adDenied = true; for (const type of AD_CONSENT_TYPES) quiet(() => plugin.setConsent({ type, status: 'DENIED' })); }
+      if (next.mode === 'on') setStorage('GRANTED'); else if (storage === 'GRANTED') setStorage('DENIED');
+      if (enabled !== true) { enabled = true; quiet(() => plugin.setEnabled({ enabled: true })); }
+    } else {
+      if (enabled !== false) { enabled = false; quiet(() => plugin.setEnabled({ enabled: false })); }
+      if (next.region === 'other' || storage === 'GRANTED') setStorage('DENIED');
+    }
   };
   sync();
   return {
     sync,
     log(name, params) {
-      if (on) quiet(() => plugin.logEvent(params ? { name, params } : { name }));
+      if (enabled) quiet(() => plugin.logEvent(params ? { name, params } : { name }));
     },
   };
 }

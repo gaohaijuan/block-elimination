@@ -3,6 +3,7 @@ package dev.blockspree.debug;
 import android.app.Activity;
 import android.content.pm.ApplicationInfo;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.provider.Settings;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -47,6 +48,24 @@ public class AdConsentPlugin extends Plugin {
         out.put("status", status(info.getConsentStatus()));
         out.put("canRequestAds", info.canRequestAds());
         out.put("privacyOptions", info.getPrivacyOptionsRequirementStatus() == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED);
+        // The TCF keys UMP writes to the app's default preferences (IAB TCF v2.2): whether GDPR applies (EEA, UK,
+        // Switzerland; -1 = not stored) and purpose 1, "store and/or access information on a device". Analytics follows
+        // them there (studio rule 08 §2, src/services/analytics.ts). Only these two values, never the consent string.
+        int gdpr = -1;
+        boolean storage = false;
+        try {
+            SharedPreferences prefs = getContext().getSharedPreferences(getContext().getPackageName() + "_preferences", Context.MODE_PRIVATE);
+            Object applies = prefs.getAll().get("IABTCF_gdprApplies");
+            if (applies instanceof Integer) gdpr = (Integer) applies;
+            else if (applies instanceof String) gdpr = "1".equals(applies) ? 1 : "0".equals(applies) ? 0 : -1;
+            Object purposes = prefs.getAll().get("IABTCF_PurposeConsents");
+            storage = purposes instanceof String && ((String) purposes).startsWith("1");
+        } catch (RuntimeException e) {
+            gdpr = -1;
+            storage = false;
+        }
+        out.put("gdprApplies", gdpr);
+        out.put("storageConsent", storage);
         return out;
     }
 
