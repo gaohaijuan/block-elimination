@@ -1598,6 +1598,11 @@ export class GameApp {
    * Sets the font; in languages other than Simplified Chinese (whose layout the sizes were made for) a label wider
    * than `maxWidth` — by default the room to the page edge — shrinks, to 62% at most. Returns the width left to squeeze into.
    */
+  /** How wide `text` is in bold at `size` (a guess where the canvas cannot measure). */
+  private noteWidth(text: string, size: number) {
+    const c = this.ctx; c.font = `800 ${size}px ${FONT}`;
+    return typeof c.measureText === 'function' ? c.measureText(text).width : text.length * size;
+  }
   private fitFont(text: string, weight: number, size: number, x: number, align: CanvasTextAlign, maxWidth?: number) {
     const c = this.ctx;
     c.font = `${weight} ${size}px ${FONT}`;
@@ -3718,10 +3723,19 @@ export class GameApp {
       this.homeYard.bind(this.economy.yard ?? emptyYard(), this.economy.coins);
       c.save(); this.pressScale('yard', hero); this.homeYard.drawMini(c, this.pageArt, hero); c.restore();
       this.hit('yard', hero);
-      const bx = 352, by = heroBottom - 34;
+      const bx = 352, by = heroBottom - 92;
       this.pageArt.fit(c, 'btn_round', bx, by, 54, 54);
       this.pageArt.fit(c, 'icon_home', bx, by - 1, 32, 32);
       if (this.homeYard.hasNews()) this.pageArt.fit(c, 'badge_red_dot', bx + 19, by - 19, 15, 15);
+      // First steps (docs/YARD.md §7.4): from the third level won, with 100 coins and nothing bought yet, a hand points
+      // at the yard and a note says what the coins are for. It goes away with the first piece.
+      if (this.campaignProgress.completed.length >= 3 && this.economy.coins >= 100 && !(this.economy.yard?.owned.length)) {
+        // The hand comes up from below, finger pointing up at the plaque (user 2026-11-30: never pointing down).
+        this.icon('tutorial_hand', bx + 4, by + 46, 34, 44);
+        const note = tx('用金币装修小院吧'), size = 16, w = Math.min(230, this.noteWidth(note, size) + 28), r = { x: bx - 24 - w, y: by + 30, w, h: 36 };
+        this.panel(r, '#fff4df', 18, '#d9b59b');
+        this.text(note, r.x + r.w / 2, r.y + r.h / 2, size, C.ink, 'center', 800, r.w - 20);
+      }
     } else this.pageArt.fit(c, 'hero_home', 195, (heroTop + heroBottom) / 2, 390, hero.h);
     // Each big button's icon and two lines as one group on the middle of its face.
     const face = (sprite: ButtonArt, r: Rect) => this.pageArt.has(sprite) ? this.pageArt.faceMiddle(sprite, r.y, r.w, r.h) : r.y + r.h / 2;

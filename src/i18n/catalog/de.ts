@@ -369,5 +369,6 @@ const catalog: readonly string[] = [
   "Nutzungsstatistik an",
   "Nutzungsstatistik aus",
   "Speichern fehlgeschlagen. Versuch es später.",
+  "Schmück deinen Garten mit Münzen!",
 ];
 export default catalog;
