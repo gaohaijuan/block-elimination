@@ -378,5 +378,7 @@ const catalog: readonly string[] = [
   "Decorado {0}/{1}",
   "Bomba de tiempo",
   "Despéjala antes de que acabe la cuenta o todo será piedra",
+  "Desactiva bombas",
+  "¡Una bomba estalló! Sus bloques son piedra",
 ];
 export default catalog;

@@ -1,18 +1,22 @@
 import type { Cell } from './game.ts';
+import type { TimerCell } from './level-types.ts';
 import type { LevelDefinition, LevelDifficulty, LevelGoal, LevelMechanic } from './level-types.ts';
 
 /**
  * Lab (test) levels for new mechanics, played from the "新玩法测试" page in test builds only.
  * They sit outside the campaign: no unlocks, stars, coins or leaderboard. See docs/LAB.md.
  *
- * Board legend: '.' empty · '1'–'5' colour blocks · 'S' steel · 'C' crate · 'B' colour block carrying a bomb.
- * Board values must match game.ts: STEEL = 6, CRATE = 7.
+ * Board legend: '.' empty · '1'–'5' colour blocks · 'S' steel · 'C' crate · 'B' colour block carrying a bomb ·
+ * 'T' colour block carrying a timed bomb (counting down from 3, 4, 5 … in reading order) · 'R' stone.
+ * Board values must match game.ts: STEEL = 6, CRATE = 7, STONE = 9.
  */
 function lab(number: number, mechanic: LevelMechanic, learning: boolean, title: string, description: string,
   difficulty: LevelDifficulty, goals: LevelGoal[], rows: string[]): LevelDefinition {
-  const bombs: Cell[] = [];
+  const bombs: Cell[] = [], timers: TimerCell[] = [];
   const board = rows.map((row, y) => [...row].map((cell, x) => {
     if (cell === 'S') return 6;
+    if (cell === 'R') return 9;
+    if (cell === 'T') { timers.push({ x, y, left: 3 + timers.length }); return (x + y) % 5 + 1; }
     if (cell === 'C') return 7;
     if (cell === 'B') { bombs.push({ x, y }); return (x + y) % 5 + 1; }
     return cell === '.' ? 0 : Number(cell);
@@ -20,7 +24,7 @@ function lab(number: number, mechanic: LevelMechanic, learning: boolean, title: 
   return {
     id: `lab-${String(number).padStart(2, '0')}`, number, mechanic, learning, lab: true,
     title, subtitle: '新玩法测试', description, difficulty, starScores: [0, 400, 700],
-    board, gems: [], ice: [], bombs, goals, batches: [], solution: [],
+    board, gems: [], ice: [], bombs, ...(timers.length || goals.some(goal => goal.kind === 'timers') ? { timers } : {}), goals, batches: [], solution: [],
     timeLimitSeconds: null, maxMoves: 400, flow: { seed: 920000 + number * 7919, openingBatches: learning ? 3 : 2 },
   };
 }
@@ -135,5 +139,16 @@ export const LAB_LEVELS: readonly LevelDefinition[] = [
       '........',
       '.C..B.C.',
       'S......S',
+    ]),
+  lab(11, 'timers', true, '定时炸弹', '定时炸弹每放一块倒数 1，倒数完之前消掉它所在的行或列就算拆除；没拆掉，周围的方块会变成石块。拆除 5 个定时炸弹。', 5,
+    [{ kind: 'timers', target: 5 }], [
+      '........',
+      '.T2..R..',
+      '.34.....',
+      '........',
+      '.....5T.',
+      '........',
+      '..1.....',
+      '........',
     ]),
 ];

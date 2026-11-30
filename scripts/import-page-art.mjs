@@ -69,7 +69,7 @@ const B_UI = [
 const B_GAME = [
   ['bg_game', 'bg_game.png', 390, 844], ['board_frame', 'board_frame.png'], ['cell_empty', 'cell_empty.png', 46, 46],
   ...['red', 'yellow', 'green', 'blue', 'purple'].flatMap(c => [[`tile_${c}`, `tile_${c}.png`, 46, 46], [`tile_${c}_star`, `tile_${c}_star.png`, 46, 46]]),
-  ['tile_crate', 'tile_crate.png', 46, 46], ['tile_crate_cracked', 'tile_crate_cracked.png', 46, 46], ['tile_steel', 'tile_steel.png', 46, 46],
+  ['tile_crate', 'tile_crate.png', 46, 46], ['tile_crate_cracked', 'tile_crate_cracked.png', 46, 46], ['tile_steel', 'tile_steel.png', 46, 46], ['tile_timer', 'tile_timer.png', 46, 52],
   ['mark_bomb', 'mark_bomb.png', 36, 40], ['plate_goal', 'plate_goal.png'], ['plate_level', 'plate_level.png'],
   ...['star', 'crate', 'lines', 'bomb', 'combo', 'color'].map(g => [`goal_${g}`, `goal_${g}.png`, 44, 44]),
   ['btn_pause', 'btn_pause.png', 42, 42], ['slot_tray', 'slot_tray.png'], ['slot_extra', 'slot_extra.png', 92, 92], ['slot_tool', 'slot_tool.png', 66, 66],

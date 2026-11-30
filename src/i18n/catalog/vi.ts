@@ -378,5 +378,7 @@ const catalog: readonly string[] = [
   "Đã trang trí {0}/{1}",
   "Bom hẹn giờ",
   "Xóa trước khi đếm ngược hết, kẻo xung quanh hóa đá",
+  "Gỡ bom hẹn giờ",
+  "Bom đã nổ, các khối quanh đó hóa đá",
 ];
 export default catalog;

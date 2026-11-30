@@ -15,7 +15,7 @@ function fixture(id: string, rows: string[]): GameState {
 const EMPTY = '........';
 
 test('every lab level starts playable with its counters and stays off the campaign list', () => {
-  assert.equal(LAB_LEVELS.length, 10);
+  assert.equal(LAB_LEVELS.length, 11);
   for (const level of LAB_LEVELS) {
     const state = createLevel(level.id);
     assert.equal(state.status, 'playing', level.id);

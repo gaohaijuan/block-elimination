@@ -1,4 +1,4 @@
-import { advanceLevelTime, applyBomb, findHint, applyBulldozer, canPlacePiece, createGame, createLevel, getLevelGoals, getLevelTimeRemaining, isLevelExpired, getPieceBounds, hasMove, hasPlacement, placePiece, refreshPieces, requestHint, reviveGame, rotatePiece, unlockExtraSlot, TUTORIAL_MOVE, findLevel, STEEL, CRATE, CRATE_CRACKED, type Cell, type Destruction, type GameState, type Hint, type Piece } from '../core/game';
+import { advanceLevelTime, applyBomb, findHint, applyBulldozer, canPlacePiece, createGame, createLevel, getLevelGoals, getLevelTimeRemaining, isLevelExpired, getPieceBounds, hasMove, hasPlacement, placePiece, refreshPieces, requestHint, reviveGame, rotatePiece, unlockExtraSlot, TUTORIAL_MOVE, findLevel, STEEL, CRATE, CRATE_CRACKED, STONE, TIMER_START, type Cell, type Destruction, type GameState, type Hint, type Piece } from '../core/game';
 import { LEVELS } from '../core/levels';
 import { applyLevelVersion, judgeVersion, levelTarget, levelVersions, shippedVersion } from '../core/level-tuning';
 import { casualMove, CheckTally, startCheckGame, stepCheckGame, type BotKind, type CheckGame, type CheckResult } from '../core/bots';
@@ -501,7 +501,7 @@ export class GameApp {
       if (this.paused || this.disposed) return;
       this.draw();
       const now = Date.now();
-      if ((this.rotationMode && !this.overlay && this.state.status === 'playing') || (this.overlay === 'leaderboard' && this.rankingResult?.presentation === 'open-data') || (this.guideVisible() && now - this.guideAt! < GUIDE_ANIMATION_MS) || this.particles.length || now - this.flashAt < 320 || now - this.pop.at < 1000 || now - this.toast.at < 2300 || now - this.scoreAt < 420 || now - this.goalPulseAt < 700 || now - this.earnedStarAt < 850 || now - this.acquiredAt < 700 || now - this.rejected.at < 280 || (this.clearFx && now - this.clearFx.at < 1400) || (this.destructionFx && now - this.destructionFx.at < 1200) || (this.blastFx && now - this.blastFx.at < 700 + this.blastFx.centers.length * BLAST_STAGGER) || (this.placeFx && now - this.placeFx.at < FEEL.landMs) || (this.gainFx && now - this.gainFx.at < 780) || (this.returnFx && now - this.returnFx.at < 230) || (this.state.status !== 'playing' && now - this.resultAt < (this.state.status === 'won' ? WIN.endMs : 1300)) || (this.winFx && now - this.winFx.at < WIN.endMs) || this.floats.length || now - this.shake.at < FEEL.shakeMs || Math.round(this.displayScore) !== this.state.score || (this.drag?.moved && now - this.drag.liftAt < FEEL.liftMs + 30) || (this.overlay === 'stamina' && this.meta.stamina < STAMINA_MAX) || (this.overlay === 'levels' && this.mapFling) || (this.overlay === 'yard' && this.yardPage.animating(now))) this.invalidate();
+      if ((this.state.level?.timers?.some(timer => timer.left <= 1) && !this.overlay) || (this.rotationMode && !this.overlay && this.state.status === 'playing') || (this.overlay === 'leaderboard' && this.rankingResult?.presentation === 'open-data') || (this.guideVisible() && now - this.guideAt! < GUIDE_ANIMATION_MS) || this.particles.length || now - this.flashAt < 320 || now - this.pop.at < 1000 || now - this.toast.at < 2300 || now - this.scoreAt < 420 || now - this.goalPulseAt < 700 || now - this.earnedStarAt < 850 || now - this.acquiredAt < 700 || now - this.rejected.at < 280 || (this.clearFx && now - this.clearFx.at < 1400) || (this.destructionFx && now - this.destructionFx.at < 1200) || (this.blastFx && now - this.blastFx.at < 700 + this.blastFx.centers.length * BLAST_STAGGER) || (this.placeFx && now - this.placeFx.at < FEEL.landMs) || (this.gainFx && now - this.gainFx.at < 780) || (this.returnFx && now - this.returnFx.at < 230) || (this.state.status !== 'playing' && now - this.resultAt < (this.state.status === 'won' ? WIN.endMs : 1300)) || (this.winFx && now - this.winFx.at < WIN.endMs) || this.floats.length || now - this.shake.at < FEEL.shakeMs || Math.round(this.displayScore) !== this.state.score || (this.drag?.moved && now - this.drag.liftAt < FEEL.liftMs + 30) || (this.overlay === 'stamina' && this.meta.stamina < STAMINA_MAX) || (this.overlay === 'levels' && this.mapFling) || (this.overlay === 'yard' && this.yardPage.animating(now))) this.invalidate();
       else this.prebakeSoon();
     });
   }
@@ -1201,7 +1201,7 @@ export class GameApp {
     if (comboArt) this.pop.combo = this.state.combo;
     const details = [...(lines && this.state.combo > 1 && !comboArt ? [`${tx('连消')} ×${this.state.combo}`] : []),
       ...collected.filter(goal => goal.kind !== 'combo').map(goal => `${goal.kind === 'gems' ? tx('星星') : goal.kind === 'color' ? tx(COLOR_NAMES[goal.color ?? 0])
-        : goal.kind === 'crates' ? tx('木箱') : goal.kind === 'bombs' ? tx('炸弹') : tx('薄冰')} +${goal.delta}`)];
+        : goal.kind === 'crates' ? tx('木箱') : goal.kind === 'bombs' ? tx('炸弹') : goal.kind === 'timers' ? tx('定时炸弹') : tx('薄冰')} +${goal.delta}`)];
     if (details.length) this.pop.detail = details.join(' · ');
     if (SHOW_SCORE && this.state.mode === 'endless' && !this.newBestShown && this.bestAtRun > 0 && this.state.score > this.bestAtRun) {
       this.newBestShown = true;
@@ -1212,6 +1212,12 @@ export class GameApp {
     if (starGoal >= 0 && this.gainFx) this.gainFx = { ...this.gainFx, star: true, goalIndex: starGoal };
     if (lines) this.burst(cleared, this.state.combo, cx, cy);
     if (result.hits?.length) { this.dust(result.hits); this.chips(result.hits); }
+    if (result.defused?.length) this.defuseFx(result.defused);
+    if (result.fizzles?.length) {
+      this.fizzleFx(result.fizzles.flatMap(f => f.stones.length ? f.stones : [f.center]));
+      this.shake = { at: now, power: 5 };
+      this.notify(tx('定时炸弹哑火了，周围变成了石块'));
+    }
     if (!lines && this.state.combo > 0 && this.state.level?.comboMisses) this.notify(tx('连消保护：×{0} 没断，下一步要消哦', this.state.combo));
     if (result.blasts?.length) {
       this.blastFx = { at: now, centers: result.blasts };
@@ -1859,6 +1865,7 @@ export class GameApp {
   }
   /** Lab cells: tone 5 steel, 6 crate, 7 cracked crate. Code drawing is the fallback until the art loads. */
   private special(x: number, y: number, size: number, tone: number) {
+    if (tone === STONE - 1) { this.stoneTile(x, y, size); return; }
     const art: PageSprite = tone === STEEL - 1 ? 'tile_steel' : tone === CRATE_CRACKED - 1 ? 'tile_crate_cracked' : 'tile_crate';
     if (this.pageArt.draw(this.ctx, art, x, y, size, size)) return;
     const c = this.ctx, r = { x: x + 1.5, y: y + 1.5, w: size - 3, h: size - 3 }, lw = Math.max(1, size * .05);
@@ -1885,6 +1892,38 @@ export class GameApp {
     }
     c.restore();
   }
+  /** Stone left by a timed bomb (1.3.0): warm cracked rock, never grey metal. Code drawing until the stone art is chosen. */
+  private stoneTile(x: number, y: number, size: number) {
+    const r = { x: x + 1.5, y: y + 1.5, w: size - 3, h: size - 3 }, w = Math.max(1.5, size * .07);
+    if (this.pageArt.draw(this.ctx, 'tile_stone' as PageSprite, x, y, size, size)) return;
+    this.panel(r, '#c9a77c', size * .14, '#ead2ad');
+    this.line(r.x + r.w * .18, r.y + r.h * .08, r.x + r.w * .42, r.y + r.h * .44, '#6b4a2b', w);
+    this.line(r.x + r.w * .42, r.y + r.h * .44, r.x + r.w * .3, r.y + r.h * .7, '#6b4a2b', w);
+    this.line(r.x + r.w * .42, r.y + r.h * .44, r.x + r.w * .84, r.y + r.h * .58, '#6b4a2b', w * .85);
+  }
+  /**
+   * A timed bomb (1.3.0, art C): the stopwatch tile, its red ring shortened to the placements left and a bold digit.
+   * On its last placement the tile shakes and the digit grows and flashes red, so the player sees it in time.
+   */
+  private timerMark(x: number, y: number, size: number, left: number, start: number, now: number) {
+    const c = this.ctx, last = left <= 1, beat = (Math.sin(now / 90) + 1) / 2;
+    c.save();
+    if (last) c.translate(Math.sin(now / 37) * size * .035, Math.cos(now / 53) * size * .02);
+    const crown = size * 121 / 1007;
+    if (!this.pageArt.draw(c, 'tile_timer', x, y - crown, size, size + crown)) {
+      this.panel({ x: x + 1.5, y: y + 1.5, w: size - 3, h: size - 3 }, '#e0452f', size * .14, '#ffd24a');
+      c.beginPath(); c.arc(x + size / 2, y + size / 2, size * .3, 0, Math.PI * 2); c.fillStyle = '#f8e2c6'; c.fill();
+    }
+    // Cover the art's printed three-quarter arc with the cream face colour, then draw the live arc.
+    const cx = x + size * .5, cy = y + size * .5, ring = size * .315, lw = size * .075;
+    c.lineCap = 'round';
+    c.beginPath(); c.arc(cx, cy, ring, 0, Math.PI * 2); c.strokeStyle = '#f2c94c'; c.lineWidth = lw * 1.15; c.stroke();
+    const share = Math.max(0, Math.min(1, left / Math.max(1, start)));
+    c.beginPath(); c.arc(cx, cy, ring, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * share); c.strokeStyle = last ? (beat > .5 ? '#ff2a1a' : '#c4231b') : '#e2412b'; c.lineWidth = lw; c.stroke();
+    const fs = size * (last ? .5 + beat * .1 : .46);
+    this.text(String(left), cx, cy, fs, last && beat > .5 ? '#ff2a1a' : '#a3170f', 'center', 900);
+    c.restore();
+  }
   private bombMark(cx: number, cy: number, size: number) {
     if (this.pageArt.has('mark_bomb')) { this.pageArt.fit(this.ctx, 'mark_bomb', cx, cy, size * .72, size * .72); return; }
     const c = this.ctx; c.save(); c.shadowColor = '#ff7a3a'; c.shadowBlur = size * .2;
@@ -1895,6 +1934,8 @@ export class GameApp {
     for (const cell of piece.cells) this.tile(x + cell.x * size, y + cell.y * size, size, piece.color ?? 0, muted);
     const bomb = piece.bomb && piece.cells[0];
     if (bomb) this.bombMark(x + (bomb.x + .5) * size, y + (bomb.y + .5) * size, size);
+    const timer = piece.timer && piece.cells[0];
+    if (timer) this.timerMark(x + timer.x * size, y + timer.y * size, size, piece.timer!, piece.timer!, 0);
     const star = piece.star && piece.cells[0];
     if (star) {
       const sx = x + (star.x + .5) * size, sy = y + (star.y + .5) * size;
@@ -2137,6 +2178,7 @@ export class GameApp {
   private goalIcon(kind: LevelGoalKind, x: number, y: number, color = 0) {
     const art = this.pageArt, c = this.ctx;
     if (kind === 'color') { this.tile(x - 15, y - 15, 30, color); return; }
+    if (kind === 'timers' && art.fit(c, 'tile_timer', x, y, 32, 34).w) return;
     const sprite: PageSprite = kind === 'gems' ? 'goal_star' : kind === 'lines' ? 'goal_lines' : kind === 'crates' ? 'goal_crate' : kind === 'bombs' ? 'goal_bomb' : kind === 'combo' ? 'goal_combo' : 'goal_star';
     if (art.has(sprite)) { art.fit(c, sprite, x, y, 34, 34); return; }
     if (kind === 'crates') this.special(x - 12, y - 12, 24, CRATE - 1);
@@ -2313,7 +2355,7 @@ export class GameApp {
   }
   private goalName(kind: LevelGoalKind, color?: number) {
     return kind === 'lines' ? tx('消除行列') : kind === 'gems' ? tx('收集星星') : kind === 'color' ? tx('{0}方块', tx(COLOR_NAMES[color ?? 0]))
-      : kind === 'crates' ? tx('打碎木箱') : kind === 'bombs' ? tx('引爆炸弹') : kind === 'combo' ? tx('打出连消') : tx('清除薄冰');
+      : kind === 'crates' ? tx('打碎木箱') : kind === 'bombs' ? tx('引爆炸弹') : kind === 'combo' ? tx('打出连消') : kind === 'timers' ? tx('拆除定时炸弹') : tx('清除薄冰');
   }
   /** Spoken level summary: number and goals. */
   private levelSummary(level = this.levelDefinition!) {
@@ -2336,6 +2378,8 @@ export class GameApp {
       c.save(); c.globalAlpha = .7; this.star(x + side * .8, y + side * .18, size * .055, '#ffffff'); c.restore();
     }
     for (const p of this.state.level!.bombs ?? []) this.bombMark(b.x + (p.x + .5) * size, b.y + (p.y + .5) * size, size);
+    const start = Math.max(2, Math.round(this.levelDefinition?.timerStart ?? TIMER_START));
+    for (const p of this.state.level!.timers ?? []) this.timerMark(b.x + p.x * size, b.y + p.y * size, size, p.left, Math.max(start, p.left), Date.now());
     for (const p of this.state.level!.gems) this.collectibleStar(b.x + (p.x + .5) * size, b.y + (p.y + .5) * size, size, Math.max(0, this.state.board[p.y][p.x] - 1));
   }
   private drawTray(now: number) {
@@ -2834,6 +2878,9 @@ export class GameApp {
     } else if (level.mechanic === 'bombs') {
       for (let i = 0; i < 9; i++) if (i !== 4) this.tile(195 - 42 + (i % 3) * 28, cy - 42 + Math.floor(i / 3) * 28, 28, i % 5);
       this.tile(195 - 14, cy - 14, 28, 3); this.bombMark(195, cy, 28);
+    } else if (level.mechanic === 'timers') {
+      // Lesson: a timed bomb on its last placement → stone if it is not cleared in time.
+      this.timerMark(195 - 70, top, 56, 1, TIMER_START, Date.now()); this.text('→', 195, cy, 26, C.ink, 'center', 800); this.stoneTile(195 + 14, top, 56);
     } else if (level.mechanic === 'steel') [0, 1, 2].forEach(i => this.special(195 - 84 + i * 56, top, 56, STEEL - 1));
     else if (level.mechanic === 'combo') this.outlined(tx('连消 ×3'), 195, cy, 34, C.warn);
     else if (level.mechanic === 'ice') this.goalIcon('ice', 195, cy);
@@ -4551,6 +4598,31 @@ export class GameApp {
         const x = this.board.x + (p.x + .2 + Math.random() * .6) * this.cell, y = this.board.y + (p.y + .95) * this.cell;
         this.particles.push({ x, y, vx: (Math.random() - .5) * 70, vy: -10 - Math.random() * 25, size: 3 + Math.random() * 4, color: '#cfe6ff', born: now, life: 260 + Math.random() * 140, dust: true });
       }
+    }
+    this.particles = this.particles.slice(-200);
+  }
+  /** A defused timed bomb (1.3.0): a ring of gold sparks and red-yellow stripe chips bursting out of its cell. */
+  private defuseFx(cells: Cell[]) {
+    const now = Date.now();
+    for (const p of cells) {
+      const x = this.board.x + (p.x + .5) * this.cell, y = this.board.y + (p.y + .5) * this.cell;
+      for (let i = 0; i < 12; i++) {
+        const a = i / 12 * Math.PI * 2 + Math.random() * .3, v = 110 + Math.random() * 70;
+        this.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, size: 3 + Math.random() * 2.5, color: '#ffd24a', born: now, life: 480 + Math.random() * 160, star: true });
+      }
+      for (let i = 0; i < 6; i++) {
+        const a = -Math.PI / 2 + (Math.random() - .5) * 2.6, v = 80 + Math.random() * 90;
+        this.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, size: this.cell * (.14 + Math.random() * .08), color: i % 2 ? '#e2412b' : '#f2c94c', born: now, life: 560 + Math.random() * 200 });
+      }
+    }
+    this.particles = this.particles.slice(-200);
+  }
+  /** A timed bomb going off: brown stone dust puffs over the blocks that turned to stone. */
+  private fizzleFx(cells: Cell[]) {
+    const now = Date.now();
+    for (const p of cells) for (let i = 0; i < 3; i++) {
+      const x = this.board.x + (p.x + .2 + Math.random() * .6) * this.cell, y = this.board.y + (p.y + .3 + Math.random() * .5) * this.cell;
+      this.particles.push({ x, y, vx: (Math.random() - .5) * 60, vy: -15 - Math.random() * 30, size: 4 + Math.random() * 5, color: '#a58460', born: now, life: 420 + Math.random() * 200, dust: true });
     }
     this.particles = this.particles.slice(-200);
   }

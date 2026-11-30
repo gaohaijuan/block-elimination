@@ -378,5 +378,7 @@ const catalog: readonly string[] = [
   "Decorated {0}/{1}",
   "Timed Bomb",
   "Clear it before the countdown ends, or its area turns to stone",
+  "Defuse timed bombs",
+  "A timed bomb went off: its blocks turned to stone",
 ];
 export default catalog;

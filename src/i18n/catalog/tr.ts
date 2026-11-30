@@ -378,5 +378,7 @@ const catalog: readonly string[] = [
   "Süslendi {0}/{1}",
   "Saatli bomba",
   "Sayaç bitmeden temizle, yoksa çevresi taşa döner",
+  "Bombaları etkisizleştir",
+  "Bomba patladı, bloklar taşa döndü",
 ];
 export default catalog;

@@ -147,6 +147,7 @@ export const PAGE_SPRITES = {
   tile_crate: { file: 'tile_crate.png', w: 139, h: 138 },
   tile_crate_cracked: { file: 'tile_crate_cracked.png', w: 138, h: 140 },
   tile_steel: { file: 'tile_steel.png', w: 138, h: 140 },
+  tile_timer: { file: 'tile_timer.png', w: 139, h: 156 },
   mark_bomb: { file: 'mark_bomb.png', w: 108, h: 133 },
   plate_goal: { file: 'plate_goal.png', w: 701, h: 150, insets: [91, 38, 91, 38] },
   plate_level: { file: 'plate_level.png', w: 488, h: 132, insets: [96, 39, 96, 39] },

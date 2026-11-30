@@ -378,5 +378,7 @@ const catalog: readonly string[] = [
   "飾りつけ {0}/{1}",
   "時限爆弾",
   "カウントが0になる前に消そう。周りが石になるよ",
+  "時限爆弾を解除",
+  "時限爆弾が作動！周りが石になった",
 ];
 export default catalog;

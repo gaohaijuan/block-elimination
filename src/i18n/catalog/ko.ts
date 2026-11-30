@@ -378,5 +378,7 @@ const catalog: readonly string[] = [
   "꾸미기 {0}/{1}",
   "시한폭탄",
   "카운트가 끝나기 전에 지우세요. 주변이 돌로 변해요",
+  "시한폭탄 해체",
+  "시한폭탄이 터져 주변이 돌이 됐어요",
 ];
 export default catalog;

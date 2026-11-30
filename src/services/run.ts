@@ -29,12 +29,13 @@ export function sanitizeRun(value: unknown): SavedRun | null {
     if (!Array.isArray(state.board) || state.board.length !== 8 || !state.board.every((row: unknown) => Array.isArray(row) && row.length === 8 && row.every(v => count(v) && v < 16))) return null;
     if (!Array.isArray(state.pieces) || state.pieces.length < 3 || state.pieces.length > 4) return null;
     if (!state.pieces.every((piece: any) => piece === null || (piece && typeof piece.id === 'string' && Array.isArray(piece.cells) && piece.cells.length > 0 && cells(piece.cells, 5)
-      && (piece.color === undefined || count(piece.color))))) return null;
+      && (piece.color === undefined || count(piece.color)) && (piece.timer === undefined || count(piece.timer))))) return null;
     if (!['seed', 'rng', 'score', 'target', 'combo', 'moves', 'lines', 'batch', 'lastLongBatch', 'refreshes'].every(key => finite(state[key]))) return null;
     if (state.extraSlot !== undefined && !count(state.extraSlot)) return null;
     if (!cells(level.gems, 8) || !cells(level.ice, 8) || !count(level.collectedGems) || !count(level.clearedIce) || !Array.isArray(level.clearedColors) || !level.clearedColors.every(count)) return null;
     if (level.bombs !== undefined && !cells(level.bombs, 8)) return null;
-    if (!['detonated', 'brokenCrates', 'bestCombo', 'comboMisses'].every(key => level[key] === undefined || count(level[key]))) return null;
+    if (level.timers !== undefined && !(cells(level.timers, 8) && level.timers.every((timer: any) => count(timer.left) && timer.left > 0))) return null;
+    if (!['detonated', 'brokenCrates', 'bestCombo', 'comboMisses', 'defused', 'fizzled'].every(key => level[key] === undefined || count(level[key]))) return null;
     if (!['timeRemainingMs', 'timeBonus'].every(key => level[key] === undefined || finite(level[key]))) return null;
     const uses = run.uses ?? {}, grants = run.grants ?? {};
     if (![uses.refresh, uses.rotate, uses.revive, grants.refresh, grants.rotate].every(count)) return null;
