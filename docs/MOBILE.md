@@ -141,7 +141,7 @@ cd android && ./gradlew assembleDebug   # → android/app/build/outputs/apk/debu
 `versionName` 跟 `package.json` 一致,`versionCode` = 主×10000 + 次×100 + 修订。
 
 ## win-orca 重活排队(buildlock,大总管 2026-11-30)
-- win-orca 上的重活(网页构建打包、Capacitor/Gradle、签名、安卓模拟器测试)同一时间只许一个项目做。开始前 `powershell -NoProfile -ExecutionPolicy Bypass -File E:\work\_tools\buildlock.ps1 acquire block-spree`(有人用会每 30 秒等一次),做完不论成败马上 `... release block-spree`,查看 `... status`;锁超过 2 小时算失效,一次重活别超过 2 小时。进程设 BelowNormal,在 Windows 上跑 Gradle 要加 `--max-workers=4`。
+- win-orca 上的重活(网页构建打包、Capacitor/Gradle、签名、安卓模拟器测试)同一时间只许一个项目做。开始前 `powershell -NoProfile -ExecutionPolicy Bypass -File C:\work\_tools\buildlock.ps1 acquire block-spree`(有人用会每 30 秒等一次),做完不论成败马上 `... release block-spree`,查看 `... status`;锁超过 2 小时算失效,一次重活别超过 2 小时。进程设 BelowNormal,在 Windows 上跑 Gradle 要加 `--max-workers=4`。
 - 方块消除的网页构建、Gradle、单测冒烟都在 252(Linux)上跑,不占 win-orca,不用排队。**在 win-orca 上的只有签名**:`scripts/windows/sign-release.ps1 -Version <x.y.z> -Code <versionCode> -Expect <未签名 AAB SHA-256 前 16 位>`,脚本里 acquire/release 用 try/finally 包住、BelowNormal。
 - 只读查看、改代码、252 上的测试不用排队。
 - 252 里的重活限量(nice 19、并行 4、夜里跑)和 win-orca 签名排队:**2026-11-30 夜主人解除**(251 已关,资源够用),按正常速度跑;签名脚本里的锁保留无妨。照旧:不在主人桌面弹窗口;用完的浏览器、模拟器、后台进程关掉;真玩在红米上抽样。
@@ -152,9 +152,14 @@ cd android && ./gradlew assembleDebug   # → android/app/build/outputs/apk/debu
 - 跑完立刻关浏览器、dev server、子进程,不留常驻。卡了先看 /home/dev/memlog/。
 - 默认并发:tuner `--parallel` 不超过 4(tools/tuner.json `parallel: 4`,别再传 16);出关/体检脚本(author-campaign --redo、audit-campaign、author-variants)最多 4 个子进程(环境变量 HEAVY_PARALLEL 可调小);Playwright 冒烟一律单浏览器单页面顺序跑(workers=1)。
 
+## Windows 路径(大总管 2026-12-01:E 盘清空,项目只放 C 盘)
+- 上传密钥:`C:\Vault\TengdaGames-PlayUpload\com.tengdagames.blockspree`(E:\Vault 的整份副本;密码文件 passphrase.dpapi 照用)。`scripts/windows/sign-release.ps1` 已改用它。
+- 安卓 SDK:`C:\Android\sdk`(红米用 `C:\Android\sdk\platform-tools\adb.exe`)。方块消除的 Gradle 构建在 252 上跑(`android/local.properties` 的 sdk.dir 指 252 本机 /home/dev/toolchains/android-sdk),不用 Windows 的 SDK。
+- 签名用的 JDK 在 `C:\work\android\jdk\jdk-17.0.21+9`;构建锁 `C:\work\_tools\buildlock.ps1`(C:\work 现在链到 E:\work,搬完改成真文件夹,路径不变)。
+
 ## 桌面试玩快捷方式(Windows)
 - 只有玩家看得见的改动(内容版、界面改动)出包时才更新桌面试玩;只放文件、不开窗口(大总管 2026-11-30)。
-- 快捷方式「方块消除 <版本>」是 Edge 应用模式打开 `C:\work\block-builds\<版本>\index.html`;**图标一律用 X1**(11-30 夜起;M1 备份 blockspree_m1.ico):`E:\work\block-builds\blockspree.ico`(由 `E:\work\block-spree-store-upload\icon_512_x1.png` 生成,16/24/32/48/64/128/256)。
+- 快捷方式「方块消除 <版本>」是 Edge 应用模式打开 `C:\work\block-builds\<版本>\index.html`;**图标一律用 S2**(1.1.9 起,用户 12-01;X1 备份 blockspree_x1.ico、M1 备份 blockspree_m1.ico):`C:\work\block-builds\blockspree.ico`(由 store/icon/icon_1024.png 生成,16/24/32/48/64/128/256)。
 - 换版本用 `scripts/windows/desktop-shortcut.ps1 -Old <旧> -New <新>`:改参数、设图标、改名、`ie4uinit -show` 刷新,核对其它快捷方式没动。
 - 没有 Windows exe;以后若出 exe,内嵌图标也用这个 ico。
 
