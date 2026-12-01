@@ -1,0 +1,25 @@
+Subject: one finished, fully decorated clay courtyard garden seen from a high three-quarter top-down view, for the "decorate the yard" page of our casual block puzzle game Block Spree. This is the dream end picture a player earns by spending coins over weeks, so it must look rich, harmonious and premium, like a hand-crafted diorama a designer composed as one artwork, never a set of loose props dropped on empty ground.
+
+Layout: keep the attached reference's structure, a terraced oval walled garden on three levels. Bottom: the entry court behind a tiled-roof arched gate. Middle left: the flower garden terrace. Middle right: the water garden with a small arched bridge over a stream that falls from a little rock waterfall into a koi pond. Top terrace: a round pavilion with a swing and a tea corner, the crowning feature. Clay stairs join the levels.
+
+Build it from about ten big, clearly separated scene groups, each one a complete little scene that reads on its own and also belongs to the whole (they will later be unlocked one at a time, so each group must have a clear footprint and must not be tangled with its neighbours):
+1. The outer wall: one continuous ring of cream stone wall with planter tops and climbing vines around the whole garden.
+2. The arched gate house at the bottom with its lantern and steps.
+3. The entry court: a curving stepping-stone path with a pair of cube-glass lamp posts and low hedges.
+4. A cosy rest corner in the entry court: striped awning bench with block-colour cushions, a mailbox and a cube flower box.
+5. A big shade tree with a ring bench around its trunk.
+6. The flower garden terrace: raised beds of tulips and daisies in block colours, a rose arch and a little greenhouse.
+7. The water garden: rock waterfall, stream, koi pond with lily pads, and a small arched wooden bridge (little bridge and flowing water).
+8. A bamboo water wheel and stepping stones across the stream.
+9. The pavilion terrace: round terracotta-roof pavilion with a swing, lanterns and bunting in block colours.
+10. The tea corner beside the pavilion: low table, cube stools, teapot.
+
+Look and material: soft matte 3D clay like the attached Block Spree pictures (thick rounded clay, edges smoothed by a fingertip, gentle light from the top left, soft contact shadows, warm peach and cream ground, sage and moss greens, terracotta roofs). The game's five block colours (red, yellow, green, blue, purple) appear as accents everywhere: cushions, flower pots, lantern glass, koi, bunting, cube-shaped planters, a few clay cubes as garden ornaments, so it is clearly the Block Spree garden. The quality bar is the attached Candy House shop picture: dense, finished, every corner considered, rich small details, depth from overlapping layers, no empty patches of plain ground.
+
+Composition: portrait canvas 1024 x 1536. The garden is one framed island seen whole, filling the canvas from edge to edge with a little breathing room; the eye travels from the gate at the bottom to the crowning feature at the top. Balanced masses left and right, one clear focal point per area, paths that connect every area.
+
+Hard rules:
+- No text, letters, numbers, signs with writing, UI, buttons, coins, progress bars or clouds over any part of the garden: the whole garden is visible and finished.
+- No characters or animals other than koi fish and maybe one small bird.
+- Not a flat map and not a side view: the same high three-quarter view as the attached reference.
+- Chunky clay shapes only, no thin lines, no outline strokes, no photo texture.
