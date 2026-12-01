@@ -9,7 +9,7 @@ import { LEVELS } from '../src/core/levels.ts';
 import { advanceLevelTime, createLevel, getLevelTimeBonus, getLevelTimeRemaining } from '../src/core/game.ts';
 
 // The npm entry keeps its old name, but the shipped campaign is now unlimited.
-assert.equal(LEVELS.length, 200);
+assert.equal(LEVELS.length, 230);
 for (const definition of LEVELS) {
   assert.equal(definition.timeLimitSeconds, null, `${definition.id}: every campaign level is unlimited`);
   const state = createLevel(definition.id);
