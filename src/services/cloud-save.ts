@@ -121,6 +121,26 @@ export function decide(local: Saves, cloud: CloudCopy | null, device?: string): 
   return progressOf(cloud.saves) > progressOf(local) || walletConflict(local, cloud, device) ? 'offer' : 'upload';
 }
 
+/**
+ * Two copies in conflict (two phones committed from the same copy; Play keeps both until told which one stays): the text
+ * the cloud keeps. A copy this install wrote is only its history (its saves are on the phone and are compared next), so
+ * the other one stays. Otherwise the one further along (the later on a tie) stays, with every store order only the other
+ * copy has granted onto it (withLedger, as a restore does), so neither phone's paid coins are lost — not even for a third
+ * phone that sees both, nor after a reinstall changed this install's name (Codex review 12-01, #3: the plugin used to keep
+ * the copy further along and drop the other phone's 600-coin order).
+ */
+export function settleConflict(a: string, b: string, device?: string): string {
+  const copyA = readCopy(a), copyB = readCopy(b);
+  if (!copyA || !copyB || isFresh(copyB.saves)) return copyA || !copyB ? a : b;
+  if (isFresh(copyA.saves)) return b;
+  const mineA = !!device && copyA.dev === device, mineB = !!device && copyB.dev === device;
+  if (mineA !== mineB) return mineA ? b : a;
+  const progressA = progressOf(copyA.saves), progressB = progressOf(copyB.saves);
+  const [keep, text, drop] = progressB > progressA || (progressB === progressA && copyB.at > copyA.at) ? [copyB, b, copyA] : [copyA, a, copyB];
+  const saves = withLedger(keep, drop.saves);
+  return saves === keep.saves ? text : JSON.stringify({ ...keep, saves });
+}
+
 /** How long after a write the cloud is read again to confirm it still holds that copy (createCloudSync). */
 export const CONFIRM_MS = 15_000;
 
@@ -128,8 +148,14 @@ export const CONFIRM_MS = 15_000;
 export type CloudPlugin = {
   status(): Promise<{ available: boolean; signedIn: boolean }>;
   signIn(): Promise<{ signedIn: boolean }>;
-  /** `conflict`: two phones had committed; the plugin kept the copy another install wrote (`data`) and dropped `other`. */
-  read(options?: { device?: string }): Promise<{ data: string; progress?: number; modified?: number; conflict?: boolean; other?: string }>;
+  /**
+   * `conflict`: two phones had committed from the same copy. With `conflictId` both copies (`data`, `other`) are still in
+   * Play, unresolved: the sync settles them (settleConflict) and calls resolve(). Without it (preview stand-ins, plugins
+   * before 1.2.2) the plugin already kept `data` and dropped `other`.
+   */
+  read(options?: { device?: string }): Promise<{ data: string; progress?: number; modified?: number; conflict?: boolean; conflictId?: string; other?: string }>;
+  /** Settles the conflict read() returned with `data` as the one saved game (rejected if it is no longer the open one). */
+  resolve?(options: { conflictId: string; data: string; progress: number; description: string }): Promise<void>;
   /** `expected`: the saved game's text as last read or written ("" for none); the write is refused ("changed") if it holds anything else. */
   write(options: { data: string; progress: number; description: string; expected?: string }): Promise<void>;
 };
@@ -223,7 +249,17 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
     if (stopped || !state.signedIn) return false;
     state.busy = true; changed();
     let data: string, conflict = false;
-    try { const answer = await plugin.read(device ? { device } : {}); data = answer.data ?? ''; conflict = answer.conflict === true; state.failed = false; }
+    try {
+      const answer = await plugin.read(device ? { device } : {});
+      data = answer.data ?? ''; conflict = answer.conflict === true;
+      // Both copies of a conflict: the one kept (or merged) goes back to Play before anything is compared (review #3).
+      if (conflict && answer.conflictId && plugin.resolve) {
+        data = settleConflict(data, answer.other ?? '', device);
+        const kept = readCopy(data);
+        await plugin.resolve({ conflictId: answer.conflictId, data, progress: kept ? progressOf(kept.saves) : 0, description: kept ? options.describe(kept.saves) : '' });
+      }
+      state.failed = false;
+    }
     catch { state.failed = true; state.busy = false; changed(); return false; }
     state.busy = false;
     if (stopped) return false;

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CAMPAIGN_STORAGE_KEY } from '../src/services/campaign.ts';
+import { CAMPAIGN_STORAGE_KEY, sanitizeCampaign } from '../src/services/campaign.ts';
 import { ECONOMY_STORAGE_KEY, sanitizeEconomy } from '../src/services/economy.ts';
 import { closePurchase, grantPurchase } from '../src/services/purchases.ts';
-import { BEST_SCORE_KEY, createCloudSync, decide, isFresh, progressOf, readCopy, withLedger, type CloudCopy, type CloudPlugin, type Saves } from '../src/services/cloud-save.ts';
+import { BEST_SCORE_KEY, createCloudSync, decide, isFresh, progressOf, readCopy, settleConflict, withLedger, type CloudCopy, type CloudPlugin, type Saves } from '../src/services/cloud-save.ts';
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `level-${String(i + 1).padStart(2, '0')}`);
 const saves = (levels: number, coins = 0, best = 0): Saves => ({
@@ -494,4 +494,41 @@ test('a read that met a conflict (the plugin kept the other phone\'s copy) is co
   assert.equal(await sync.flush(), false);
   assert.equal(writes.length, 0);
   assert.equal(sync.state().offer?.kind, 'differs', 'asked, both wallets shown');
+});
+
+test('a conflict comes with both copies: the sync keeps one, grants it the other\'s paid orders, then resolves (Codex review 12-01, #3)', async () => {
+  // A: 4 levels, 50 coins. B: 1 level, 650 coins, 600 of them a paid order (finished, product on record).
+  const walletB = { ...JSON.parse(withWallet(1, 650)[ECONOMY_STORAGE_KEY]!), purchases: { tokens: ['order-B'], products: { 'order-B': 'coins_600' }, noAds: false, superPack: false } };
+  const a = JSON.stringify({ v: 1, at: 2, dev: 'A', ledger: 2, saves: withWallet(4, 50) });
+  const b = JSON.stringify({ v: 1, at: 3, dev: 'B', ledger: 2, saves: { ...withWallet(1, 650), [ECONOMY_STORAGE_KEY]: JSON.stringify(walletB) } });
+  let stored = '', open = true;
+  const resolved: { conflictId: string; data: string; progress: number }[] = [], writes: string[] = [], replaced: Saves[] = [];
+  const plugin: CloudPlugin = {
+    status: async () => ({ available: true, signedIn: true }),
+    signIn: async () => ({ signedIn: true }),
+    read: async () => open ? { data: a, other: b, conflict: true, conflictId: 'c-1' } : { data: stored },
+    resolve: async options => { assert.ok(open, 'resolved once'); resolved.push(options); stored = options.data; open = false; },
+    write: async options => { writes.push(options.data); stored = options.data; },
+  };
+  // A new install C (a third phone, or either phone reinstalled under a new name): neither copy is its own.
+  const sync = createCloudSync(plugin, { read: () => ({}), replace: s => { replaced.push(s); } }, { held: () => false, describe: () => '', onChange() {}, delayMs: 5, device: 'C' });
+  await sync.start();
+  assert.equal(resolved.length, 1);
+  assert.equal(resolved[0].conflictId, 'c-1');
+  const kept = readCopy(resolved[0].data)!, wallet = sanitizeEconomy(kept.saves[ECONOMY_STORAGE_KEY]!);
+  assert.equal(sanitizeCampaign(kept.saves[CAMPAIGN_STORAGE_KEY]!).completed.length, 4, 'the copy further along stays');
+  assert.equal(wallet.coins, 650, 'B\'s paid 600 granted onto A\'s 50');
+  assert.ok(wallet.purchases.tokens.includes('order-B'), 'the order on record, never paid again');
+  assert.equal(resolved[0].progress, progressOf(kept.saves));
+  assert.equal(replaced.length, 1, 'C restores what the cloud kept');
+  assert.equal(sanitizeEconomy(replaced[0][ECONOMY_STORAGE_KEY]!).coins, 650);
+  assert.equal(writes.length, 0);
+  // A copy this phone wrote is its history (its saves are on the phone, compared next): the other phone's stays as is.
+  assert.equal(settleConflict(a, b, 'A'), b);
+  assert.equal(settleConflict(a, b, 'B'), a);
+  // Nothing to grant (the dropped copy's orders are on the kept one): the kept copy is unchanged.
+  assert.equal(settleConflict(a, JSON.stringify({ v: 1, at: 9, dev: 'B', saves: withWallet(1, 900) })), a);
+  // A copy that is empty or not ours never wins over a real one.
+  assert.equal(settleConflict('', a), a);
+  assert.equal(settleConflict(a, 'junk'), a);
 });

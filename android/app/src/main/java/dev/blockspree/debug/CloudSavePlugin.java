@@ -9,18 +9,17 @@ import com.google.android.gms.games.PlayGames;
 import com.google.android.gms.games.PlayGamesSdk;
 import com.google.android.gms.games.SnapshotsClient;
 import com.google.android.gms.games.snapshot.Snapshot;
+import com.google.android.gms.games.snapshot.SnapshotContents;
 import com.google.android.gms.games.snapshot.SnapshotMetadataChange;
 import java.io.IOException;
-import org.json.JSONException;
-import org.json.JSONObject;
 import java.nio.charset.StandardCharsets;
 
 /**
  * Cloud save through Google Play Games Services (docs/MOBILE.md「云存档」): one saved game holding the game's progress
  * saves as text. It works only in a build that carries a Play Games project id (store-release.json playGamesProjectId,
  * release builds only) for a player signed in to Play Games; otherwise every call says so and the game keeps its local
- * save. Conflicts between devices are resolved here by a fixed rule (read()) and then compared by the game, never by
- * Play's progress-only policy (Codex retests of 0.9.4 and 0.9.6).
+ * save. Conflicts between devices go to the game with both copies and are settled with what it chooses (read(), resolve()),
+ * never by Play's progress-only policy (Codex retests of 0.9.4 and 0.9.6, review 12-01 #3).
  */
 @CapacitorPlugin(name = "CloudSave")
 public class CloudSavePlugin extends Plugin {
@@ -71,17 +70,22 @@ public class CloudSavePlugin extends Plugin {
     }
 
     /**
+     * A conflict read() handed to the game, until the game settles it with resolve(). Only the latest is kept; one
+     * from before the app restarted is gone and simply comes back at the next read (Play keeps it until resolved).
+     */
+    private volatile SnapshotsClient.SnapshotConflict pending = null;
+
+    /**
      * The saved game: { data: "" when there is none yet, progress, modified (ms) }. Conflicts are never left to Play's
-     * automatic policy (which keeps the higher progress and drops the other phone's wallet): when two phones committed
-     * from the same copy, the copy another install wrote is kept (this phone's own copy is still in its local storage)
-     * and returned with conflict: true and the dropped copy as `other`; the game then compares it with this phone
-     * (src/services/cloud-save.ts), only after Play confirms the resolution. `device`: this install's name, as written in
-     * each copy's "dev".
+     * automatic policy (which keeps the higher progress and drops the other phone's wallet), nor settled here: when two
+     * phones committed from the same copy, both copies come back unresolved as { conflict: true, conflictId, data,
+     * other }, and the game (src/services/cloud-save.ts settleConflict) chooses or merges them, wallets and orders
+     * included, then calls resolve() with what the cloud keeps (Codex review 12-01, #3: a third phone lost one phone's
+     * paid order because this plugin had already kept the other copy by progress).
      */
     @PluginMethod
     public void read(PluginCall call) {
         if (!ready || getActivity() == null) { call.reject("unavailable"); return; }
-        String device = call.getString("device", "");
         SnapshotsClient snapshots = PlayGames.getSnapshotsClient(getActivity());
         snapshots.open(NAME, true, SnapshotsClient.RESOLUTION_POLICY_MANUAL).addOnCompleteListener(task -> {
             if (!task.isSuccessful()) { call.reject(message(task.getException())); return; }
@@ -91,25 +95,13 @@ public class CloudSavePlugin extends Plugin {
                 if (result.isConflict()) {
                     SnapshotsClient.SnapshotConflict conflict = result.getConflict();
                     Snapshot a = conflict.getSnapshot(), b = conflict.getConflictingSnapshot();
-                    String textA = text(a), textB = text(b);
-                    boolean mineA = !device.isEmpty() && device.equals(devOf(textA)), mineB = !device.isEmpty() && device.equals(devOf(textB));
-                    boolean keepB = mineA != mineB ? mineA : b.getMetadata().getProgressValue() > a.getMetadata().getProgressValue();
-                    Snapshot keep = keepB ? b : a;
-                    out.put("data", keepB ? textB : textA);
-                    out.put("other", keepB ? textA : textB);
+                    out.put("data", text(a));
+                    out.put("other", text(b));
                     out.put("conflict", true);
-                    out.put("progress", keep.getMetadata().getProgressValue());
-                    out.put("modified", keep.getMetadata().getLastModifiedTimestamp());
-                    // Answered only once Play has settled it: a failed resolution, or a newer conflict that arrived
-                    // meanwhile, is reported as a failed read (nothing is written; the next sync reads and settles again).
-                    snapshots.resolveConflict(conflict.getConflictId(), keep).addOnCompleteListener(done -> {
-                        if (!done.isSuccessful()) { call.reject(message(done.getException())); return; }
-                        SnapshotsClient.DataOrConflict<Snapshot> settled = done.getResult();
-                        if (settled == null || settled.isConflict()) { call.reject("conflict"); return; }
-                        snapshots.discardAndClose(settled.getData());
-                        call.resolve(out);
-                    });
-                    return;
+                    out.put("conflictId", conflict.getConflictId());
+                    out.put("progress", a.getMetadata().getProgressValue());
+                    out.put("modified", a.getMetadata().getLastModifiedTimestamp());
+                    pending = conflict;
                 } else {
                     Snapshot snapshot = result.getData();
                     try {
@@ -125,14 +117,38 @@ public class CloudSavePlugin extends Plugin {
         });
     }
 
+    /**
+     * Settles the conflict read() returned: { conflictId, data, progress, description } becomes the one saved game.
+     * Rejected "stale" when that conflict is no longer the one held (the game reads again), "conflict" when a newer one
+     * arrived meanwhile (left for the next read).
+     */
+    @PluginMethod
+    public void resolve(PluginCall call) {
+        String id = call.getString("conflictId"), data = call.getString("data");
+        Long progress = call.getLong("progress");
+        if (!ready || getActivity() == null) { call.reject("unavailable"); return; }
+        SnapshotsClient.SnapshotConflict conflict = pending;
+        if (conflict == null || id == null || data == null || !id.equals(conflict.getConflictId())) { call.reject("stale"); return; }
+        pending = null;
+        SnapshotsClient snapshots = PlayGames.getSnapshotsClient(getActivity());
+        SnapshotContents contents = conflict.getResolutionSnapshotContents();
+        contents.writeBytes(data.getBytes(StandardCharsets.UTF_8));
+        SnapshotMetadataChange change = new SnapshotMetadataChange.Builder()
+            .setDescription(call.getString("description", "Block Spree"))
+            .setProgressValue(progress == null ? 0 : progress)
+            .build();
+        snapshots.resolveConflict(id, conflict.getSnapshot().getMetadata().getSnapshotId(), change, contents).addOnCompleteListener(done -> {
+            if (!done.isSuccessful()) { call.reject(message(done.getException())); return; }
+            SnapshotsClient.DataOrConflict<Snapshot> settled = done.getResult();
+            if (settled == null || settled.isConflict()) { call.reject("conflict"); return; }
+            snapshots.discardAndClose(settled.getData());
+            call.resolve();
+        });
+    }
+
     private static String text(Snapshot snapshot) throws IOException {
         byte[] bytes = snapshot.getSnapshotContents().readFully();
         return bytes == null ? "" : new String(bytes, StandardCharsets.UTF_8);
-    }
-
-    /** The install that wrote a copy (its "dev"), or "" for none or not ours. */
-    private static String devOf(String data) {
-        try { return new JSONObject(data).optString("dev", ""); } catch (JSONException e) { return ""; }
     }
 
     /**
