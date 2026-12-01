@@ -2037,8 +2037,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      1720,
-      2450
+      2210,
+      3150
     ],
     "maxTimeBonus": 0
   },
@@ -2055,8 +2055,8 @@
     "maxMoves": 300,
     "starScores": [
       0,
-      940,
-      1340
+      930,
+      1330
     ],
     "maxTimeBonus": 0
   },
