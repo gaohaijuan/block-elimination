@@ -3186,8 +3186,9 @@ export class GameApp {
     if (!granted) {
       if (!hasPurchase(this.economy, purchase.token)) return false;
       // Granted before and still unfinished in Play: on record as open (saved) before it is finished, so a failed
-      // finish can never let it age out of the ledger (orders granted by 0.9.1 or earlier were never marked open).
-      const reopened = def.consumable || !purchase.acknowledged ? reopenPurchase(this.economy, purchase.token) : null;
+      // finish can never let it age out of the ledger (orders granted by 0.9.1 or earlier were never marked open), and
+      // with its product (granted before 1.0.3), so a restore of an older copy can still grant it (Codex review #4).
+      const reopened = reopenPurchase(this.economy, purchase.token, def.id, def.consumable || !purchase.acknowledged);
       if (reopened) { const before = this.economy; if (!this.saveEconomy(reopened)) { this.economy = before; return false; } }
       return true;
     }

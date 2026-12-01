@@ -206,12 +206,15 @@ try {
   await page.waitForTimeout(80);
   assert.equal(await coins(), legacyCoins, 'not paid again');
   assert.deepEqual((await saved()).purchases.open, ['granted-by-0.8.8'], 'on disk as open while its finish failed');
+  // …with its product, saved before finishing: a restore of a copy from before it can grant it again (Codex review #4).
+  assert.equal((await saved()).purchases.products?.['granted-by-0.8.8'], 'coins_600', 'its product on record');
   assert.equal(await page.evaluate(() => window.__billing.open.length), 1, 'still unfinished in Play');
   await tap('restore');
   await page.waitForFunction(() => window.__billing.open.length === 0);
   await page.waitForTimeout(80);
   assert.equal(await coins(), legacyCoins, 'still not paid again');
   assert.equal((await saved()).purchases.open, undefined, 'closed once finished');
+  assert.equal((await saved()).purchases.products?.['granted-by-0.8.8'], 'coins_600', 'still named once finished');
 
   // 7. Settings also offers Restore purchases when the store is real.
   await tap('close');

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CAMPAIGN_STORAGE_KEY, sanitizeCampaign } from '../src/services/campaign.ts';
 import { ECONOMY_STORAGE_KEY, sanitizeEconomy } from '../src/services/economy.ts';
-import { closePurchase, grantPurchase } from '../src/services/purchases.ts';
+import { closePurchase, grantPurchase, reopenPurchase } from '../src/services/purchases.ts';
 import { BEST_SCORE_KEY, createCloudSync, decide, isFresh, progressOf, readCopy, settleConflict, withLedger, type CloudCopy, type CloudPlugin, type Saves } from '../src/services/cloud-save.ts';
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `level-${String(i + 1).padStart(2, '0')}`);
@@ -531,4 +531,25 @@ test('a conflict comes with both copies: the sync keeps one, grants it the other
   // A copy that is empty or not ours never wins over a real one.
   assert.equal(settleConflict('', a), a);
   assert.equal(settleConflict(a, 'junk'), a);
+});
+
+test('801 granted an order, a later version consumed it, then a backup from before the purchase is restored: the paid coins stay (Codex review 12-01, #4)', () => {
+  // 801's ledger: the token only (no open list, no product), 650 coins = 50 + the 600 bought.
+  const before = withWallet(3, 50);
+  const shipped = sanitizeEconomy({ ...JSON.parse(withWallet(3, 650)[ECONOMY_STORAGE_KEY]!), purchases: { tokens: ['t-801'], noAds: false, superPack: false } });
+  // After the upgrade Play lists it unfinished with its product: recorded (open, named) before it is consumed, then closed.
+  const recorded = reopenPurchase(shipped, 't-801', 'coins_600')!;
+  assert.deepEqual(recorded.purchases.open, ['t-801']);
+  assert.equal(recorded.purchases.products?.['t-801'], 'coins_600');
+  const consumed = closePurchase(recorded, 't-801')!;
+  assert.equal(reopenPurchase(consumed, 't-801', 'coins_600', false), null, 'nothing more to record');
+  const phone: Saves = { ...withWallet(3, 650), [ECONOMY_STORAGE_KEY]: JSON.stringify(consumed) };
+  const restored = sanitizeEconomy(withLedger(copy(before), phone)[ECONOMY_STORAGE_KEY]!);
+  assert.equal(restored.coins, 650, 'the 600 paid is granted onto the backup\'s 50');
+  assert.ok(restored.purchases.tokens.includes('t-801'), 'and never paid a third time');
+  // An acknowledged one-time order (No Ads) is only named, not reopened.
+  const noAds = sanitizeEconomy({ ...sanitizeEconomy(null), purchases: { tokens: ['na'], noAds: true, superPack: false } });
+  const named = reopenPurchase(noAds, 'na', 'no_ads', false)!;
+  assert.equal(named.purchases.open, undefined);
+  assert.equal(named.purchases.products?.['na'], 'no_ads');
 });
