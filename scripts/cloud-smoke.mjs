@@ -119,6 +119,19 @@ try {
   await page.waitForFunction(() => window.__game?.campaignProgress?.completed.length === 8, null, { timeout: 8000 });
   assert.deepEqual(await progress(page), { levels: 8, coins: 900 });
   await page.close();
+  // …and a level under way on this phone stays behind: the page leaving for the restore writes nothing back, so the
+  // restarted game continues the cloud's (here: no level under way), and the cloud keeps it (Codex review 12-01, #2:
+  // the old page's pause/destroy saved its level-1 run over the restored one, and it went up to the cloud).
+  page = await open({ local: saves(0, 20), cloud: saves(0, 650) });
+  await page.waitForFunction(() => window.__game.hits.some(h => h.id === 'cloudRestore'));
+  await page.evaluate(id => { const g = window.__game; g.overlay = null; g.startLevel(id); g.saveRun(); }, LEVELS[0].id);
+  assert.ok(await page.evaluate(() => localStorage.getItem('wood-blocks.run.v1')), 'a level under way on the phone');
+  await page.evaluate(() => window.__game.options.cloudSave.acceptOffer());
+  await page.waitForFunction(() => window.__game?.economy?.coins === 650 && !window.__game.booting, null, { timeout: 8000 });
+  await page.waitForTimeout(400);
+  assert.equal(await page.evaluate(() => localStorage.getItem('wood-blocks.run.v1')), null, 'the restore did not keep the old level under way');
+  assert.equal(JSON.parse((await cloudOf(page)).data).saves['wood-blocks.run.v1'] ?? null, null, 'the cloud kept its copy');
+  await page.close();
 
   // 4. Signed out: the settings row signs in, then syncs on a tap.
   page = await open({ local: saves(2, 20), signedIn: false });

@@ -18,8 +18,15 @@ import { AGE_KEY, createAdGate } from '../services/ad-eligibility';
 const SEARCH = STORE_BUILD ? '' : location.search;
 /** Cloud save sync (created below, before the game): every progress save that changes something tells it. */
 let cloudSync: CloudSync | null = null;
+/**
+ * A cloud restore has put its saves on the phone and the page is restarting on them: this page (its pause, destroy and
+ * timers) writes nothing more, so its level under way cannot go back over the restored one, nor up to the cloud (Codex
+ * review 12-01, #2).
+ */
+let restoring = false;
 /** Stores a progress save; only a real change is written and reported to the cloud save. False: it could not be stored. */
 function putSave(key: string, value: string | null) {
+  if (restoring) return true;
   try {
     if (localStorage.getItem(key) === value) return true;
     if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value);
@@ -292,6 +299,7 @@ const cloudDevice = cloudPlugin && (() => {
 if (cloudPlugin) cloudSync = createCloudSync(cloudPlugin, {
   read: () => Object.fromEntries(PROGRESS_SAVE_KEYS.map(key => { try { return [key, localStorage.getItem(key)]; } catch { return [key, null]; } })),
   replace(saves) {
+    restoring = true;
     try {
       for (const key of PROGRESS_SAVE_KEYS) { const value = saves[key]; if (typeof value === 'string') localStorage.setItem(key, value); else localStorage.removeItem(key); }
       sessionStorage.setItem(CLOUD_RESTORED_KEY, '1');

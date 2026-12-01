@@ -96,6 +96,26 @@ test('sync: a cloud further along is offered; keeping the phone overwrites it, c
   assert.equal(keep.writes.length, 1, 'kept the phone: uploaded over the cloud');
 });
 
+test('after a restore the leaving page uploads nothing: its pause and destroy saves stay off the cloud (Codex review 12-01, #2)', async () => {
+  const h = harness(saves(8, 650), saves(3, 20));
+  await h.sync.start();
+  h.sync.acceptOffer();
+  assert.equal(h.replaced.length, 1);
+  // The old page's lifecycle saves its level under way (it never saw the restore) and the page goes to the background.
+  h.setPhone(saves(3, 20)); h.sync.changed(); await wait(40);
+  assert.equal(await h.sync.flush(), false);
+  assert.equal(await h.sync.declineOffer(), false);
+  h.sync.acceptOffer();
+  assert.equal(h.writes.length, 0, 'nothing went up over the restored cloud');
+  assert.equal(h.replaced.length, 1, 'restored once');
+  // The same for a reinstall restored by itself.
+  const auto = harness(saves(7, 300), {});
+  await auto.sync.start();
+  auto.setPhone(saves(0, 5)); auto.sync.changed(); await wait(40);
+  assert.equal(await auto.sync.flush(), false);
+  assert.equal(auto.writes.length, 0);
+});
+
 test('sync: never winds the cloud back by itself', async () => {
   const h = harness(saves(6), saves(6));
   await h.sync.start();

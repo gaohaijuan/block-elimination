@@ -164,6 +164,15 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
   let offered: CloudCopy | null = null, timer: ReturnType<typeof setTimeout> | null = null, keepPhone = false, cloudProgress = 0;
   /** The cloud's text as this phone last read it (and compared it) or wrote it; null: unknown. */
   let seen: string | null = null;
+  /** The saves were replaced (the page restarts on them): this sync is over; it reads and writes nothing more (review #2). */
+  let stopped = false;
+  const replace = (saves: Saves) => {
+    stopped = true;
+    if (timer) clearTimeout(timer);
+    if (check) clearTimeout(check);
+    timer = null; check = null;
+    store.replace(saves);
+  };
   const changed = () => { try { options.onChange(); } catch { /* Drawing must not break syncing. */ } };
   /**
    * One sync at a time; one asked for while another waits to start is that same one. `checking`: only read and compare
@@ -171,6 +180,7 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
    */
   let chain: Promise<unknown> = Promise.resolve(), waiting: Promise<boolean> | null = null, waitingCheck = false;
   const queue = (checking = false) => {
+    if (stopped) return Promise.resolve(false);
     if (waiting) { if (!checking) waitingCheck = false; return waiting; }
     waitingCheck = checking;
     const run = chain.then(() => { waiting = null; return sync(waitingCheck); });
@@ -191,7 +201,7 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
   };
   /** Writes the phone's saves over `over` (the cloud's text just read, which this phone has seen). */
   const write = async (over: string) => {
-    if (!state.signedIn || options.held() || state.offer) return false;
+    if (stopped || !state.signedIn || options.held() || state.offer) return false;
     const saves = store.read(), progress = progressOf(saves);
     // Never wind the cloud back past what it holds, unless the player chose to keep this phone's saves.
     if (isFresh(saves) || (progress < cloudProgress && !keepPhone)) return false;
@@ -210,12 +220,13 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
    * compares: restore, offer, upload or nothing.
    */
   async function sync(checking: boolean): Promise<boolean> {
-    if (!state.signedIn) return false;
+    if (stopped || !state.signedIn) return false;
     state.busy = true; changed();
     let data: string, conflict = false;
     try { const answer = await plugin.read(device ? { device } : {}); data = answer.data ?? ''; conflict = answer.conflict === true; state.failed = false; }
     catch { state.failed = true; state.busy = false; changed(); return false; }
     state.busy = false;
+    if (stopped) return false;
     const cloud = readCopy(data);
     cloudProgress = cloud && !isFresh(cloud.saves) ? progressOf(cloud.saves) : 0;
     // After a conflict the kept copy is compared even if this phone saw it: the other copy was dropped meanwhile.
@@ -227,7 +238,7 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
     // The check after a write only reads (Codex retest of 1.0.4: it wrote again over another phone's spend, and over a
     // stale cache again and again): what an ordinary sync would write or restore is left to the next ordinary sync.
     if (checking && (action === 'upload' || action === 'restore')) { changed(); return false; }
-    if (action === 'restore' && cloud) { store.replace(withLedger(cloud, local)); return false; }
+    if (action === 'restore' && cloud) { replace(withLedger(cloud, local)); return false; }
     seen = data;
     if (action === 'offer' && cloud) {
       offered = cloud;
@@ -258,12 +269,12 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
       return state.signedIn;
     },
     changed() {
-      if (!state.signedIn || options.held() || state.offer) return;
+      if (stopped || !state.signedIn || options.held() || state.offer) return;
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => { void upload(); }, delay);
     },
     async flush() { return state.signedIn && !state.offer ? upload() : false; },
-    acceptOffer() { if (offered) store.replace(withLedger(offered, store.read())); },
+    acceptOffer() { if (offered && !stopped) replace(withLedger(offered, store.read())); },
     // The player chose this phone over the copy offered (`seen`): written over it, unless the cloud changed again since.
     async declineOffer() { state.offer = null; offered = null; keepPhone = true; changed(); return upload(); },
   };
