@@ -1,0 +1,5 @@
+Image 1 is the finished clay garden of our casual block puzzle game Block Spree (the base picture). Image 2 is another design of a garden in the same style.
+
+Repaint image 1 with exactly ONE change: replace the arched gate house at the bottom centre (about 23%-73% of the width, 73%-97% of the height), now a terracotta-roof arch with a lantern and steps with the grand gate from image 2: a terracotta-roof arch between two stone pillars with lanterns, wide steps and flower planters. Rebuild it to fit exactly the same footprint, terrace shape, ground level, size and camera angle as the part it replaces in image 1, so it sits naturally in image 1's garden.
+
+Everything else in image 1 must stay exactly as it is: the same layout, outer wall, terraces, stairs, paths, all other areas and objects, colours, lighting, framing and canvas size (portrait 1024 x 1536). Keep the soft matte 3D clay look of image 1, with the five block colours (red, yellow, green, blue, purple) as accents. No text, letters or numbers anywhere.

@@ -1,0 +1,5 @@
+Image 1 is the finished clay garden of our casual block puzzle game Block Spree (the base picture). Image 2 is another design of a garden in the same style.
+
+Repaint image 1 with exactly ONE change: replace the water garden on the middle right (about 50%-92% of the width, 25%-48% of the height), now the rock waterfall, the water wheel, the koi pond and the small arched bridge with the watermill cottage from image 2: a little terracotta-roof mill house with a turning water wheel beside a winding stream with koi and a small wooden bridge. Rebuild it to fit exactly the same footprint, terrace shape, ground level, size and camera angle as the part it replaces in image 1, so it sits naturally in image 1's garden.
+
+Everything else in image 1 must stay exactly as it is: the same layout, outer wall, terraces, stairs, paths, all other areas and objects, colours, lighting, framing and canvas size (portrait 1024 x 1536). Keep the soft matte 3D clay look of image 1, with the five block colours (red, yellow, green, blue, purple) as accents. No text, letters or numbers anywhere.
