@@ -146,6 +146,12 @@ cd android && ./gradlew assembleDebug   # → android/app/build/outputs/apk/debu
 - 只读查看、改代码、252 上的测试不用排队。
 - 252 里的重活限量(nice 19、并行 4、夜里跑)和 win-orca 签名排队:**2026-11-30 夜主人解除**(251 已关,资源够用),按正常速度跑;签名脚本里的锁保留无妨。照旧:不在主人桌面弹窗口;用完的浏览器、模拟器、后台进程关掉;真玩在红米上抽样。
 
+## 252 内存:重活一次只跑一个(大总管 2026-12-01,基准 01)
+- 252 曾因内存打满(WSL 32GB 上限)让主人电脑整机瘫痪。整个 252 同一时间只跑 1 个重活:game-tuner 体检、无头浏览器批量截图/冒烟、网页构建打包、大批量图片处理;单测和小改动不算。
+- 开跑前看可用内存 `awk '/MemAvailable/{print $2/1048576}' /proc/meminfo`,低于 8GB 就等别人跑完。
+- 跑完立刻关浏览器、dev server、子进程,不留常驻。卡了先看 /home/dev/memlog/。
+- 默认并发:tuner `--parallel` 不超过 4(tools/tuner.json `parallel: 4`,别再传 16);出关/体检脚本(author-campaign --redo、audit-campaign、author-variants)最多 4 个子进程(环境变量 HEAVY_PARALLEL 可调小);Playwright 冒烟一律单浏览器单页面顺序跑(workers=1)。
+
 ## 桌面试玩快捷方式(Windows)
 - 只有玩家看得见的改动(内容版、界面改动)出包时才更新桌面试玩;只放文件、不开窗口(大总管 2026-11-30)。
 - 快捷方式「方块消除 <版本>」是 Edge 应用模式打开 `C:\work\block-builds\<版本>\index.html`;**图标一律用 X1**(11-30 夜起;M1 备份 blockspree_m1.ico):`E:\work\block-builds\blockspree.ico`(由 `E:\work\block-spree-store-upload\icon_512_x1.png` 生成,16/24/32/48/64/128/256)。
