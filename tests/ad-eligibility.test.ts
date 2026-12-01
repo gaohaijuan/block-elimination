@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AGE_BANDS, ageOn, createAdGate, eligibility, readAge, type AgeRecord } from '../src/services/ad-eligibility.ts';
-import { createAdMobRewarded, createAdMobSession, type ConsentPlugin } from '../src/services/admob.ts';
+import { createAdMobRewarded, createAdMobSession, type ConsentPlugin, type ConsentState } from '../src/services/admob.ts';
 
 const day = new Date(2026, 10, 28); // 28 November 2026
 const band = (b: AgeRecord['band']): AgeRecord => ({ v: 2, band: b, at: 0 });
@@ -150,4 +150,41 @@ test('session: under 18 the consent request is tagged under age, no form shows, 
       assert.equal(session.allowed(), false);
     }
   }
+});
+
+test('session: under 18, a consent update that failed with nothing stored allowing ads starts nothing; it retries and goes on once UMP answers (Codex review 12-01, #5)', async () => {
+  for (const band of ['under13', 'teen'] as const) {
+    const log: string[] = [];
+    const unknown = { ok: false, status: 'UNKNOWN', canRequestAds: false, privacyOptions: false };
+    let update: ConsentState | 'throw' = unknown, stored: ConsentState = { ...unknown, ok: true };
+    const consent: ConsentPlugin = {
+      cached: async () => stored, update: async () => { log.push('update'); if (update === 'throw') throw new Error('bridge'); return update; },
+      showIfRequired: async () => { log.push('form'); return stored; }, showPrivacyOptions: async () => stored, reset: async () => stored,
+      configure: async ({ treatment: t }) => { log.push(`configure ${t}`); return { ok: true, rating: t === 'child' ? 'G' : 'T', treatment: t === 'child' ? 'CHILD' : 'UNSPECIFIED' }; },
+    };
+    const plugin = { initialize: async () => { log.push('initialize'); }, prepareRewardVideoAd: async () => { log.push('prepare'); }, showRewardVideoAd: async () => ({}), addListener: () => ({ remove() {} }) };
+    const session = createAdMobSession(plugin as never, consent, true, { gate: () => ({ ads: true, treatment: 'child', band, analytics: false, reason: band }) });
+    await assert.rejects(session.start());
+    assert.equal(await createAdMobRewarded(plugin as never, 'unit', true, session).request('coins'), 'unavailable');
+    assert.ok(!log.some(step => /configure|initialize|prepare|form/.test(step)), `${band}: nothing set, started or loaded (${log.join(' | ')})`);
+    assert.equal(session.allowed(), false);
+    assert.equal(session.blocked(), false, 'not a refusal: retried');
+    // The bridge itself failing, and the SDK remembering nothing: the same.
+    update = 'throw';
+    await assert.rejects(session.start());
+    assert.ok(!log.some(step => /initialize/.test(step)));
+    // A failed update with a stored state that allows ads (an earlier launch): goes on.
+    stored = { ok: true, status: 'NOT_REQUIRED', canRequestAds: true, privacyOptions: false };
+    await session.start();
+    assert.ok(log.includes('initialize'), `${band}: started on the stored state`);
+    assert.equal(session.allowed(), true);
+  }
+  // A successful update goes on for under-18s even without consent (studio rule), as before.
+  const log: string[] = [];
+  const no = { ok: true, status: 'REQUIRED', canRequestAds: false, privacyOptions: true };
+  const consent: ConsentPlugin = { cached: async () => no, update: async () => no, showIfRequired: async () => no, showPrivacyOptions: async () => no, reset: async () => no,
+    configure: async () => { log.push('configure'); return { ok: true, rating: 'G', treatment: 'CHILD' }; } };
+  const session = createAdMobSession({ initialize: async () => { log.push('initialize'); }, prepareRewardVideoAd: async () => {}, showRewardVideoAd: async () => ({}), addListener: () => ({ remove() {} }) } as never, consent, true, { gate: () => ({ ads: true, treatment: 'child', band: 'teen', analytics: false, reason: 'teen' }) });
+  await session.start();
+  assert.ok(log.includes('initialize'));
 });

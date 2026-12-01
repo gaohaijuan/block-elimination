@@ -132,8 +132,14 @@ export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin |
     let s = await step(`consent.update${region ? ` region=${region}` : ''}${child ? ' underAge' : ''}`, () => consent.update({ ...(region ? { debugGeography: region } : {}), ...(child ? { underAgeOfConsent: true } : {}) }), debug?.fail === 'update');
     remember(s);
     // Under 18: no form, and ads go on without consent (the CHILD treatment keeps them non-personalised; in the EEA
-    // Google serves limited ads), as the studio rule says (07 §2–3).
-    if (child) { refused = false; log('consent: under age, no form'); await sdk(); return; }
+    // Google serves limited ads), as the studio rule says (07 §2–3) — once UMP has answered. An update that failed with
+    // nothing stored that allows ads is not an answer: no ads this time, retried on the next ad (Codex review 12-01, #5:
+    // both under-18 bands went configure → initialize → load on ok=false, UNKNOWN, canRequestAds=false).
+    if (child) {
+      refused = false;
+      if (!s?.ok && !s?.canRequestAds) { log('ads blocked: under age, consent update failed, nothing stored allows ads'); throw new Error('consent'); }
+      log('consent: under age, no form'); await sdk(); return;
+    }
     if (s?.ok) s = await step('consent.form', () => consent.showIfRequired(), debug?.fail === 'form');
     remember(s);
     if (!s?.canRequestAds) {
@@ -177,7 +183,7 @@ export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin |
   };
   return {
     start,
-    allowed: () => { const now = gate(); return now.ads && (now.treatment === 'child' || (!!last?.canRequestAds && !refused)); },
+    allowed: () => { const now = gate(); return now.ads && (now.treatment === 'child' ? !!(last?.ok || last?.canRequestAds) : !!last?.canRequestAds && !refused); },
     blocked: () => refused,
     privacyRequired: () => !!last?.privacyOptions,
     async showPrivacyOptions() {
