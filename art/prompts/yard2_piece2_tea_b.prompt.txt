@@ -1,0 +1,5 @@
+Image 1 is a walled garden plot of our casual block puzzle game Block Spree, still empty inside. Image 2 is a finished garden in the same style.
+
+Repaint image 1 with exactly ONE change: in the right third of the oval paved terrace at the top (beside where a pavilion would stand; keep its centre-left empty), build the round table under a big rainbow parasol with clay cube stools from image 2, standing on image 1's own ground. Fill the whole right third of the top terrace: the tea setting is big and close to the viewer, with a flowering shrub, potted flowers and a low hedge around it, so almost no bare paving is left in that third. Nothing may spill outside that spot.
+
+Everything else in image 1 must stay exactly as it is: the whole wall, gate and outside greenery, the terraces, inner retaining walls, stairs, the stepping-stone path, and every other part of the plot, which stays EMPTY (no other furniture, plants, water or decorations). Same framing, camera angle, lighting, soft matte 3D clay look and canvas size (portrait 1024 x 1536), with the five block colours (red, yellow, green, blue, purple) as accents. No text, letters or numbers anywhere.
