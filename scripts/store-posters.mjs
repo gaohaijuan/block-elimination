@@ -280,7 +280,9 @@ async function capture(lang, dir) {
   }
   // 3. The level map, a player some way in.
   if (want(3)) {
-    await page.evaluate(() => { const g = window.__game; g.goHome(); g.overlay = null; g.openLevels(); g.invalidate(); });
+    // No level under way (an earlier scene leaves one playing): the map then shows the player's next level (94) and
+    // its button says so, instead of continuing the scene before.
+    await page.evaluate(() => { const g = window.__game; g.state.status = 'lost'; g.goHome(); g.overlay = null; g.openLevels(); g.invalidate(); });
     await settle(page); await page.screenshot({ path: shots[3] = path.join(dir, 'raw-3.png') });
   }
   // 4. A booster at work: the bulldozer clearing the bottom rows of a crowded board (its toast hidden, 大总管 12-01).
