@@ -191,47 +191,64 @@ async function capture(lang, dir) {
   // 6. Timed bombs (1.3.0): one on its last placement (red ring flashing), a stone where another went off, and the hand
   // bringing the block that completes its line (a real drag). Placements that clear nothing let the counts run down.
   if (want(6)) {
-    const find = () => page.evaluate(() => {
-      const g = window.__game, st = g.state;
-      if (st.status !== 'playing') return 'over';
-      const urgent = (st.level.timers ?? []).filter(t => t.left === 1);
-      if (!urgent.length || !st.board.flat().some(v => v === 9) || st.board.flat().filter(Boolean).length < 24) return null;
-      if (!st.pieces.every(p => !p || [...Array(64).keys()].some(k => window.__fits(st.board, p, k % 8, Math.floor(k / 8))))) return null;
-      // The poster needs the timed bomb in plain view: clear of the hand (which comes up from below the dragged block),
-      // preferably its row completed from the side and high on the board.
-      const saves = [];
-      for (const m of window.__moves().filter(m => m.cells >= 2 && m.lines >= 1)) {
-        const piece = st.pieces[m.index], b = st.board.map(row => row.slice()); piece.cells.forEach(c => { b[m.y + c.y][m.x + c.x] = 1; });
-        const w = Math.max(...piece.cells.map(c => c.x)) + 1, h = Math.max(...piece.cells.map(c => c.y)) + 1, fingerX = m.x + w / 2, bottom = m.y + h;
-        for (const t of urgent) {
-          const row = b[t.y].every(Boolean), column = b.every(r => r[t.x]);
-          if (!(row || column) || t.y > 6) continue;
-          // The hand covers the cells from the block's lower half down, about two columns wide.
-          if (t.y >= bottom - 1 && Math.abs(t.x + .5 - fingerX) < 2) continue;
-          saves.push({ ...m, score: (row ? 3 : 0) + (6 - t.y) + Math.min(3, Math.abs(t.x + .5 - fingerX)) });
-        }
-      }
-      return saves.sort((a, b) => b.score - a.score)[0] ?? null;
-    });
+    // 大总管 12-01: the timed bombs are the subject — two of them, in the middle-lower board with one cell between, the
+    // one on its last move flashing; only three stones, together (one bomb that went off) as the contrast.
     // Level 205 must be open; the map scene after this one shows the player at 94 again.
     const progress = ids => page.evaluate(ids => { const g = window.__game; g.saveCampaign({ ...g.campaignProgress, completed: ids }); }, ids);
     await progress(LEVELS.slice(0, timerLevel.number - 1).map(l => l.id));
-    for (let attempt = 0; attempt < 120 && !shots[6]; attempt++) {
-      await startPlay(page, timerLevel);
-      let target = null;
-      for (let step = 0; step < 60 && !target; step++) {
-        const found = await find();
-        if (found === 'over') break;
-        if (found) { target = found; break; }
-        const before = await page.evaluate(() => window.__game.state.moves); await fill(page, 1);
-        if (await page.evaluate(b => window.__game.state.moves === b, before)) {
-          const moved = await page.evaluate(() => { const g = window.__game, m = window.__moves(); if (!m.length || g.state.status !== 'playing') return false; g.commit(m[Math.floor(Math.random() * m.length)]); return true; });
-          if (!moved) break;
-        }
-        await page.waitForTimeout(350);
+    // A natural game almost never shows two bombs on the board, one small stone patch and a save for the urgent one at
+    // the same moment (300 games: none). So the board is played for real, then arranged in the running game: the two
+    // bombs in the middle-lower board one cell apart, three stones together near the top (one bomb gone off), and the
+    // urgent bomb's row left open exactly where a block in the tray fits; the drag and the frame are real.
+    const stage = () => page.evaluate(() => {
+      const g = window.__game, st = g.state, rnd = () => 1 + Math.floor(Math.random() * 5);
+      if (st.status !== 'playing') return null;
+      const row = 5, timers = [{ x: 2, y: row, left: 1 }, { x: 4, y: row, left: 4 }];
+      for (let i = 0; i < 3; i++) {
+        const piece = st.pieces[i];
+        if (!piece) continue;
+        const w = Math.max(...piece.cells.map(c => c.x)) + 1, h = Math.max(...piece.cells.map(c => c.y)) + 1;
+        const bottom = piece.cells.filter(c => c.y === h - 1).map(c => c.x);
+        if (w > 3 || h > 3 || bottom.length < 2) continue;
+        const px = 8 - w, py = row - (h - 1);
+        const cells = piece.cells.map(c => ({ x: px + c.x, y: py + c.y }));
+        if (cells.some(c => c.x <= 4 && c.y === row)) continue;
+        const b = st.board.map(r => r.map(v => (v === 9 ? 0 : v)));
+        for (let x = 0; x < 8; x++) b[row][x] = cells.some(c => c.x === x && c.y === row) ? 0 : (b[row][x] >= 1 && b[row][x] <= 5 ? b[row][x] : rnd());
+        for (const c of cells) b[c.y][c.x] = 0;
+        // No other line may be one block from full by accident, and the piece must not complete anything but the row.
+        for (const [x, y] of [[5, 1], [6, 1], [6, 2]]) b[y][x] = 9;
+        for (const t of timers) if (!(b[t.y][t.x] >= 1 && b[t.y][t.x] <= 5)) b[t.y][t.x] = rnd();
+        st.board = b; st.level.timers = timers.map(t => ({ ...t }));
+        return { index: i, x: px, y: py };
       }
-      if (process.env.POSTER_DEBUG) console.error('timer', attempt, JSON.stringify(target));
-      if (!target) continue;
+      return null;
+    });
+    for (let attempt = 0; attempt < 40 && !shots[6]; attempt++) {
+      // Each restart spends stamina; keep it topped up so every attempt really starts the level.
+      await page.evaluate(() => { const g = window.__game; g.meta.stamina = 5; g.state.status = 'lost'; });
+      await startPlay(page, timerLevel);
+      // Real moves first: a lived-in, colourful board of about 24–30 blocks.
+      for (let step = 0; step < 14; step++) {
+        if (await page.evaluate(() => window.__game.state.board.flat().filter(Boolean).length >= 26)) break;
+        const before = await page.evaluate(() => window.__game.state.moves); await fill(page, 1);
+        if (await page.evaluate(b => window.__game.state.moves === b, before)) break;
+      }
+      await page.waitForTimeout(600);
+      const target = await stage();
+      const ok = target && await page.evaluate(t => {
+        const g = window.__game, st = g.state, piece = st.pieces[t.index];
+        if (!window.__fits(st.board, piece, t.x, t.y)) return false;
+        const b = st.board.map(r => r.slice()); piece.cells.forEach(c => { b[t.y + c.y][t.x + c.x] = 1; });
+        const rows = b.filter(r => r.every(Boolean)).length, cols = [...Array(8).keys()].filter(x => b.every(r => r[x])).length;
+        // A colourful board: four colours or more, none over 40%.
+        const colours = st.board.flat().filter(v => v >= 1 && v <= 5), counts = [1, 2, 3, 4, 5].map(c => colours.filter(v => v === c).length);
+        if (counts.filter(Boolean).length < 4 || Math.max(...counts) > colours.length * .4) return false;
+        return rows === 1 && cols === 0 && b[5].every(Boolean) && st.pieces.every(p => !p || [...Array(64).keys()].some(k => window.__fits(st.board, p, k % 8, Math.floor(k / 8))));
+      }, target);
+      if (process.env.POSTER_DEBUG) console.error('timer', attempt, JSON.stringify(target), ok, await page.evaluate(() => [window.__game.state.level?.id, window.__game.state.status, window.__game.state.board.flat().filter(Boolean).length]));
+      if (!ok) continue;
+      await page.evaluate(() => { const g = window.__game; g.particles = []; g.invalidate(); g.draw(); });
       await settle(page);
       const geo = await page.evaluate(({ index }) => {
         const g = window.__game, c = document.querySelector('canvas').getBoundingClientRect(), s = g.slots[index], piece = g.state.pieces[index];

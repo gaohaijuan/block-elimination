@@ -17,7 +17,8 @@
    "拖动方块，填满整行！",
    "230 个烧脑关卡！",
    "好用道具助你过关！",
-   "赢星星，开宝箱！"
+   "赢星星，开宝箱！",
+   "新玩法：定时炸弹！"
   ]
  },
  "zh-Hant": {
@@ -27,7 +28,8 @@
    "拖動方塊，填滿整行！",
    "230 個燒腦關卡！",
    "好用道具助你過關！",
-   "贏星星，開寶箱！"
+   "贏星星，開寶箱！",
+   "新玩法：定時炸彈！"
   ]
  },
  "ja": {
@@ -37,7 +39,8 @@
    "ブロックで<br>列をうめよう！",
    "頭を使う<br>230ステージ！",
    "便利なアイテムで<br>突破！",
-   "星を集めて<br>宝箱を開けよう！"
+   "星を集めて<br>宝箱を開けよう！",
+   "新登場：時限爆弾！"
   ]
  },
  "ko": {
@@ -47,7 +50,8 @@
    "블록을 끌어 줄을 채워요!",
    "머리 쓰는 230개 레벨!",
    "든든한 아이템으로 클리어!",
-   "별을 모아 상자를 열어요!"
+   "별을 모아 상자를 열어요!",
+   "신규: 시한폭탄!"
   ]
  },
  "es": {
@@ -57,7 +61,8 @@
    "¡Arrastra bloques y llena líneas!",
    "¡230 niveles ingeniosos!",
    "¡Potenciadores que te ayudan a ganar!",
-   "¡Gana estrellas y abre cofres!"
+   "¡Gana estrellas y abre cofres!",
+   "¡Nuevo: bombas de tiempo!"
   ]
  },
  "pt-BR": {
@@ -67,7 +72,8 @@
    "Arraste blocos e complete linhas!",
    "230 fases desafiadoras!",
    "Reforços que ajudam a vencer!",
-   "Ganhe estrelas e abra baús!"
+   "Ganhe estrelas e abra baús!",
+   "Novo: bombas-relógio!"
   ]
  },
  "fr": {
@@ -77,7 +83,8 @@
    "Glisse les blocs, remplis les lignes !",
    "230 niveaux astucieux !",
    "Des bonus pour t'aider à gagner !",
-   "Gagne des étoiles, ouvre des coffres !"
+   "Gagne des étoiles, ouvre des coffres !",
+   "Nouveau : bombes à retardement !"
   ]
  },
  "de": {
@@ -87,7 +94,8 @@
    "Blöcke ziehen, Reihen füllen!",
    "230 knifflige Level!",
    "Praktische Booster helfen dir!",
-   "Sterne sammeln, Truhen öffnen!"
+   "Sterne sammeln, Truhen öffnen!",
+   "Neu: Zeitbomben!"
   ]
  },
  "it": {
@@ -97,7 +105,8 @@
    "Trascina i blocchi, riempi le linee!",
    "230 livelli ingegnosi!",
    "Potenziamenti che ti aiutano a vincere!",
-   "Guadagna stelle, apri forzieri!"
+   "Guadagna stelle, apri forzieri!",
+   "Novità: bombe a tempo!"
   ]
  },
  "ru": {
@@ -107,7 +116,8 @@
    "Тащи блоки, заполняй линии!",
    "230 хитрых уровней!",
    "Бустеры помогут победить!",
-   "Получай звёзды, открывай сундуки!"
+   "Получай звёзды, открывай сундуки!",
+   "Новинка: бомбы с таймером!"
   ]
  },
  "tr": {
@@ -117,7 +127,8 @@
    "Blokları sürükle, sıraları doldur!",
    "230 zekâ dolu seviye!",
    "Güçlendiriciler kazanmana yardım eder!",
-   "Yıldız kazan, sandık aç!"
+   "Yıldız kazan, sandık aç!",
+   "Yeni: Saatli bombalar!"
   ]
  },
  "id": {
@@ -127,7 +138,8 @@
    "Geser balok, penuhi barisnya!",
    "230 level asah otak!",
    "Booster praktis bantu kamu menang!",
-   "Kumpulkan bintang, buka peti!"
+   "Kumpulkan bintang, buka peti!",
+   "Baru: Bom waktu!"
   ]
  },
  "th": {
@@ -137,7 +149,8 @@
    "ลากบล็อก เติมให้เต็มแถว!",
    "230 ด่านสุดท้าทาย!",
    "ไอเทมช่วยให้ชนะง่ายขึ้น!",
-   "สะสมดาว เปิดหีบสมบัติ!"
+   "สะสมดาว เปิดหีบสมบัติ!",
+   "ใหม่: ระเบิดเวลา!"
   ]
  },
  "vi": {
@@ -147,7 +160,8 @@
    "Kéo khối, lấp đầy hàng!",
    "230 màn chơi thử thách!",
    "Vật phẩm giúp bạn chiến thắng!",
-   "Nhận sao, mở rương!"
+   "Nhận sao, mở rương!",
+   "Mới: Bom hẹn giờ!"
   ]
  }
 }
