@@ -39,7 +39,8 @@ public class HapticsPlugin extends Plugin {
             // Without amplitude control (the Redmi's plain motor, user 2026-11-29: "no vibration") every buzz runs at the
             // one fixed strength, and a 12-35 ms pulse ends before such a motor spins up: the phone logged them, nobody felt
             // them. Those phones get pulses long enough to feel, kept apart by length.
-            boolean plain = !vibrator.hasAmplitudeControl();
+            // hasAmplitudeControl is API 26; Android 7.x (API 24/25, our minSdk) throws NoSuchMethodError on it (Codex review 12-01).
+            boolean plain = Build.VERSION.SDK_INT < 26 || !vibrator.hasAmplitudeControl();
             if ("win".equals(kind)) wave(plain ? new long[] { 0, 70, 80, 120 } : new long[] { 0, 60, 70, 90 }, new int[] { 0, 210, 0, 255 });
             else if ("big".equals(kind)) once(plain ? 90 : 70, 255);
             else if ("clear".equals(kind)) once(plain ? 60 : 45, 230);
