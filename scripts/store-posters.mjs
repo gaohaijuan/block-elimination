@@ -35,6 +35,8 @@ const only = arg('--only')?.split(',');
 const TEXT = JSON.parse(readFileSync(new URL('./store-poster-text.json', import.meta.url), 'utf8'));
 const COMBO_FRAMES = [200, 300, 400, 500], COMBO_FRAME = Number(arg('--combo-frame') ?? 200);
 const BOOSTER_FRAMES = [200, 240, 280], BOOSTER_FRAME = Number(arg('--booster-frame') ?? 240);
+// Store order (大总管 12-01, 1.3.0): combo, drag, timed bombs, map, booster; the three-star win (scene 5) is no longer used.
+const ORDER = [1, 2, 6, 3, 4];
 const VIEW = { width: 405, height: 593 }, SCALE = 8 / 3, BAND = 1920 - Math.round(593 * SCALE);
 await buildAll();
 const server = serve(0); await once(server, 'listening');
@@ -45,6 +47,8 @@ const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIG
 // bulldozer on 64 (bombs). Colour-goal levels are avoided: their supply leans to one colour.
 const playIndex = LEVELS.findIndex((level, i) => i >= 30 && level.mechanic === 'crates'), playLevel = LEVELS[playIndex];
 const dragLevel = LEVELS[69], boosterLevel = LEVELS[63];
+// Timed bombs (1.3.0) on level 205: timed bombs only, so they are the subject.
+const timerLevel = LEVELS.find(level => level.number === 205);
 
 /** In-page helpers: real moves by the game's own rules (commit), preferring ones that clear or fill. */
 const HELPERS = `
@@ -184,6 +188,79 @@ async function capture(lang, dir) {
       }
     }
   }
+  // 6. Timed bombs (1.3.0): one on its last placement (red ring flashing), a stone where another went off, and the hand
+  // bringing the block that completes its line (a real drag). Placements that clear nothing let the counts run down.
+  if (want(6)) {
+    const find = () => page.evaluate(() => {
+      const g = window.__game, st = g.state;
+      if (st.status !== 'playing') return 'over';
+      const urgent = (st.level.timers ?? []).filter(t => t.left === 1);
+      if (!urgent.length || !st.board.flat().some(v => v === 9) || st.board.flat().filter(Boolean).length < 24) return null;
+      if (!st.pieces.every(p => !p || [...Array(64).keys()].some(k => window.__fits(st.board, p, k % 8, Math.floor(k / 8))))) return null;
+      // The poster needs the timed bomb in plain view: clear of the hand (which comes up from below the dragged block),
+      // preferably its row completed from the side and high on the board.
+      const saves = [];
+      for (const m of window.__moves().filter(m => m.cells >= 2 && m.lines >= 1)) {
+        const piece = st.pieces[m.index], b = st.board.map(row => row.slice()); piece.cells.forEach(c => { b[m.y + c.y][m.x + c.x] = 1; });
+        const w = Math.max(...piece.cells.map(c => c.x)) + 1, h = Math.max(...piece.cells.map(c => c.y)) + 1, fingerX = m.x + w / 2, bottom = m.y + h;
+        for (const t of urgent) {
+          const row = b[t.y].every(Boolean), column = b.every(r => r[t.x]);
+          if (!(row || column) || t.y > 6) continue;
+          // The hand covers the cells from the block's lower half down, about two columns wide.
+          if (t.y >= bottom - 1 && Math.abs(t.x + .5 - fingerX) < 2) continue;
+          saves.push({ ...m, score: (row ? 3 : 0) + (6 - t.y) + Math.min(3, Math.abs(t.x + .5 - fingerX)) });
+        }
+      }
+      return saves.sort((a, b) => b.score - a.score)[0] ?? null;
+    });
+    // Level 205 must be open; the map scene after this one shows the player at 94 again.
+    const progress = ids => page.evaluate(ids => { const g = window.__game; g.saveCampaign({ ...g.campaignProgress, completed: ids }); }, ids);
+    await progress(LEVELS.slice(0, timerLevel.number - 1).map(l => l.id));
+    for (let attempt = 0; attempt < 120 && !shots[6]; attempt++) {
+      await startPlay(page, timerLevel);
+      let target = null;
+      for (let step = 0; step < 60 && !target; step++) {
+        const found = await find();
+        if (found === 'over') break;
+        if (found) { target = found; break; }
+        const before = await page.evaluate(() => window.__game.state.moves); await fill(page, 1);
+        if (await page.evaluate(b => window.__game.state.moves === b, before)) {
+          const moved = await page.evaluate(() => { const g = window.__game, m = window.__moves(); if (!m.length || g.state.status !== 'playing') return false; g.commit(m[Math.floor(Math.random() * m.length)]); return true; });
+          if (!moved) break;
+        }
+        await page.waitForTimeout(350);
+      }
+      if (process.env.POSTER_DEBUG) console.error('timer', attempt, JSON.stringify(target));
+      if (!target) continue;
+      await settle(page);
+      const geo = await page.evaluate(({ index }) => {
+        const g = window.__game, c = document.querySelector('canvas').getBoundingClientRect(), s = g.slots[index], piece = g.state.pieces[index];
+        const w = Math.max(...piece.cells.map(p => p.x)) + 1, h = Math.max(...piece.cells.map(p => p.y)) + 1;
+        return { left: c.left + g.offsetX, top: c.top + g.offsetY, scale: g.scale, slot: { x: s.x + s.w / 2, y: s.y + s.h / 2 }, board: g.board, cell: g.cell, w, h };
+      }, target);
+      const px = (x, y) => [geo.left + x * geo.scale, geo.top + y * geo.scale];
+      const fx = geo.board.x + (target.x + geo.w / 2) * geo.cell, fy = geo.board.y + (target.y + geo.h / 2 + .35) * geo.cell;
+      await page.mouse.move(...px(geo.slot.x, geo.slot.y)); await page.mouse.down();
+      await page.mouse.move(...px((geo.slot.x + fx) / 2, (geo.slot.y + fy) / 2), { steps: 6 });
+      await page.mouse.move(...px(fx, fy), { steps: 6 });
+      const hit = await page.evaluate(t => { const gh = window.__game.ghost; return !!gh && gh.x === t.x && gh.y === t.y && gh.index === t.index; }, target);
+      if (hit) {
+        await page.waitForTimeout(450);
+        // The clock held on a moment of the last-move flash (bright red, digit large) with the tile barely shaken.
+        await page.evaluate(() => {
+          window.__realNow = Date.now; let t = Math.ceil(Date.now() / 10) * 10;
+          while (!(Math.sin(t / 90) > .97 && Math.abs(Math.sin(t / 37)) < .25)) t += 1;
+          Date.now = () => t; window.__game.draw();
+        });
+        await page.screenshot({ path: shots[6] = path.join(dir, 'raw-6.png') });
+        await page.evaluate(() => { Date.now = window.__realNow; });
+        const [hx, hy] = px(fx, fy);
+        shots.hand6 = { x: hx * SCALE, y: hy * SCALE };
+      }
+      await page.mouse.up(); await page.waitForTimeout(300);
+    }
+    await progress(LEVELS.slice(0, playIndex).map(l => l.id));
+  }
   // 3. The level map, a player some way in.
   if (want(3)) {
     await page.evaluate(() => { const g = window.__game; g.goHome(); g.overlay = null; g.openLevels(); g.invalidate(); });
@@ -229,7 +306,7 @@ async function compose(lang, dir, shots) {
   const own = existsSync(`${fontDir}/${lang}.woff2`) ? `@font-face{font-family:Title;font-weight:900;src:url(data:font/woff2;base64,${readFileSync(`${fontDir}/${lang}.woff2`).toString('base64')})}` : '';
   const fontCss = own + (existsSync(`${fontDir}/nunito.css`) ? readFileSync(`${fontDir}/nunito.css`, 'utf8').replace(/url\((nunito-\d+\.woff2)\)/g, (_, f) => `url(data:font/woff2;base64,${readFileSync(path.join(fontDir, f)).toString('base64')})`) : '');
   const page = await browser.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
-  for (const [n, file] of Object.entries(shots)) {
+  for (const [n, file] of Object.entries(shots).filter(([key]) => /^\d+$/.test(key))) {
     const shot = 'data:image/png;base64,' + readFileSync(file).toString('base64');
     await page.setContent(`<!doctype html><html><head><style>${fontCss}
       html,body{margin:0;width:1080px;height:1920px;overflow:hidden}
@@ -243,6 +320,7 @@ async function compose(lang, dir, shots) {
     </style></head><body>
       <div class="band"><h1 data-one="${text.titles[n - 1].includes('<br>') ? '' : text.titles[n - 1].replace(/"/g, '&quot;')}">${twoLines(text.titles[n - 1])}</h1></div>
       <div class="shot"><img src="${shot}"></div>
+      ${shots[`hand${n}`] ? `<img class="fx" src="${await sprite('tutorial_hand')}" style="left:${Math.round(shots[`hand${n}`].x - 50)}px;top:${Math.round(BAND + shots[`hand${n}`].y - 6)}px;width:150px;height:192px;filter:drop-shadow(0 8px 8px rgba(110,44,18,.35))">` : ''}
       ${(await Promise.all((DRESS[n] ?? []).map(async d => `<img class="fx" src="${await sprite(d.sprite)}" style="left:${d.x}px;top:${d.y}px;width:${d.w}px;height:${d.h}px;transform:rotate(${d.r ?? 0}deg);filter:drop-shadow(0 6px 6px rgba(110,44,18,.3))">`))).join('')}
       <script>document.body.dataset.ready = '1';</script></body></html>`);
     await page.waitForFunction(() => document.body.dataset.ready === '1', null, { timeout: 8000 }).catch(() => undefined);
@@ -258,7 +336,8 @@ async function compose(lang, dir, shots) {
       }
       while (size > 48 && (h.scrollWidth > 960 || h.getBoundingClientRect().height > Math.min(band - 70, size * 1.04 * 2 + 4))) { size -= 2; h.style.fontSize = size + 'px'; }
     }, BAND);
-    await page.screenshot({ path: path.join(dir, `P${n}_1080x1920.png`) });
+    const place = ORDER.indexOf(Number(n));
+    await page.screenshot({ path: path.join(dir, place >= 0 ? `P${place + 1}_1080x1920.png` : `unused-${n}_1080x1920.png`) });
   }
   await page.close();
 }
