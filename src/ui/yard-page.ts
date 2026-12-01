@@ -40,6 +40,8 @@ const REWARD_ICON: Record<InventoryKind | 'stamina', PageSprite> = { hint: 'icon
 const CAMERA_MS = 380, DROP_MS = 520, PART_MS = 900;
 /** Landing (docs/YARD.md §4 落位仪式): clay crumbs and sparkles fly up where the piece lands; a filled area rains confetti. */
 const BURST_MS = 700, CONFETTI_MS = 1800, LAND_AT = .55;
+/** The "done" ribbon: pop 260 ms, hold, fold away in the last 320 ms; about 2 s on screen in all. */
+const DONE_MS = 2300;
 const CRUMBS = ['#d9a27e', '#c98a64', '#e8c19e', '#b97a56'], CONFETTI = ['#e8604c', '#f2b33d', '#6cc06c', '#4f8fe0', '#a46ad6', '#fff4df'];
 type Bit = { x: number; y: number; vx: number; vy: number; size: number; color: string; star: boolean; spin: number };
 /** The "+" plaque and the price tag under it (logical size on the page; the art is the delivery's). */
@@ -60,6 +62,8 @@ export class YardPage {
   private confetti: { at: number; bits: Bit[] } | null = null;
   /** The celebration's before / after switch (docs/YARD.md §4): true shows the filled area as it was, empty. */
   before = false;
+  /** When the "done" ribbon of a filled area first showed: it pops, holds 2 s and folds away (user 2026-12-01). */
+  private done: { area: YardArea; at: number } | null = null;
   private parting: { area: YardArea; at: number } | null = null;
   private cam: Camera | null = null;
   private camFrom: Camera | null = null;
@@ -87,7 +91,7 @@ export class YardPage {
 
   /** True while something moves (the caller keeps drawing frames). */
   animating(now: number) {
-    return now - this.camAt < CAMERA_MS || (!!this.drop && now - this.drop.at < DROP_MS + BURST_MS) || (!!this.parting && now - this.parting.at < PART_MS) || (!!this.confetti && now - this.confetti.at < CONFETTI_MS);
+    return now - this.camAt < CAMERA_MS || (!!this.drop && now - this.drop.at < DROP_MS + BURST_MS) || (!!this.parting && now - this.parting.at < PART_MS) || (!!this.confetti && now - this.confetti.at < CONFETTI_MS) || (!!this.celebrating && (!this.done || now - this.done.at < DONE_MS));
   }
   /** The celebration on screen: the filled area whose reward is still to be taken. */
   get celebrating() { return unclaimedArea(this.state); }
@@ -284,7 +288,7 @@ export class YardPage {
     if (this.confetti && now >= this.confetti.at) drawBits(c, this.confetti.bits, (now - this.confetti.at) / CONFETTI_MS, 260, CONFETTI_MS, true);
     this.drawHeader(h, base);
     if (this.place) this.drawDrawer(h, drawerTop);
-    else if (celebrate) this.drawCelebration(h, celebrate, view, cardTop);
+    else if (celebrate) this.drawCelebration(h, celebrate, view, cardTop, now);
   }
 
   /** The camera for the area in view, eased from where it was. */
@@ -420,11 +424,22 @@ export class YardPage {
   }
 
   /** A filled area: the terracotta "done" ribbon over the yard and the reward card with its take button. */
-  private drawCelebration(h: YardHost, area: YardArea, view: Rect, top: number) {
+  private drawCelebration(h: YardHost, area: YardArea, view: Rect, top: number, now: number) {
     const c = h.ctx, art = h.art;
     h.hit('yard:celebrate', { x: 0, y: view.y, w: 390, h: h.height - view.y });
-    const cy = view.y + view.h * .34, ribbon = art.fit(c, 'ribbon_win', 195, cy, 250, 72);
-    h.text(tx('完工啦'), 195, art.faceMiddle('ribbon_win', cy - ribbon.h / 2, ribbon.w, ribbon.h, true), 26, CREAM, 'center', 800, ribbon.w * .6);
+    // The "done" ribbon is a moment, not a fixture over the yard: it pops in with a spring, holds about 2 s, then folds
+    // away and leaves the finished area in view (user 2026-12-01).
+    if (this.done?.area !== area) this.done = { area, at: now };
+    const t = now - this.done.at;
+    if (t < DONE_MS) {
+      const pop = Math.min(1, t / 260), out = Math.max(0, (t - DONE_MS + 320) / 320);
+      const scale = (pop < 1 ? 1 - Math.pow(1 - pop, 3) * Math.cos(pop * Math.PI * 1.5) : 1) * (1 - out * .4);
+      const cy = view.y + view.h * .3;
+      c.save(); c.globalAlpha = 1 - out; c.translate(195, cy); c.scale(scale, scale); c.translate(-195, -cy);
+      const ribbon = art.fit(c, 'ribbon_win', 195, cy, 250, 72);
+      h.text(tx('完工啦'), 195, art.faceMiddle('ribbon_win', cy - ribbon.h / 2, ribbon.w, ribbon.h, true), 26, CREAM, 'center', 800, ribbon.w * .6);
+      c.restore();
+    }
     const card = { x: 16, y: top, w: 358, h: h.bottom - top - 4 };
     if (!art.nine(c, 'card_offer', card.x, card.y, card.w, card.h)) { c.fillStyle = '#fbe7d4'; c.fillRect(card.x, card.y, card.w, card.h); }
     const reward = areaDef(area).reward, entries = (Object.entries(reward) as [keyof Reward, number][]).filter(([, n]) => n > 0);

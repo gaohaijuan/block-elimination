@@ -120,6 +120,14 @@ try {
   assert.equal(y.place, null, 'the drawer gives way to the celebration');
   assert.ok(await has(page, 'yard:claim'));
   await shot(page, 'y3-done');
+  // The "done" ribbon pops, holds about 2 s and folds away; the reward card and its take button stay (user 2026-12-01).
+  const ribbonDrawn = () => page.evaluate(() => { const g = window.__game, P = CanvasRenderingContext2D.prototype, fill = P.fillText; let seen = false;
+    P.fillText = function (text, ...rest) { if (String(text).includes('完工啦')) seen = true; return fill.call(this, text, ...rest); };
+    try { g.draw(); } finally { P.fillText = fill; } return seen; });
+  assert.ok(await ribbonDrawn(), 'the ribbon shows when the area is filled');
+  await page.waitForTimeout(2600);
+  assert.ok(!(await ribbonDrawn()), 'the ribbon is gone after about 2 s');
+  assert.ok(await has(page, 'yard:claim'), 'the take button stays');
   // Before / after: the gate's pieces go away and come back; nothing is bought or lost.
   await tap(page, 'yard:compare');
   assert.equal(await page.evaluate(() => window.__game.yardPage.before), true);

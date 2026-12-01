@@ -107,11 +107,13 @@ const STATES = [
   ['yard-done', async g => {
     yardWallet(g, 1e5); g.openYard(); await yardArt(g);
     for (const place of ['gate.lamp', 'gate.bench', 'gate.fence']) { g.yardAction(`place:${place}`); g.yardAction('style:1'); g.yardAction('buy'); }
+    // The "done" ribbon while it holds (it pops for 260 ms, then folds away after about 2 s).
+    g.yardPage.done = { area: 'gate', at: Date.now() - 800 };
   }],
   ['yard-before', async g => {
     yardWallet(g, 1e5); g.openYard(); await yardArt(g);
     for (const place of ['gate.lamp', 'gate.bench', 'gate.fence']) { g.yardAction(`place:${place}`); g.yardAction('style:1'); g.yardAction('buy'); }
-    g.yardAction('compare');
+    g.yardAction('compare'); g.yardPage.done = { area: 'gate', at: Date.now() - 800 };
   }],
   ['yard-garden', async g => {
     yardWallet(g, 1e5); g.openYard(); await yardArt(g);
