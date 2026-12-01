@@ -50,10 +50,11 @@ try {
   await page.waitForFunction(() => window.__game && !window.__game.booting);
   await page.evaluate(() => { const g = window.__game; g.goHome(); g.overlay = null; g.draw(); });
 
-  // 1. The home page shows the player's yard (1.2.0): its art comes with the home page, and the whole scene opens it.
-  await page.waitForFunction(() => window.__game.pageArt.has('yard_base'), null, { timeout: 8000 });
-  await page.evaluate(() => window.__game.draw());
-  assert.ok(await has(page, 'yard'), 'the home yard is a way in');
+  // 1. The home page keeps its own scene while the yard is remade (YARD_HOME off, user 2026-12-01): no yard, no way in;
+  // the yard page opens from the test builds' settings.
+  await page.waitForTimeout(600); await page.evaluate(() => window.__game.draw());
+  assert.ok(!(await has(page, 'yard')), 'no yard on the home page');
+  assert.ok(!(await page.evaluate(() => window.__game.pageArt.has('yard_base'))), 'the home page does not load the yard art');
   await tap(page, 'homeSettings');
   await tap(page, 'yard');
   assert.equal(await page.evaluate(() => window.__game.overlay), 'yard');

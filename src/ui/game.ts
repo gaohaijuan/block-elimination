@@ -24,6 +24,7 @@ import { Sound } from './sound';
 import { PraiseArt, digitSprites, wordSprite } from './praise';
 import { PageArt } from './page-art';
 import { emptyYard } from '../services/yard';
+import { YARD_HOME } from '../config/yard';
 import { YardPage, type YardHost } from './yard-page';
 import { SpriteCache, StillLayer, type LayerFactory } from './bake';
 import { SUBPACKAGES, PRAISE_PACK, type ArtPack } from './packs';
@@ -1706,7 +1707,18 @@ export class GameApp {
   private rowSizes(parts: RowPart[], maxWidth: number, gap = 8) {
     const c = this.ctx;
     const sized = parts.map(part => {
-      if ('icon' in part) { const s = this.pageArt.size(part.icon), k = Math.min(part.w / s.w, part.h / s.h); return { part, w: s.w * k, h: s.h * k, adv: undefined as number | undefined }; }
+      if ('icon' in part) {
+        const s = this.pageArt.size(part.icon);
+        let k = Math.min(part.w / s.w, part.h / s.h);
+        // At least a little taller than the words beside it (studio text gate): Thai stacked marks make a line's ink
+        // taller than its size, and the icon sized from the size alone came out shorter than the words.
+        const words = parts.find(other => 'lines' in other) as Extract<RowPart, { lines: unknown }> | undefined;
+        if (words && typeof c.measureText === 'function') {
+          const ink = Math.max(...words.lines.map(line => { c.font = `800 ${line.size}px ${FONT}`; const m = c.measureText(line.text); const h = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent; return Number.isFinite(h) ? h : 0; }));
+          if (s.h * k < ink * 1.12) k = Math.min(k * 1.3, ink * 1.12 / s.h);
+        }
+        return { part, w: s.w * k, h: s.h * k, adv: undefined as number | undefined };
+      }
       // Words by the width of their ink (Thai marks and full-width punctuation leave blank inside the advance).
       const widths = part.lines.map(line => {
         c.font = `800 ${line.size}px ${FONT}`;
@@ -3733,8 +3745,8 @@ export class GameApp {
     const hero = { x: 0, y: heroTop, w: 390, h: Math.max(120, heroBottom - heroTop) };
     // The player's yard takes the hero's place once its art is here (docs/YARD.md §4); the whole scene opens it, and a
     // plaque in its corner shows a red dot when there is something to buy or a reward to take.
-    if (this.yardOn && !this.yardArtAsked) { this.yardArtAsked = true; this.pageArt.load(this.pagesBase, ['yard']); }
-    if (this.yardOn && this.pageArt.has('yard_base')) {
+    if (this.yardOn && YARD_HOME && !this.yardArtAsked) { this.yardArtAsked = true; this.pageArt.load(this.pagesBase, ['yard']); }
+    if (this.yardOn && YARD_HOME && this.pageArt.has('yard_base')) {
       this.homeYard.bind(this.economy.yard ?? emptyYard(), this.economy.coins);
       c.save(); this.pressScale('yard', hero); this.homeYard.drawMini(c, this.pageArt, hero); c.restore();
       this.hit('yard', hero);

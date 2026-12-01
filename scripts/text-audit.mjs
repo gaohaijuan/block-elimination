@@ -118,12 +118,6 @@ const STATES = [
     for (const place of ['gate.lamp', 'gate.bench', 'gate.fence']) { g.yardAction(`place:${place}`); g.yardAction('style:1'); g.yardAction('buy'); }
     g.yardAction('claim'); g.yardPage.parting = null; g.yardPage.cam = null;
   }],
-  // The home page's yard with the first-steps note (three levels won, coins, nothing bought).
-  ['home-yard-guide', async g => {
-    g.goHome(); g.overlay = null; g.economy = { ...g.economy, coins: 300, yard: undefined };
-    g.campaignProgress = { ...g.campaignProgress, completed: ['level-01', 'level-02', 'level-03'] };
-    await yardArt(g);
-  }],
   ['endless-over', g => { g.goHome(); g.overlay = null; g.screen = 'game'; if (g.state.mode === 'level') g.returnToEndless(); g.state = { ...g.state, status: 'lost', score: 4321 }; g.resultAt = Date.now() - 4000; }],
 ].filter(([name]) => !only || only.includes(name));
 

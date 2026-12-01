@@ -50,3 +50,10 @@ export function priceOf(place: YardPlace, style: YardStyle) {
 export const pieceSprite = (place: YardPlace, style: YardStyle) => `yard_item_${place.replace('.', '_')}_${style}`;
 export const placeLayout = (place: YardPlace) => YARD_PLACES[place];
 export const pieceLayout = (place: YardPlace, style: YardStyle) => YARD_PIECES[pieceId(place, style)];
+
+/**
+ * The yard on the home page and the first-steps note that points at it. Off until the yard is remade (user 2026-12-01:
+ * whole scenes unlocked step by step, the home shows a finished yard only when the player chooses it; docs/YARD.md §8).
+ * The yard page itself stays reachable from the test builds' settings.
+ */
+export const YARD_HOME = false;
