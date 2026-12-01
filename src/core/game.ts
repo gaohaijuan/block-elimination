@@ -562,7 +562,8 @@ export function createLevel(id: string): GameState {
     },
   };
   if (level.flow) {
-    const supply = makeFlowBatch(state, level);
+    // The first flow tray replaces the reference batch, so that batch's pieces (a timed bomb among them) do not count as in play.
+    const supply = makeFlowBatch({ ...state, pieces: [] }, level);
     state.pieces = supply.pieces;
     state.rng = supply.rng;
     state.lastLongBatch = supply.lastLongBatch;

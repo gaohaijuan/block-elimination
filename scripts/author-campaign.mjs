@@ -30,7 +30,8 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const output = path.join(root, 'src/core/levels.ts');
 const STEEL = 6, CRATE = 7;
 
-// Mechanic codes: L lines · B bombs · C crates · G stars · S steel (obstacle; lines goal when alone) · K colour · X combo.
+// Mechanic codes: L lines · B bombs · C crates · G stars · S steel (obstacle; lines goal when alone) · K colour · X combo ·
+// T timed bombs (1.3.0).
 // Roles: learn · easy · normal · hard · boss. Rhythm (docs/CAMPAIGN.md): a new mechanic gets six levels on its own, then four
 // levels paired with an earlier one (same pair throughout, so it has time to sink in); from 59 the mixes run in six-level
 // arcs: one pair for four levels, a three-goal boss on top, then a single-mechanic breather before the next pair.
@@ -54,11 +55,17 @@ const PLAN = [
   ...ARC('XB', 'XBC', 'C'), ...ARC('GC', 'GCS', 'K'), ...ARC('SB', 'SBK', 'X'), ...ARC('KC', 'KCX', 'G'),
   ...ARC('XG', 'XGC', 'S'), ...ARC('GS', 'GSK', 'B'), ...ARC('KB', 'KBX', 'C'), ...ARC('XC', 'XCG', 'L'),
   ['LCB', 'hard'], ['KX', 'hard'], ['G', 'easy'], ['BCSG', 'boss'],
+  // 201–230 (1.3.0, 大总管 12-01): timed bombs get the new-mechanic rhythm — six on their own, four paired with crates,
+  // then three arcs over earlier mechanics and a closing hard level and boss.
+  ...RUN('T'), ...PAIR('TC'), ...ARC('TB', 'TBC', 'G'), ...ARC('TG', 'TGK', 'S'), ...ARC('TS', 'TSX', 'C'),
+  // The finale mirrors 200: timed bombs, bombs and crates as goals, steel as the obstacle (at most three goals).
+  ['TK', 'hard'], ['TBCS', 'boss'],
 ];
 // 1.2.1 plan (大总管 11-30: 101–200 get real hard levels, casual 35–45%, each followed by a relief level): the boss of
 // every arc from 111 to 195 becomes a spike and the breather after it a relief level. 105 stays a boss (players have
 // just left level 100), 197–200 keep their closing roles.
-export const SPIKES = Array.from({ length: 15 }, (_, i) => 111 + i * 6);
+// 1.3.0 keeps the rhythm: the arc bosses 215, 221 and 227 are spikes with a relief after; 230 closes as a boss.
+export const SPIKES = [...Array.from({ length: 15 }, (_, i) => 111 + i * 6), 215, 221, 227];
 for (const n of SPIKES) { PLAN[n - 1] = [PLAN[n - 1][0], 'spike']; PLAN[n] = [PLAN[n][0], 'relief']; }
 const TIER = { learn: 4, easy: 5, normal: 6, hard: 7, boss: 8, spike: 8, relief: 5 };
 
@@ -94,7 +101,7 @@ const curve = (n, role) => ({
   expert: ROLE[role].expert,
 });
 
-const MECHANIC = { L: 'lines', B: 'bombs', C: 'crates', G: 'gems', S: 'steel', K: 'colors', X: 'combo' };
+const MECHANIC = { L: 'lines', B: 'bombs', C: 'crates', G: 'gems', S: 'steel', K: 'colors', X: 'combo', T: 'timers' };
 // Starting targets for a single-mechanic level of each tier (the author scales them to the curve); mixes take a share.
 const TARGET = {
   lines: { 4: 8, 5: 12, 6: 16, 7: 20, 8: 24 },
@@ -103,7 +110,11 @@ const TARGET = {
   gems: { 4: 6, 5: 9, 6: 12, 7: 15, 8: 18 },
   color: { 4: 24, 5: 34, 6: 44, 7: 54, 8: 64 },
   combo: { 4: 3, 5: 4, 6: 5, 7: 6, 8: 6 },
+  timers: { 4: 3, 5: 5, 6: 6, 7: 7, 8: 8 },
 };
+// Timed bombs (1.3.0): placements a dealt one counts down from, by tier (src/core/game.ts TIMER_START is 6), and how many
+// tick on the board at the start (the supply keeps two in play while the goal is open).
+const TIMER_START_BY_TIER = { 4: 7, 5: 6, 6: 6, 7: 5, 8: 5 };
 const MAX_CRATES = 10;
 const STEEL_CELLS = { 4: 4, 5: 6, 6: 8, 7: 8, 8: 10 };
 // Seeds per measurement: the expert is the slow 2-ply hint search, the casual proxy is cheap.
@@ -125,6 +136,7 @@ const NAMES = {
   G: ['摘星星', '星光点点', '满天星', '星星小路', '追星', '星河', '星落棋盘', '流星雨', '星星口袋', '数星星', '星光大道'],
   S: ['铁块入门', '铁壁', '钢铁迷阵', '铁围栏', '铁心', '铁角落', '铁轨', '铁桥', '铁砧', '铁锁链', '铁打的阵'],
   K: ['颜色入门', '红红火火', '一片蓝天', '青青草地', '金色麦田', '紫色梦境', '彩色拼盘', '换个颜色', '调色盘', '彩虹糖', '一色到底'],
+  T: ['定时炸弹', '滴答滴答', '分秒必争', '倒计时', '争分夺秒', '最后一秒', '时间到', '秒针'],
   X: ['连消入门', '一气呵成', '节奏大师', '连连看齐', '不停手', '乘胜追击', '连击风暴', '手感火热', '停不下来', '连珠炮', '一路连胜'],
   mixed: ['炸开木箱', '木箱里的炸弹', '火药仓库', '爆破拆迁', '星星炸弹', '木箱藏星', '星光爆破', '箱底寻星',
     '铁与木', '铁甲炸弹', '铁林寻星', '三重奏', '彩色炸弹', '彩色木箱', '铁色彩虹', '星色交辉', '连环炸弹', '铁中连击',
@@ -140,7 +152,11 @@ const NAMES = {
     '铁中引线', '铁甲爆破', '铁炸', '铁炸连连', '彩铁爆破', '彩箱连环', '彩色拆迁', '颜色木箱', '彩箱满仓', '彩箱连击',
     '连星成串', '星连星', '连击摘星', '一路追星', '星行连击', '星铁', '铁林星光', '星铁交辉', '铁星满天', '彩铁星光',
     '彩炸', '彩色火药', '颜色爆破', '彩弹满天', '彩弹连击', '连拆不停', '连击开箱', '连环拆箱', '一路拆到底', '连箱摘星',
-    '行箱爆破', '彩色连发', '星光收尾', '铁壁连环', '彩光四射', '炸星连连', '箱行天下', '决战第二百关'],
+    '行箱爆破', '彩色连发', '星光收尾', '铁壁连环', '彩光四射', '炸星连连', '箱行天下', '决战第二百关',
+    // 201–230
+    '拆弹木箱', '定时木箱', '箱中倒数', '拆箱倒计时', '定时炸场', '双弹齐发', '倒数引爆', '火药钟', '拆弹满仓', '定时摘星',
+    '星光倒数', '摘星计时', '星钟', '彩星倒数', '铁钟', '铁中拆弹', '倒数铁阵', '铁壁时钟', '连击拆弹', '彩色倒数',
+    '终极倒计时'],
 };
 const LESSON_TEXT = {
   lines: n => `填满整行或整列就能消除，消除 ${n} 条行或列。`,
@@ -148,6 +164,7 @@ const LESSON_TEXT = {
   crates: n => `木箱所在的行或列消一次会裂开，再消一次就碎，打碎 ${n} 个木箱。`,
   gems: n => `消掉星星所在的行或列就能收集，收集 ${n} 颗星星。`,
   combo: n => `连着几步都有消除就涨连消，空一步也不断，打出 ${n} 连消。`,
+  timers: n => `定时炸弹每放一块倒数 1，倒数完之前消掉它所在的行或列就算拆除；没拆掉，周围的方块会变成石块。拆除 ${n} 个定时炸弹。`,
 };
 
 const copy = value => structuredClone(value);
@@ -173,6 +190,7 @@ function goalsFor(codes, difficulty, scale, rng) {
     if (code === 'B') return { kind: 'bombs', target: n('bombs') };
     if (code === 'C') return { kind: 'crates', target: n('crates') };
     if (code === 'G') return { kind: 'gems', target: n('gems') };
+    if (code === 'T') return { kind: 'timers', target: n('timers') };
     if (code === 'K') return { kind: 'color', color: primary, target: n('color') };
     // Combo targets stay at the tier value: a longer streak is a different game, not a longer one. Only a lone combo
     // goal that is still too easy at full pressure (the author keeps scaling) gets one more.
@@ -238,10 +256,20 @@ function layout(codes, difficulty, goals, rng, number) {
       if (cells.length) { const c = cells[Math.floor(rng() * cells.length)]; gems.push({ x: c.x, y }); }
     }
   }
+  // Timed bombs start on starter-row blocks (one in a lesson, two otherwise), counting down from the level's start.
+  const timers = [];
+  if (goals.some(goal => goal.kind === 'timers')) {
+    const want = difficulty <= 4 ? 1 : 2, start = TIMER_START_BY_TIER[difficulty];
+    for (const y of rows) {
+      if (timers.length >= want) break;
+      const cells = board[y].map((v, x) => ({ v, x })).filter(c => c.v && c.v <= COLOR_COUNT && !bombs.some(b => b.x === c.x && b.y === y) && !gems.some(g => g.x === c.x && g.y === y));
+      if (cells.length) { const c = cells[Math.floor(rng() * cells.length)]; timers.push({ x: c.x, y, left: start }); }
+    }
+  }
   // A colour goal starts with some of its colour already on the board.
   const colorGoal = goals.find(goal => goal.kind === 'color');
   if (colorGoal) for (const y of rows) for (let x = 0; x < 8; x++) if (board[y][x] && board[y][x] <= COLOR_COUNT && rng() < .4) board[y][x] = colorGoal.color + 1;
-  return { board, bombs, gems };
+  return { board, bombs, gems, timers };
 }
 
 function titleFor(codes, counters) {
@@ -251,6 +279,7 @@ function titleFor(codes, counters) {
 }
 function goalText(goal) {
   return goal.kind === 'lines' ? `消除 ${goal.target} 条行或列` : goal.kind === 'bombs' ? `引爆 ${goal.target} 个炸弹`
+    : goal.kind === 'timers' ? `拆除 ${goal.target} 个定时炸弹`
     : goal.kind === 'crates' ? `打碎 ${goal.target} 个木箱` : goal.kind === 'gems' ? `收集 ${goal.target} 颗星星`
     : goal.kind === 'combo' ? `打出 ${goal.target} 连消` : `消除 ${goal.target} 块${COLOR_NAMES[goal.color]}方块`;
 }
@@ -262,13 +291,13 @@ function describe(codes, goals, learning) {
   return `${steel}${goals.map(goalText).join('，')}${goals.length > 1 ? '，全部目标都要完成' : ''}。`;
 }
 function subtitleFor(codes) {
-  const names = { L: '消线', B: '炸弹', C: '木箱', G: '星星', S: '铁块', K: '颜色', X: '连消' };
+  const names = { L: '消线', B: '炸弹', C: '木箱', G: '星星', S: '铁块', K: '颜色', X: '连消', T: '定时炸弹' };
   return codes.length === 1 ? `${names[codes]}挑战` : [...codes].map(code => names[code]).join('＋');
 }
 
 function definition(index, codes, difficulty, scale, seed, title, learning, pressure) {
   const rng = random(seed), goals = goalsFor(codes, difficulty, scale, rng);
-  const { board, bombs, gems } = layout(codes, difficulty, goals, rng, index + 1);
+  const { board, bombs, gems, timers } = layout(codes, difficulty, goals, rng, index + 1);
   const crateCount = board.flat().filter(v => v === CRATE).length;
   for (const goal of goals) if (goal.kind === 'crates') goal.target = Math.min(goal.target, crateCount);
   const id = `level-${String(index + 1).padStart(2, '0')}`;
@@ -277,6 +306,7 @@ function definition(index, codes, difficulty, scale, seed, title, learning, pres
     title, subtitle: subtitleFor(codes), description: describe(codes, goals, learning), difficulty,
     timeLimitSeconds: null, maxMoves: 300, flow: { seed, openingBatches: learning ? 4 : 3, pressure: +pressure.toFixed(2) },
     starScores: [0, 10, 20], board, gems, ice: [], ...(bombs.length || goals.some(g => g.kind === 'bombs') ? { bombs } : {}),
+    ...(goals.some(g => g.kind === 'timers') ? { timers, timerStart: TIMER_START_BY_TIER[difficulty] } : {}),
     goals, batches: [], solution: [],
   };
 }
@@ -286,7 +316,7 @@ function definition(index, codes, difficulty, scale, seed, title, learning, pres
  * placements, then the hint bot (blind tray-beam player on classic levels).
  */
 function openingsSurvive(level, opening) {
-  const lab = !!level.bombs || level.goals.some(goal => ['crates', 'bombs', 'combo'].includes(goal.kind)) ||
+  const lab = !!level.bombs || !!level.timers || level.goals.some(goal => ['crates', 'bombs', 'combo', 'timers'].includes(goal.kind)) ||
     level.board.some(row => row.some(value => value > COLOR_COUNT));
   const moves = legalMoves(opening);
   for (const first of [moves[0], moves[Math.floor(moves.length / 2)], moves.at(-1)]) {
@@ -442,10 +472,10 @@ function encode(definitions) {
   const lines = [`import type { LevelDefinition } from './level-types.ts';`, `export type { LevelDefinition } from './level-types.ts';`, ``,
     `// Generated by scripts/author-campaign.mjs (plan and tuning in docs/CAMPAIGN.md). Board digits: 1–5 colours, 6 steel, 7 crate.`,
     `const board = (rows: string[]) => rows.map(row => [...row].map(cell => cell === '.' ? 0 : Number(cell)));`,
-    `type PieceSpec = [id: string, color: number, star: 0 | 1, coordinates: number[], bomb?: 1];`,
+    `type PieceSpec = [id: string, color: number, star: 0 | 1, coordinates: number[], bomb?: 0 | 1, timer?: number];`,
     `function batches(groups: PieceSpec[][]): LevelDefinition['batches'] {`,
-    `  return groups.map(group => group.map(([id, color, star, coordinates, bomb]) => ({`,
-    `    id, color, ...(star ? { star: true } : {}), ...(bomb ? { bomb: true } : {}),`,
+    `  return groups.map(group => group.map(([id, color, star, coordinates, bomb, timer]) => ({`,
+    `    id, color, ...(star ? { star: true } : {}), ...(bomb ? { bomb: true } : {}), ...(timer ? { timer } : {}),`,
     `    cells: coordinates.map(value => ({ x: value % 8, y: Math.floor(value / 8) })),`,
     `  })));`, `}`, ``,
     `/** Seeded campaign supply follows the current board and goal progress.`,
@@ -457,9 +487,9 @@ function encode(definitions) {
       `    description: '${level.description}', timeLimitSeconds: null, maxMoves: ${level.maxMoves},`,
       `    flow: ${JSON.stringify(level.flow)}, starScores: ${JSON.stringify(level.starScores)},`, `    board: board([`);
     for (const row of level.board) lines.push(`      '${row.map(c => c || '.').join('')}',`);
-    lines.push(`    ]),`, `    gems: ${JSON.stringify(level.gems)}, ice: [],${level.bombs ? ` bombs: ${JSON.stringify(level.bombs)},` : ''}`,
+    lines.push(`    ]),`, `    gems: ${JSON.stringify(level.gems)}, ice: [],${level.bombs ? ` bombs: ${JSON.stringify(level.bombs)},` : ''}${level.timers ? ` timers: ${JSON.stringify(level.timers)}, timerStart: ${level.timerStart},` : ''}`,
       `    goals: ${JSON.stringify(level.goals)},`, `    batches: batches([`);
-    for (const group of level.batches) lines.push(`      ${JSON.stringify(group.map(p => [p.id, p.color ?? 0, p.star ? 1 : 0, p.cells.map(key), ...(p.bomb ? [1] : [])]))},`);
+    for (const group of level.batches) lines.push(`      ${JSON.stringify(group.map(p => [p.id, p.color ?? 0, p.star ? 1 : 0, p.cells.map(key), ...(p.bomb || p.timer ? [p.bomb ? 1 : 0] : []), ...(p.timer ? [p.timer] : [])]))},`);
     lines.push(`    ]),`, `    solution: ${JSON.stringify(level.solution)},`, `  },`);
   }
   lines.push(`];`, ``);
@@ -484,7 +514,7 @@ if (!isMain) { /* imported */ } else if (process.argv.includes('--verify')) {
   const index = Number(process.argv[process.argv.indexOf('--redo-worker') + 1]) - 1;
   // A level not authored yet takes the next name of its kind, counted through the plan as a full run would.
   let title = LEVELS[index]?.title;
-  if (!title) { const counters = { L: 0, B: 0, C: 0, G: 0, S: 0, K: 0, X: 0, mixed: 0 }; for (let i = 0; i <= index; i++) title = titleFor(PLAN[i][0], counters); }
+  if (!title) { const counters = { L: 0, B: 0, C: 0, G: 0, S: 0, K: 0, X: 0, T: 0, mixed: 0 }; for (let i = 0; i <= index; i++) title = titleFor(PLAN[i][0], counters); }
   const authored = author(index, null, title), level = finalize(authored);
   process.stdout.write(JSON.stringify({ level, row: reportRow(index, authored, level) }) + '\n');
 } else if (process.argv.includes('--redo')) {
@@ -511,7 +541,7 @@ if (!isMain) { /* imported */ } else if (process.argv.includes('--verify')) {
   console.log(`Re-authored ${list.length} levels.`);
 } else {
   const only = process.argv.indexOf('--only'), pick = only >= 0 ? Number(process.argv[only + 1]) - 1 : -1;
-  const counters = { L: 0, B: 0, C: 0, G: 0, S: 0, K: 0, X: 0, mixed: 0 }, definitions = [], report = [];
+  const counters = { L: 0, B: 0, C: 0, G: 0, S: 0, K: 0, X: 0, T: 0, mixed: 0 }, definitions = [], report = [];
   for (let index = 0; index < PLAN.length; index++) {
     if (pick >= 0 && index !== pick) { titleFor(PLAN[index][0], counters); continue; }
     const authored = author(index, counters), level = finalize(authored);

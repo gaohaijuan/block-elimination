@@ -15,7 +15,7 @@ const colorIndependent = (state: ReturnType<typeof createGame>) => ({ ...state,
   pieces: state.pieces.map(piece => piece && Object.fromEntries(Object.entries(piece).filter(([key]) => key !== 'color'))),
 });
 // The pacing bench's independent model knows lines, stars and colours only; crates, steel, bombs and combo goals use the runtime.
-const usesLabRules = (definition: (typeof LEVELS)[number]) => !!definition.bombs || definition.goals.some(goal => ['crates', 'bombs', 'combo'].includes(goal.kind)) ||
+const usesLabRules = (definition: (typeof LEVELS)[number]) => !!definition.bombs || !!definition.timers || definition.goals.some(goal => ['crates', 'bombs', 'combo', 'timers'].includes(goal.kind)) ||
   definition.board.some(row => row.some(value => value > COLOR_COUNT));
 const CLASSIC = LEVELS.filter(definition => !usesLabRules(definition));
 function verifyPalette(state: ReturnType<typeof createGame>) {

@@ -63,10 +63,10 @@ function verifyWitness(definition: LevelDefinition) {
   assert.fail(`${definition.id}: independent witness did not reach every objective`);
 }
 
-const LAB_KINDS = new Set(['crates', 'bombs', 'combo']);
-/** Levels that use crates, steel, bombs or combo goals; the independent witness verifier below only models lines, stars and colours. */
-const usesLabRules = (level: LevelDefinition) => !!level.bombs || level.goals.some(goal => LAB_KINDS.has(goal.kind)) || level.board.some(row => row.some(cell => cell > COLOR_COUNT));
-const FIRST_OF = { lines: 1, bombs: 3, crates: 9, gems: 19, steel: 29, colors: 39, combo: 49 };
+const LAB_KINDS = new Set(['crates', 'bombs', 'combo', 'timers']);
+/** Levels that use crates, steel, bombs, timed bombs or combo goals; the independent witness verifier below only models lines, stars and colours. */
+const usesLabRules = (level: LevelDefinition) => !!level.bombs || !!level.timers || level.goals.some(goal => LAB_KINDS.has(goal.kind)) || level.board.some(row => row.some(cell => cell > COLOR_COUNT));
+const FIRST_OF = { lines: 1, bombs: 3, crates: 9, gems: 19, steel: 29, colors: 39, combo: 49, timers: 201 };
 
 test('mechanics stay long enough to settle in but not so long they wear thin (docs/CAMPAIGN.md 节奏)', () => {
   // Runs of the same goal mix (subtitle), ignoring one-off bosses and breathers.
@@ -81,7 +81,7 @@ test('mechanics stay long enough to settle in but not so long they wear thin (do
   const singles = runs.filter(run => run.length === 1);
   for (const run of singles) {
     const level = LEVELS[run.first - 1];
-    assert.ok(level.difficulty === 8 || level.difficulty === 5 || run.first === 99 || run.first >= LEVELS.length - 3, `level ${run.first}: one-level visits are only bosses, breathers or a final run-in`);
+    assert.ok(level.difficulty === 8 || level.difficulty === 5 || run.first === 99 || (run.first >= 197 && run.first <= 200) || run.first >= LEVELS.length - 3, `level ${run.first}: one-level visits are only bosses, breathers or a final run-in (197–200 closed the first 200)`);
   }
 });
 
@@ -96,10 +96,10 @@ test('difficulty rises through longer levels and a filling board, not a hard ope
   for (const level of LEVELS) if (level.difficulty === 8) assert.ok(level.solution.length <= 80, `${level.id}: even a boss stays a few minutes long`);
 });
 
-test('the campaign has two hundred numbered levels: bombs from level 3, one mechanic at a time, then mixes on a wavy difficulty', () => {
-  assert.equal(LEVELS.length, 200);
-  assert.deepEqual(LEVELS.map(level => level.id), Array.from({ length: 200 }, (_, i) => `level-${String(i + 1).padStart(2, '0')}`));
-  assert.deepEqual(LEVELS.map(level => level.number), Array.from({ length: 200 }, (_, i) => i + 1));
+test('the campaign has 230 numbered levels: bombs from level 3, one mechanic at a time, then mixes on a wavy difficulty', () => {
+  assert.equal(LEVELS.length, 230);
+  assert.deepEqual(LEVELS.map(level => level.id), Array.from({ length: 230 }, (_, i) => `level-${String(i + 1).padStart(2, '0')}`));
+  assert.deepEqual(LEVELS.map(level => level.number), Array.from({ length: 230 }, (_, i) => i + 1));
   assert.equal(LEVELS[2].mechanic, 'bombs', 'bombs arrive early, at level 3');
   assert.deepEqual(LEVELS.filter(level => level.learning).map(level => level.number), Object.values(FIRST_OF));
   for (const [mechanic, number] of Object.entries(FIRST_OF)) assert.equal(LEVELS[number - 1].mechanic, mechanic, `${mechanic} is introduced at level ${number}`);
@@ -107,7 +107,7 @@ test('the campaign has two hundred numbered levels: bombs from level 3, one mech
   assert.ok(LEVELS.filter(level => level.mechanic === 'mixed').length >= 40, 'mixes take over after every mechanic has been introduced');
   // Wave: every hard level (7–8) is followed within two levels by an easier one, and no long climbs.
   for (let i = 0; i < LEVELS.length - 2; i++) if (LEVELS[i].difficulty >= 7) assert.ok(Math.min(LEVELS[i + 1].difficulty, LEVELS[i + 2].difficulty) < LEVELS[i].difficulty, `${LEVELS[i].id}: a hard level is followed by a breather`);
-  assert.equal(new Set(LEVELS.map(level => level.board.map(row => row.join('')).join('/'))).size, 200, 'each starting board is distinct');
+  assert.equal(new Set(LEVELS.map(level => level.board.map(row => row.join('')).join('/'))).size, 230, 'each starting board is distinct');
   for (const level of LEVELS) {
     if (level.learning) assert.equal(level.difficulty, 4, `${level.id}: learning levels are easy`);
     assert.ok([4, 5, 6, 7, 8].includes(level.difficulty));
@@ -122,6 +122,7 @@ test('the campaign has two hundred numbered levels: bombs from level 3, one mech
     assert.equal(new Set(level.gems.map(key)).size, level.gems.length, `${level.id}: star positions are unique`);
     assert.ok(level.gems.every(cell => level.board[cell.y][cell.x] >= 1 && level.board[cell.y][cell.x] <= COLOR_COUNT), `${level.id}: stars start on colour blocks`);
     assert.ok((level.bombs ?? []).every(cell => level.board[cell.y][cell.x] >= 1 && level.board[cell.y][cell.x] <= COLOR_COUNT), `${level.id}: bombs sit on colour blocks`);
+    assert.ok((level.timers ?? []).every(cell => level.board[cell.y][cell.x] >= 1 && level.board[cell.y][cell.x] <= COLOR_COUNT && cell.left >= 2), `${level.id}: timed bombs sit on colour blocks with a fair countdown`);
     assert.deepEqual(level.ice, [], `${level.id}: obsolete ice objectives are absent from the formal campaign`);
     assert.ok(level.goals.length >= 1 && level.goals.length <= 3 && level.goals.every(goal => goal.target > 0 && Number.isInteger(goal.target)));
     for (const goal of level.goals) if (goal.kind === 'color') assert.ok(Number.isInteger(goal.color) && goal.color! >= 0 && goal.color! < COLOR_COUNT);
@@ -130,7 +131,7 @@ test('the campaign has two hundred numbered levels: bombs from level 3, one mech
     for (const row of [...level.board, ...level.board.map((_, x) => level.board.map(r => r[x]))]) assert.ok(row.filter(cell => cell === 6).length <= 3, `${level.id}: steel never blocks most of a line`);
     if (level.mechanic !== 'mixed') {
       const kinds = [...new Set(level.goals.map(goal => goal.kind))];
-      assert.deepEqual(kinds, [({ colors: 'color', steel: 'lines', gems: 'gems', lines: 'lines', bombs: 'bombs', crates: 'crates', combo: 'combo' } as Record<string, string>)[level.mechanic]]);
+      assert.deepEqual(kinds, [({ colors: 'color', steel: 'lines', gems: 'gems', lines: 'lines', bombs: 'bombs', crates: 'crates', combo: 'combo', timers: 'timers' } as Record<string, string>)[level.mechanic]]);
     }
     assert.equal(level.starScores.length, 3);
     assert.ok(level.starScores.every((score, index) => Number.isSafeInteger(score) && score >= 0 && (index === 0 || score > level.starScores[index - 1])));

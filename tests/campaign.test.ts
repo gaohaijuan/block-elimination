@@ -5,7 +5,7 @@ import { CAMPAIGN_LEVEL_IDS, CAMPAIGN_STORAGE_KEY, sanitizeCampaign, markLevelCo
 const fresh = () => ({ version: 1 as const, completed: [] as string[], lessonsSeen: [] as string[] });
 
 test('campaign progress accepts object and JSON saves, removes unknown IDs and owns its arrays', () => {
-  const source = { version: 1, completed: ['level-03', 'level-01', 'level-03', 'gems', 'level-201', null], lessonsSeen: ['level-04', 'level-04', 1] };
+  const source = { version: 1, completed: ['level-03', 'level-01', 'level-03', 'gems', 'level-231', null], lessonsSeen: ['level-04', 'level-04', 1] };
   const clean = sanitizeCampaign(source);
   assert.deepEqual(clean, { version: 1, completed: ['level-01', 'level-03'], lessonsSeen: ['level-04'] });
   assert.deepEqual(sanitizeCampaign(JSON.stringify(source)), clean);
@@ -13,7 +13,7 @@ test('campaign progress accepts object and JSON saves, removes unknown IDs and o
   assert.deepEqual(source.lessonsSeen, ['level-04', 'level-04', 1]);
   assert.equal(source.completed.length, 6);
   assert.equal(CAMPAIGN_STORAGE_KEY, 'wood-blocks.campaign.v1');
-  assert.equal(CAMPAIGN_LEVEL_IDS.length, 200);
+  assert.equal(CAMPAIGN_LEVEL_IDS.length, 230);
   assert.equal(CAMPAIGN_LEVEL_IDS[99], 'level-100');
 });
 
@@ -31,7 +31,7 @@ test('unlocking requires all earlier levels, even when a damaged save lists a la
   assert.equal(isLevelUnlocked(progress, 2), false);
   assert.equal(isLevelUnlocked(progress, 3), false);
   assert.equal(getNextLevelIndex(progress), 1);
-  for (const index of [-1, .5, NaN, Infinity, 200]) assert.equal(isLevelUnlocked(progress, index), false);
+  for (const index of [-1, .5, NaN, Infinity, 230]) assert.equal(isLevelUnlocked(progress, index), false);
 });
 
 test('completion advances one level at a time, deduplicates and never mutates caller state', () => {
@@ -67,13 +67,13 @@ test('lesson notices are plain level ids; retired lesson keys are dropped from o
   assert.deepEqual(markLessonSeen(old, 'level-07:invented-v9'), old);
 });
 
-test('finishing all two hundred levels keeps the finale playable without unlocking a nonexistent level', () => {
+test('finishing all two hundred and thirty levels keeps the finale playable without unlocking a nonexistent level', () => {
   let progress = fresh();
   for (const id of CAMPAIGN_LEVEL_IDS) progress = markLevelComplete(progress, id);
-  assert.equal(progress.completed.length, 200);
-  assert.equal(getNextLevelIndex(progress), 199);
-  assert.equal(isLevelUnlocked(progress, 199), true);
-  assert.equal(isLevelUnlocked(progress, 200), false);
+  assert.equal(progress.completed.length, 230);
+  assert.equal(getNextLevelIndex(progress), 229);
+  assert.equal(isLevelUnlocked(progress, 229), true);
+  assert.equal(isLevelUnlocked(progress, 230), false);
   assert.deepEqual(sanitizeCampaign(JSON.stringify(progress)), progress);
 });
 
