@@ -1,0 +1,7 @@
+Reference image: the attached picture is our final app icon "S2" for the casual block puzzle game Block Spree. Do not change the icon itself in any way.
+
+Make the FOREGROUND LAYER of this icon for an Android adaptive icon: exactly the same composition, the same size and the same position as the reference — the tilted golden-yellow clay block with the raised yellow star on its face, together with the soft shading that sits directly on it.
+
+Replace the entire background (the purple, the yellow glow around the block and the soft shadow under it) with flat pure magenta #FF00FF: perfectly flat, no gradient, no glow, no shadow on the magenta. The edges of the block stay clean, with no magenta bleeding into them and no purple fringe.
+
+The block and star stay exactly as in the reference: no cracks, no chunks, no new detail. Square 1024 x 1024. No text.

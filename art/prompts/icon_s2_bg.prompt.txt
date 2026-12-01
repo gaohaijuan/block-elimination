@@ -1,0 +1,5 @@
+Reference image: the attached picture is our final app icon "S2" for the casual block puzzle game Block Spree.
+
+Make the BACKGROUND LAYER of this icon for an Android adaptive icon: only the background — the same deep purple and the same soft yellow-gold glow behind the block and the soft purple shadow below it. Remove the yellow star block completely, and fill where they were with the same purple and light naturally (bright in the middle, deeper purple toward the edges), with no outline, ghost or leftover piece.
+
+Nothing else in the picture: no objects, no sparkles, no text. Square 1024 x 1024, filling the canvas edge to edge.
