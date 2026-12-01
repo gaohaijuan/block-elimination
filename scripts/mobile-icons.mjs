@@ -1,7 +1,7 @@
 /**
- * Store and Android launcher icons, and the splash (docs/MOBILE.md, docs/store/icon.md). The icon is M1 of the
- * 2026-11-30 new-standard redo (user: "M1"): a big glossy yellow star block cracking from the star's edge outward, a few
- * chunks breaking off its upper right, the cyan star itself whole (it is what the player collects), on violet. Masters in store/icon/: the full picture, its foreground (alpha) and its background, as
+ * Store and Android launcher icons, and the splash (docs/MOBILE.md, docs/store/icon.md). The icon is S2 (user
+ * 2026-12-01, back from X1 "looks strange"): one tilted soft-clay yellow block with a raised star on its face, floating in a
+ * warm yellow glow on violet. Masters in store/icon/: the full picture, its foreground (alpha) and its background, as
  * Codex delivered them; code only scales, layers and masks them. The splash is the Block Spree logo on the page apricot.
  *   node scripts/mobile-icons.mjs
  */
@@ -18,10 +18,12 @@ const bg = path.join(root, 'store/icon/icon_bg_1024.png');
 const logo = path.join(root, 'assets/pages/title_logo_en.png');
 const PAGE = '#EBC5AF';
 const DENSITY = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
-// The block's solid body reaches 0.52 of the side from the centre (99% of it; the farthest chip tip 0.55); an adaptive
-// icon's mask always shows the circle of radius 33/108 of the layer, so the foreground is drawn at 0.58 of the layer
-// (0.52 × 0.58 = 0.30). Round launchers are a circle of radius 0.5: 0.55 × 0.88 keeps the chip tips inside.
-const ADAPTIVE = .58, ROUND = .88;
+// The block's solid body reaches 0.387 of the side from the centre (its far corners); an adaptive icon's mask always
+// shows the circle of radius 33/108 of the layer, so the foreground is drawn at 0.78 of the layer (0.387 × 0.78 = 0.30).
+// Round launchers are a circle of radius 0.5: the block fits whole at full size.
+const ADAPTIVE = .78, ROUND = 1;
+// The raised star on the block's face (its five tips in the 1024 master), cut out of the one-colour themed layer.
+const STAR_TIPS = [[545, 262], [690, 455], [545, 665], [285, 560], [295, 350]], STAR_CENTRE = [487, 462];
 
 const scaled = (file, size) => sharp(file).resize(size, size, { kernel: 'lanczos3' }).png().toBuffer();
 /** `size` square, transparent, with the foreground scaled to `share` of the side in the middle. */
@@ -30,19 +32,22 @@ async function layer(size, share) {
   return sharp({ create: { width: size, height: size, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite([{ input: art, gravity: 'center' }]).png().toBuffer();
 }
 /**
- * The themed-icon layer: the block's solid body (no glow) in white, with the cyan star cut out, so the one-colour icon
- * still shows the star block.
+ * The themed-icon layer: the block's solid body in white with the star cut out (the star is the same yellow as the block,
+ * so it is cut by its shape), so the one-colour icon still shows the star block.
  */
 async function monochrome(front, size) {
   const { data } = await sharp(front).raw().toBuffer({ resolveWithObject: true });
   const out = Buffer.alloc(size * size * 4);
-  for (let i = 0; i < size * size; i++) {
-    const [r, g, b, a] = [data[i * 4], data[i * 4 + 1], data[i * 4 + 2], data[i * 4 + 3]];
-    const cyan = r < 150 && g - r > 70 && b - r > 70;
-    out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = 255;
-    out[i * 4 + 3] = a >= 220 && !cyan ? 255 : 0;
-  }
-  return sharp(out, { raw: { width: size, height: size, channels: 4 } }).png().toBuffer();
+  for (let i = 0; i < size * size; i++) { out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = 255; out[i * 4 + 3] = data[i * 4 + 3] >= 220 ? 255 : 0; }
+  // The star in layer coordinates: master point p → centre + (p − 512) × ADAPTIVE × size / 1024; inner corners at 45%.
+  const at = ([x, y]) => [size / 2 + (x - 512) * ADAPTIVE * size / 1024, size / 2 + (y - 512) * ADAPTIVE * size / 1024];
+  const c = at(STAR_CENTRE), pts = [];
+  STAR_TIPS.forEach((tip, i) => {
+    const next = STAR_TIPS[(i + 1) % 5], t = at(tip), n = at(next), mid = [(t[0] + n[0]) / 2, (t[1] + n[1]) / 2];
+    pts.push(t, [c[0] + (mid[0] - c[0]) * .62, c[1] + (mid[1] - c[1]) * .62]);
+  });
+  const star = Buffer.from(`<svg width="${size}" height="${size}"><polygon points="${pts.map(p => p.join(',')).join(' ')}" stroke="#000" stroke-width="${size * .02}" stroke-linejoin="round"/></svg>`);
+  return sharp(out, { raw: { width: size, height: size, channels: 4 } }).composite([{ input: star, blend: 'dest-out' }]).png().toBuffer();
 }
 /**
  * The adaptive background. The master background has the block's light burst painted behind it at full size; the adaptive

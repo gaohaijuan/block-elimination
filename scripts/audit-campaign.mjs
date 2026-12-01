@@ -15,6 +15,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
+// 252 runs one heavy job at a time, at most 4 workers (大总管 12-01, docs/MOBILE.md 252 内存); HEAVY_PARALLEL overrides.
+const HEAVY_PARALLEL = Math.max(1, Number(process.env.HEAVY_PARALLEL ?? 4));
 import { LEVELS } from '../src/core/levels.ts';
 import { checkLevel, CHECK_RUNS } from '../src/core/bots.ts';
 import { curve, PLAN, CRATE } from './author-campaign.mjs';
@@ -50,7 +52,7 @@ if (!isMain) { /* imported */ } else if (part >= 0) {
 } else {
   // --only 56,57: audit just these and merge them into the existing report.
   const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null;
-  const total = Math.max(1, availableParallelism() - 2), rows = [];
+  const total = Math.max(1, Math.min(HEAVY_PARALLEL, availableParallelism() - 2)), rows = [];
   await Promise.all(Array.from({ length: total }, (_, slice) => new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [fileURLToPath(import.meta.url), '--part', `${slice}/${total}`, ...(only ? ['--only', only] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
     let buffer = '';

@@ -18,6 +18,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
+// 252 runs one heavy job at a time, at most 4 workers (大总管 12-01, docs/MOBILE.md 252 内存); HEAVY_PARALLEL overrides.
+const HEAVY_PARALLEL = Math.max(1, Number(process.env.HEAVY_PARALLEL ?? 4));
 import { LEVELS } from '../src/core/levels.ts';
 import { createLevel, findHint, getLevelGoals, placePiece } from '../src/core/game.ts';
 import { COLOR_COUNT, COLOR_NAMES } from '../src/core/colors.ts';
@@ -489,7 +491,7 @@ if (!isMain) { /* imported */ } else if (process.argv.includes('--verify')) {
       console.log(JSON.stringify(out.row));
     }
   };
-  await Promise.all(Array.from({ length: Math.min(list.length, Math.max(1, availableParallelism() - 2)) }, worker));
+  await Promise.all(Array.from({ length: Math.min(list.length, Math.max(1, Math.min(HEAVY_PARALLEL, availableParallelism() - 2))) }, worker));
   fs.writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n');
   fs.writeFileSync(output, encode(all));
   console.log(`Re-authored ${list.length} levels.`);

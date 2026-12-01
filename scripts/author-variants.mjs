@@ -13,6 +13,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
+// 252 runs one heavy job at a time, at most 4 workers (大总管 12-01, docs/MOBILE.md 252 内存); HEAVY_PARALLEL overrides.
+const HEAVY_PARALLEL = Math.max(1, Number(process.env.HEAVY_PARALLEL ?? 4));
 import { LEVELS } from '../src/core/levels.ts';
 import { play, goalText, CRATE } from './author-campaign.mjs';
 import { targetFor } from './audit-campaign.mjs';
@@ -66,7 +68,7 @@ if (part >= 0) {
     process.stdout.write(JSON.stringify({ id: level.id, step, variant: author(level, step) }) + '\n');
   }
 } else {
-  const total = Math.max(1, availableParallelism() - 2), results = {};
+  const total = Math.max(1, Math.min(HEAVY_PARALLEL, availableParallelism() - 2)), results = {};
   await Promise.all(Array.from({ length: total }, (_, slice) => new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [fileURLToPath(import.meta.url), '--part', `${slice}/${total}`], { stdio: ['ignore', 'pipe', 'inherit'] });
     let buffer = '';
