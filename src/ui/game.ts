@@ -191,6 +191,8 @@ const STAR_GLOW = { rx: 150, ry: 50 };
 export const shakePower = (lines: number, combo: number) => lines <= 0 ? 0 : Math.min(10, 2.6 + (lines - 1) * 2 + Math.max(0, combo - 1) * .8);
 /** Phone vibration kinds: a drag tick, a block set down, a clear, a big clear (2+ lines, combo 3+, a blast), a win. */
 export type FeedbackKind = 'tick' | 'place' | 'clear' | 'big' | 'win';
+/** How long the home page's yard hint shows on each visit before it fades (docs/YARD.md §8.3). */
+const YARD_HINT_MS = 6000;
 const FEEL = { liftMs: 110, touchLift: 1.25, mouseLift: .35, snapReach2: .72, landMs: 260, nudgeMs: 170, clearDelay: 40, clearStagger: 22, clearFlash: 70, clearShrink: 260, shakeMs: 300 };
 const PRAISE = ['', N('漂亮!'), N('太棒了!'), N('完美!'), N('无敌了!')];
 /**
@@ -322,6 +324,11 @@ export class GameApp {
   private yardPage = new YardPage();
   /** The home page's picture of the yard (its own copy, so drawing home never touches the open page). */
   private homeYard = new YardPage();
+  /** The yard's first-steps hint on the home page (docs/YARD.md §8.3): when this visit's showing began (0 = not yet),
+   * how many times it has shown since start-up, and whether the yard was opened since start-up. */
+  private yardHintFrom = 0;
+  private yardHintShows = 0;
+  private yardOpened = false;
   /** The yard is in the app and web builds; the mini game does not carry its art yet (docs/YARD.md). */
   private get yardOn() { return !this.artPacks; }
   private yardArtAsked = false;
@@ -501,7 +508,7 @@ export class GameApp {
       if (this.paused || this.disposed) return;
       this.draw();
       const now = Date.now();
-      if ((this.state.level?.timers?.some(timer => timer.left <= 1) && !this.overlay) || (this.rotationMode && !this.overlay && this.state.status === 'playing') || (this.overlay === 'leaderboard' && this.rankingResult?.presentation === 'open-data') || (this.guideVisible() && now - this.guideAt! < GUIDE_ANIMATION_MS) || this.particles.length || now - this.flashAt < 320 || now - this.pop.at < 1000 || now - this.toast.at < 2300 || now - this.scoreAt < 420 || now - this.goalPulseAt < 700 || now - this.earnedStarAt < 850 || now - this.acquiredAt < 700 || now - this.rejected.at < 280 || (this.clearFx && now - this.clearFx.at < 1400) || (this.destructionFx && now - this.destructionFx.at < 1200) || (this.blastFx && now - this.blastFx.at < 700 + this.blastFx.centers.length * BLAST_STAGGER) || (this.placeFx && now - this.placeFx.at < FEEL.landMs) || (this.gainFx && now - this.gainFx.at < 780) || (this.returnFx && now - this.returnFx.at < 230) || (this.state.status !== 'playing' && now - this.resultAt < (this.state.status === 'won' ? WIN.endMs : 1300)) || (this.winFx && now - this.winFx.at < WIN.endMs) || this.floats.length || now - this.shake.at < FEEL.shakeMs || Math.round(this.displayScore) !== this.state.score || (this.drag?.moved && now - this.drag.liftAt < FEEL.liftMs + 30) || (this.overlay === 'levels' && this.mapFling) || (this.overlay === 'yard' && this.yardPage.animating(now))) this.invalidate();
+      if ((this.state.level?.timers?.some(timer => timer.left <= 1) && !this.overlay) || (this.rotationMode && !this.overlay && this.state.status === 'playing') || (this.overlay === 'leaderboard' && this.rankingResult?.presentation === 'open-data') || (this.guideVisible() && now - this.guideAt! < GUIDE_ANIMATION_MS) || this.particles.length || now - this.flashAt < 320 || now - this.pop.at < 1000 || now - this.toast.at < 2300 || now - this.scoreAt < 420 || now - this.goalPulseAt < 700 || now - this.earnedStarAt < 850 || now - this.acquiredAt < 700 || now - this.rejected.at < 280 || (this.clearFx && now - this.clearFx.at < 1400) || (this.destructionFx && now - this.destructionFx.at < 1200) || (this.blastFx && now - this.blastFx.at < 700 + this.blastFx.centers.length * BLAST_STAGGER) || (this.placeFx && now - this.placeFx.at < FEEL.landMs) || (this.gainFx && now - this.gainFx.at < 780) || (this.returnFx && now - this.returnFx.at < 230) || (this.state.status !== 'playing' && now - this.resultAt < (this.state.status === 'won' ? WIN.endMs : 1300)) || (this.winFx && now - this.winFx.at < WIN.endMs) || this.floats.length || now - this.shake.at < FEEL.shakeMs || Math.round(this.displayScore) !== this.state.score || (this.drag?.moved && now - this.drag.liftAt < FEEL.liftMs + 30) || (this.overlay === 'levels' && this.mapFling) || (this.overlay === 'yard' && this.yardPage.animating(now)) || (this.screen === 'home' && !this.overlay && this.yardHintFrom > 0 && now - this.yardHintFrom < YARD_HINT_MS + 400)) this.invalidate();
       else {
         // The stamina dialog's countdown shows whole seconds: one frame at the next second, not every frame (Codex
         // review #18: 66 draws a second on a still dialog).
@@ -3246,6 +3253,7 @@ export class GameApp {
     this.stopAutoplay();
     this.stopRotation(); this.pointerCancel(); this.postponeGuide();
     this.screen = 'home'; this.overlay = null; this.leaveConfirm = false; this.toast.at = 0;
+    this.yardHintFrom = 0;
     this.saveRun();
     const today = dayKey(Date.now());
     if (this.meta.lastHomeDate !== today) {
@@ -3879,16 +3887,26 @@ export class GameApp {
       this.text(label, bx, chip.y + chip.h / 2, size, C.ink, 'center', 800, chip.w - 14);
       c.restore();
       if (this.homeYard.hasNews()) this.pageArt.fit(c, 'badge_red_dot', bx + 26, by - 26, 15, 15);
-      // First steps: from the third level won, with the coins for the cheapest item and nothing bought yet, a hand
-      // points at the button and a note says what the coins are for. It goes away with the first purchase.
+      // First steps: from the third level won, with the coins for the cheapest item and nothing bought yet, a note says
+      // what the coins are for and a hand taps toward the button. Each home visit shows it for YARD_HINT_MS, then it
+      // fades; at most three visits per start-up, none after the yard was opened, never again after the first purchase.
       const cheapest = cheapestEmpty(this.economy.yard ?? emptyYard());
-      if (this.campaignProgress.completed.length >= 3 && cheapest !== null && this.economy.coins >= cheapest && !(this.economy.yard?.owned.length)) {
-        // The hand comes up from below, finger pointing up at the button (user 2026-11-30: never pointing down).
-        // Left of the name chip, so it never covers it.
-        this.icon('tutorial_hand', bx - 54, by + 44, 34, 44);
-        const note = tx('用金币装修小院吧'), size = 16, w = Math.min(230, this.noteWidth(note, size) + 28), n = { x: bx - 80 - w, y: by - 6, w, h: 36 };
-        this.panel(n, '#fff4df', 18, '#d9b59b');
-        this.text(note, n.x + n.w / 2, n.y + n.h / 2, size, C.ink, 'center', 800, n.w - 20);
+      if (!this.overlay && !this.yardOpened && this.campaignProgress.completed.length >= 3 && cheapest !== null && this.economy.coins >= cheapest && !(this.economy.yard?.owned.length)) {
+        if (!this.yardHintFrom && this.yardHintShows < 3) { this.yardHintFrom = now; this.yardHintShows++; }
+        const age = this.yardHintFrom ? now - this.yardHintFrom : Infinity;
+        if (age < YARD_HINT_MS + 400) {
+          const alpha = Math.min(1, age / 250, (YARD_HINT_MS + 400 - age) / 400);
+          // One tap every 1.1 s: the hand pushes 9 px toward the button and back, pressing a little at the end.
+          const phase = (age % 1100) / 1100, push = Math.sin(Math.min(1, phase / .6) * Math.PI) * 9;
+          c.save(); c.globalAlpha = alpha;
+          const note = tx('用金币装修小院吧'), size = 16, w = Math.min(230, this.noteWidth(note, size) + 28), n = { x: bx - 82 - w, y: by - 30, w, h: 36 };
+          this.panel(n, '#fff4df', 18, '#d9b59b');
+          this.text(note, n.x + n.w / 2, n.y + n.h / 2, size, C.ink, 'center', 800, n.w - 20);
+          // The hand comes up from the lower left, finger toward the button (user 2026-11-30: never pointing down).
+          c.translate(bx - 62 + push * .7, by + 14 - push * .7); c.rotate(.45); const k = 1 - Math.max(0, push - 6) * .02; c.scale(k, k);
+          this.icon('tutorial_hand', 0, 0, 34, 44);
+          c.restore();
+        }
       }
     }
     // Each big button's icon and two lines as one group on the middle of its face.
@@ -4046,6 +4064,7 @@ export class GameApp {
   }
   /** Decorate-the-yard preview (src/ui/yard-page.ts): its art loads the first time it opens (not in the mini game yet). */
   private openYard() {
+    this.yardOpened = true; this.yardHintFrom = 0;
     this.stopRotation(); this.pointerCancel(); this.overlay = 'yard'; this.toast.at = 0;
     if (!this.artPacks) this.pageArt.load(this.pagesBase, ['yard']);
     this.yardPage.bind(this.economy.yard ?? emptyYard(), this.economy.coins);

@@ -178,8 +178,34 @@ try {
   assert.deepEqual(await saved(), before, 'nothing lost or doubled on reload');
   assert.deepEqual(await page.evaluate(() => window.__game.economy.yard), before.yard);
   assert.equal(await page.evaluate(() => window.__game.economy.coins), before.coins);
+  // 7. The first-steps hint on the home page (owner 12-02: "the little hand neither moves nor goes away"): a new player
+  // past level 3 with coins for the cheapest item sees the note and a tapping hand; it fades after 6 s, shows again
+  // on the next home visit, and not after the yard was opened. The clock is the page's, moved by hand.
+  const hint = await browser.newPage({ locale: 'zh-CN', viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  hint.on('pageerror', error => errors.push(error.message));
+  await hint.addInitScript(() => { localStorage.clear(); localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true');
+    localStorage.setItem('wood-blocks.economy.v1', JSON.stringify({ version: 1, coins: 600, inventory: { hint: 3, rotate: 3, refresh: 3, bomb: 0, bulldozer: 0 } })); });
+  await hint.goto(`http://127.0.0.1:${server.address().port}/?debug=1&device=plain&stamina=free`);
+  await hint.waitForFunction(() => window.__game && !window.__game.booting);
+  await hint.waitForFunction(() => !window.__game.pageArt.pending, null, { timeout: 8000 }).catch(() => undefined); await hint.waitForTimeout(500);
+  const frameAt = ms => hint.evaluate(ms => { const g = window.__game; Date.now = () => window.__hintT0 + ms; g.draw(); return g.options.canvas.toDataURL(); }, ms);
+  await hint.evaluate(() => { const g = window.__game; window.__realNow = Date.now; window.__hintT0 = Date.now();
+    g.campaignProgress = { ...g.campaignProgress, completed: ['level-01', 'level-02', 'level-03'] }; g.goHome(); g.overlay = null; Date.now = () => window.__hintT0; g.draw(); });
+  assert.ok(await hint.evaluate(() => window.__game.yardHintFrom > 0), 'the hint starts on the home page');
+  const a = await frameAt(300), b = await frameAt(800), late = await frameAt(6500);
+  assert.notEqual(a, b, 'the hand moves (two frames half a second apart differ)');
+  await hint.evaluate(() => { window.__game.yardOpened = true; });
+  const none = await frameAt(6500);
+  assert.equal(late, none, 'after 6 s the hint is gone (the page is the same as with no hint)');
+  await hint.evaluate(() => { const g = window.__game; g.yardOpened = false; g.goHome(); g.overlay = null; });
+  await frameAt(7000); assert.notEqual(await frameAt(7500), none, 'the next home visit shows it again (fades in over 0.25 s)');
+  await hint.evaluate(() => { const g = window.__game; g.openYard(); g.overlay = null; g.goHome(); g.overlay = null; });
+  await frameAt(8000); assert.equal(await frameAt(8500), none, 'not after the yard was opened');
+  await hint.evaluate(() => { Date.now = window.__realNow; });
+  await hint.close();
+
   assert.deepEqual(errors, []);
-  console.log('yard smoke passed: home button with the yard and a red dot, camera close on an area, preview, buy (coins, piece and first-time reward in one save), a second style at 1.5 times, short of coins → 前往, owned styles free, the wall set changes the plot, the last item brings the "done" ribbon (gone after about 2 s) and its reward, kept after a reload');
+  console.log('yard smoke passed: home button with the yard and a red dot, camera close on an area, preview, buy (coins, piece and first-time reward in one save), a second style at 1.5 times, short of coins → 前往, owned styles free, the wall set changes the plot, the last item brings the "done" ribbon (gone after about 2 s) and its reward, kept after a reload; the home hint taps and fades after 6 s, not again once the yard was opened');
 } finally {
   await browser?.close();
   server.close();
