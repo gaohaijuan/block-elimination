@@ -1,9 +1,11 @@
 /**
- * Decorate-the-yard (docs/YARD.md), by real taps over the player's own wallet (1.2.0): settings → 装修小院（预览）,
- * a "+" opens the drawer with three styles, a card previews its style in the yard, the cream button buys it with the
- * player's coins (coins and piece saved together), an owned style switches for free, short of coins the button turns
- * grey with 「前往」 to the shop, filling the gate shows the "done" ribbon, taking it adds its boosters and parts the
- * garden's cloud, and everything is still there after a reload. YARD_SHOTS=<dir> also saves a picture of each state.
+ * Decorate-the-yard (docs/YARD.md §8.3), by real taps over the player's own wallet: the home page's yard button (the
+ * player's yard in it, a red dot when the coins buy something), a "+" brings the camera close and opens the drawer
+ * with the item's styles, a card previews its style, the cream button buys it with the player's coins (coins, piece
+ * and its first-time reward saved together), a second style costs 1.5 times, an owned style switches for free, short
+ * of coins the button turns grey with 「前往」 to the shop, the wall set changes the whole plot, the last item brings
+ * the "done" ribbon (about 2 s) and its reward, and everything is still there after a reload.
+ * YARD_SHOTS=<dir> also saves a picture of each state.
  *   node scripts/yard-smoke.mjs
  */
 import { chromium } from 'playwright';
@@ -33,7 +35,7 @@ const tap = async (page, id, at = [.5, .5]) => {
   await page.mouse.click(point.x, point.y); await page.waitForTimeout(180);
 };
 const has = (page, id) => page.evaluate(id => window.__game.hits.some(h => h.id === id), id);
-const yard = page => page.evaluate(() => { const y = window.__game.yardPage; return { coins: y.coins, area: y.area, place: y.place, preview: y.preview, placed: { ...y.state.placed }, owned: [...y.state.owned], claimed: [...y.state.claimed] }; });
+const yard = page => page.evaluate(() => { const y = window.__game.yardPage; return { coins: y.coins, item: y.item, preview: y.preview, placed: { ...y.state.placed }, owned: [...y.state.owned], claimed: [...y.state.claimed] }; });
 const settle = page => page.waitForFunction(() => !window.__game.yardPage.animating(Date.now()), null, { timeout: 5000 });
 const shot = async (page, name) => { if (shots) { await settle(page); await page.waitForTimeout(120); await page.screenshot({ path: path.join(shots, `${name}.png`) }); } };
 
@@ -41,118 +43,110 @@ try {
   browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
   const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   page.on('pageerror', error => errors.push(error.message));
-  // A player with 2000 coins whose gate is half done (path, mailbox and the fine pot), once, before the first load.
+  // A player with 2000 coins and the rest corner in, once, before the first load.
   await page.addInitScript(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1'); localStorage.clear(); localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true');
     localStorage.setItem('wood-blocks.economy.v1', JSON.stringify({ version: 1, coins: 2000, inventory: { hint: 3, rotate: 3, refresh: 3, bomb: 0, bulldozer: 0 },
-      yard: { owned: ['gate.path.1', 'gate.mailbox.1', 'gate.pot.1', 'gate.pot.2'], placed: { 'gate.path': 1, 'gate.mailbox': 1, 'gate.pot': 2 }, claimed: [] } })); });
+      yard: { owned: ['rest.a'], placed: { rest: 'a' }, claimed: ['rest'] } })); });
   const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('wood-blocks.economy.v1')));
   await page.goto(`http://127.0.0.1:${server.address().port}/?debug=1&device=plain&stamina=free`);
   await page.waitForFunction(() => window.__game && !window.__game.booting);
   await page.evaluate(() => { const g = window.__game; g.goHome(); g.overlay = null; g.draw(); });
 
-  // 1. The home page keeps its own scene while the yard is remade (YARD_HOME off, user 2026-12-01): no yard, no way in;
-  // the yard page opens from the test builds' settings.
-  await page.waitForTimeout(600); await page.evaluate(() => window.__game.draw());
-  assert.ok(!(await has(page, 'yard')), 'no yard on the home page');
-  assert.ok(!(await page.evaluate(() => window.__game.pageArt.has('yard_base'))), 'the home page does not load the yard art');
-  await tap(page, 'homeSettings');
+  // 1. The home page: the yard button with the player's yard in it (its art loads after the home page) and a red dot,
+  // as the coins buy the big tree (1000).
+  await page.waitForFunction(() => window.__game.pageArt.has('yard_plot_empty') && window.__game.pageArt.has('yard_piece_rest_a'), null, { timeout: 8000 });
+  await page.evaluate(() => window.__game.draw());
+  assert.ok(await has(page, 'yard'), 'the yard button on the home page');
+  assert.ok(await page.evaluate(() => window.__game.homeYard.hasNews()), 'red dot: 2000 coins buy something');
+  await shot(page, 'y0-home');
   await tap(page, 'yard');
   assert.equal(await page.evaluate(() => window.__game.overlay), 'yard');
-  await page.waitForFunction(() => window.__game.pageArt.has('yard_base') && window.__game.pageArt.has('yard_item_gate_pot_2'), null, { timeout: 8000 });
   let y = await yard(page);
-  assert.equal(y.area, 'gate');
-  assert.equal(y.coins, 2000);
-  assert.deepEqual(y.placed, { 'gate.path': 1, 'gate.mailbox': 1, 'gate.pot': 2 });
-  // "+" on the three empty places of the gate; the clouds keep the inner areas.
-  for (const place of ['gate.lamp', 'gate.bench', 'gate.fence']) assert.ok(await has(page, `yard:place:${place}`), place);
-  assert.ok(await has(page, 'yard:locked'));
+  assert.equal(y.coins, 2000); assert.deepEqual(y.placed, { rest: 'a' }); assert.equal(y.item, null);
+  // "+" on the six items not in; the rest corner in is tapped to change it.
+  for (const item of ['tree', 'tea', 'flower', 'water', 'wall', 'pavilion']) assert.ok(await has(page, `yard:item:${item}`), item);
+  assert.ok(await has(page, 'yard:item:rest'));
   await shot(page, 'y1-overview');
 
-  // 2. A "+" opens the drawer; a card previews; buying takes the pretend coins and places the piece.
+  // 2. A "+" brings the camera close and opens the drawer; a card previews; buying takes the coins, puts the piece in
+  // and pays its first-time reward, all in one save.
   await page.evaluate(() => { window.__ev = []; window.__game.options.analytics = { log: (name, params) => window.__ev.push([name, params]) }; });
-  await tap(page, 'yard:place:gate.bench');
+  const whole = await page.evaluate(() => window.__game.yardPage.cam.k), stamina0 = await page.evaluate(() => window.__game.meta.stamina);
+  await tap(page, 'yard:item:tea');
   y = await yard(page);
-  assert.equal(y.place, 'gate.bench'); assert.equal(y.preview, null);
-  for (const n of [1, 2, 3]) assert.ok(await has(page, `yard:style:${n}`));
-  await tap(page, 'yard:style:2');
-  assert.equal((await yard(page)).preview, 2);
+  assert.equal(y.item, 'tea'); assert.equal(y.preview, null);
+  for (const style of ['a', 'b', 'c']) assert.ok(await has(page, `yard:style:${style}`));
+  await settle(page);
+  const close = await page.evaluate(() => window.__game.yardPage.cam.k);
+  assert.ok(close > whole * 1.3, `the camera comes close to the tea corner (${whole.toFixed(3)} → ${close.toFixed(3)})`);
+  await tap(page, 'yard:style:b');
+  assert.equal((await yard(page)).preview, 'b');
   assert.ok(await has(page, 'yard:buy'));
   await shot(page, 'y2-drawer');
   await tap(page, 'yard:buy');
   y = await yard(page);
-  assert.equal(y.coins, 2000 - 600);
-  assert.equal(y.placed['gate.bench'], 2);
-  assert.ok(y.owned.includes('gate.bench.2'));
+  assert.equal(y.coins, 2000 - 1600); assert.equal(y.placed.tea, 'b'); assert.ok(y.owned.includes('tea.b')); assert.ok(y.claimed.includes('tea'));
   let s = await saved();
-  assert.equal(s.coins, 1400, 'the coins are saved'); assert.equal(s.yard.placed['gate.bench'], 2, 'with the piece, in the same save');
-  assert.equal(await page.evaluate(() => window.__game.economy.coins), 1400, 'the game wallet too');
+  assert.equal(s.coins, 400, 'the coins are saved'); assert.equal(s.yard.placed.tea, 'b', 'with the piece, in the same save');
+  assert.equal(await page.evaluate(() => window.__game.meta.stamina), stamina0 + 5, 'the tea corner\'s reward: stamina +5 (rewards may go past full)');
   const ev = await page.evaluate(() => window.__ev);
-  assert.deepEqual(ev.find(e => e[0] === 'select_content'), ['select_content', { content_type: 'yard', item_id: 'gate.bench.2' }], 'the style card looked at');
-  assert.deepEqual(ev.find(e => e[0] === 'spend_virtual_currency'), ['spend_virtual_currency', { virtual_currency_name: 'coins', value: 600, item_name: 'gate.bench.2' }], 'the coins spent');
-  // Another style of the same place: bought too, then the first one back for free.
-  await tap(page, 'yard:style:1');
-  await tap(page, 'yard:buy');
-  y = await yard(page);
-  assert.equal(y.coins, 1400 - 300); assert.equal(y.placed['gate.bench'], 1);
-  await tap(page, 'yard:style:2');
-  y = await yard(page);
-  assert.equal(y.coins, 1100, 'switching to an owned style is free'); assert.equal(y.placed['gate.bench'], 2);
-  // Tapping the yard closes the drawer.
-  await tap(page, 'yard:dismiss', [.03, .03]);
-  assert.equal((await yard(page)).place, null);
+  assert.deepEqual(ev.find(e => e[0] === 'select_content'), ['select_content', { content_type: 'yard', item_id: 'tea.b' }], 'the style card looked at');
+  assert.deepEqual(ev.find(e => e[0] === 'spend_virtual_currency'), ['spend_virtual_currency', { virtual_currency_name: 'coins', value: 1600, item_name: 'tea.b' }], 'the coins spent');
+  assert.ok(await page.evaluate(() => !!window.__game.yardPage.reward), 'the reward card pops up');
+  await shot(page, 'y2-reward');
 
-  // 3. Short of coins: grey button and 「前往」 to the shop (the rare lamp costs 1000, the rare fence 1600).
-  await tap(page, 'yard:place:gate.fence');
-  await tap(page, 'yard:style:3');
-  assert.equal(await has(page, 'yard:buy'), false, 'no buy button when short');
+  // 3. A second style costs 1.5 times: short of coins, a grey button and 「前往」 to the shop. Then with coins it is
+  // bought, and the first one back for free.
+  await tap(page, 'yard:style:a');
+  assert.equal(await has(page, 'yard:buy'), false, 'no buy button when short (2400 > 400)');
   assert.ok(await has(page, 'yard:shop'));
-  await shot(page, 'y2-short');
-  // Back closes the drawer, not the page.
+  await shot(page, 'y3-short');
+  await page.evaluate(() => { const g = window.__game; g.saveEconomy({ ...g.economy, coins: 3000 }); });
+  await tap(page, 'yard:style:a'); await tap(page, 'yard:buy');
+  y = await yard(page);
+  assert.equal(y.coins, 600, 'the second style: 2400'); assert.equal(y.placed.tea, 'a');
+  await tap(page, 'yard:style:b');
+  y = await yard(page);
+  assert.equal(y.coins, 600, 'switching to an owned style is free'); assert.equal(y.placed.tea, 'b');
+  // Back closes the drawer, not the page; tapping the yard does too.
   await page.evaluate(() => window.__game.back());
   assert.equal(await page.evaluate(() => window.__game.overlay), 'yard');
-  assert.equal((await yard(page)).place, null);
+  assert.equal((await yard(page)).item, null);
+  await tap(page, 'yard:item:tea');
+  await tap(page, 'yard:dismiss', [.03, .03]);
+  assert.equal((await yard(page)).item, null);
 
-  // 4. Fill the gate: the ribbon and the reward; taking it opens the garden and the camera moves in.
-  await page.evaluate(() => { const g = window.__game; g.economy = { ...g.economy, coins: 5000 }; });
-  for (const place of ['gate.lamp', 'gate.fence']) { await tap(page, `yard:place:${place}`); await tap(page, 'yard:style:1'); await tap(page, 'yard:buy'); }
+  // 4. The wall set: the whole plot changes to its style.
+  await page.evaluate(() => { const g = window.__game; g.saveEconomy({ ...g.economy, coins: 50000 }); });
+  await tap(page, 'yard:item:wall'); await tap(page, 'yard:style:c'); await tap(page, 'yard:buy');
+  assert.equal((await yard(page)).placed.wall, 'c');
+  const plot = await page.evaluate(() => { const g = window.__game, P = CanvasRenderingContext2D.prototype, draw = P.drawImage, seen = [];
+    P.drawImage = function (img, ...rest) { seen.push(img.src ?? ''); return draw.call(this, img, ...rest); };
+    try { g.yardPage.pop = null; g.draw(); } finally { P.drawImage = draw; } return seen.filter(src => /yard_plot/.test(src)); });
+  assert.ok(plot.some(src => /yard_plot_wall_c/.test(src)) && !plot.some(src => /yard_plot_empty/.test(src)), `the plot is the wall set's: ${plot.join(', ')}`);
+  await tap(page, 'yard:dismiss', [.03, .03]);
+
+  // 5. The last items: the "done" ribbon pops, holds about 2 s and folds away; its reward with the last item's.
+  const inv0 = (await saved()).inventory;
+  for (const item of ['tree', 'flower', 'water', 'pavilion']) { await tap(page, `yard:item:${item}`); await tap(page, 'yard:style:a'); await tap(page, 'yard:buy'); if (item !== 'pavilion') await tap(page, 'yard:dismiss', [.03, .03]); }
   y = await yard(page);
-  assert.equal(Object.keys(y.placed).length, 6);
-  assert.equal(y.place, null, 'the drawer gives way to the celebration');
-  assert.ok(await has(page, 'yard:claim'));
-  await shot(page, 'y3-done');
-  // The "done" ribbon pops, holds about 2 s and folds away; the reward card and its take button stay (user 2026-12-01).
+  assert.equal(Object.keys(y.placed).length, 7); assert.ok(y.claimed.includes('all')); assert.equal(y.item, null, 'the drawer gives way to the finished yard');
+  s = await saved();
+  // tree: refresh 2 + hint 1, flower: bomb 1 + refresh 1, water: bomb 2, pavilion: bulldozer 2, done: bulldozer 2 + bomb 2.
+  assert.deepEqual([s.inventory.hint - inv0.hint, s.inventory.refresh - inv0.refresh, s.inventory.bomb - inv0.bomb, s.inventory.bulldozer - inv0.bulldozer], [1, 3, 5, 4], 'every reward paid once, saved');
   const ribbonDrawn = () => page.evaluate(() => { const g = window.__game, P = CanvasRenderingContext2D.prototype, fill = P.fillText; let seen = false;
     P.fillText = function (text, ...rest) { if (String(text).includes('完工啦')) seen = true; return fill.call(this, text, ...rest); };
     try { g.draw(); } finally { P.fillText = fill; } return seen; });
-  assert.ok(await ribbonDrawn(), 'the ribbon shows when the area is filled');
+  await page.waitForTimeout(700);
+  assert.ok(await ribbonDrawn(), 'the ribbon shows when the yard is done');
+  await shot(page, 'y4-done');
   await page.waitForTimeout(2600);
   assert.ok(!(await ribbonDrawn()), 'the ribbon is gone after about 2 s');
-  assert.ok(await has(page, 'yard:claim'), 'the take button stays');
-  // Before / after: the gate's pieces go away and come back; nothing is bought or lost.
-  await tap(page, 'yard:compare');
-  assert.equal(await page.evaluate(() => window.__game.yardPage.before), true);
-  await tap(page, 'yard:compare');
-  assert.equal(await page.evaluate(() => window.__game.yardPage.before), false);
-  await tap(page, 'yard:claim');
-  y = await yard(page);
-  assert.deepEqual(y.claimed, ['gate']); assert.equal(y.area, 'garden');
-  s = await saved();
-  assert.deepEqual(s.yard.claimed, ['gate']);
-  assert.deepEqual([s.inventory.hint, s.inventory.rotate, s.inventory.refresh], [5, 5, 5], 'the gate reward: two of each, saved');
-  await settle(page);
-  const zoom = await page.evaluate(() => window.__game.yardPage.cam.k);
-  assert.ok(zoom > 1.5, `the camera comes close to the garden (${zoom})`);
-  for (const place of ['garden.trellis', 'garden.can', 'garden.bed', 'garden.arch', 'garden.scarecrow', 'garden.tree']) assert.ok(await has(page, `yard:place:${place}`), place);
-  await shot(page, 'garden');
-  await tap(page, 'yard:place:garden.tree'); await tap(page, 'yard:style:3');
-  await shot(page, 'garden-drawer');
-  await tap(page, 'yard:dismiss', [.03, .03]);
-  // The arrows go back to the whole yard.
-  await tap(page, 'yard:prev');
-  assert.equal((await yard(page)).area, 'gate');
-  await shot(page, 'gate-after');
+  // Every item is in: no "+" left, each area opens its drawer.
+  for (const item of ['rest', 'tree', 'tea', 'flower', 'water', 'wall', 'pavilion']) assert.ok(await has(page, `yard:item:${item}`), item);
+  await shot(page, 'y5-finished');
 
-  // 5. Leaving, then a cold start: the yard and the coins are still the player's.
+  // 6. Leaving, then a cold start: the yard and the coins are still the player's.
   await tap(page, 'close');
   assert.equal(await page.evaluate(() => window.__game.overlay), null);
   const before = await saved();
@@ -162,7 +156,7 @@ try {
   assert.deepEqual(await page.evaluate(() => window.__game.economy.yard), before.yard);
   assert.equal(await page.evaluate(() => window.__game.economy.coins), before.coins);
   assert.deepEqual(errors, []);
-  console.log('yard smoke passed');
+  console.log('yard smoke passed: home button with the yard and a red dot, camera close on an area, preview, buy (coins, piece and first-time reward in one save), a second style at 1.5 times, short of coins → 前往, owned styles free, the wall set changes the plot, the last item brings the "done" ribbon (gone after about 2 s) and its reward, kept after a reload');
 } finally {
   await browser?.close();
   server.close();

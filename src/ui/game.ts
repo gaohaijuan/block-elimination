@@ -23,7 +23,7 @@ import { isLevelUntimed } from '../core/game';
 import { Sound } from './sound';
 import { PraiseArt, digitSprites, wordSprite } from './praise';
 import { PageArt } from './page-art';
-import { emptyYard } from '../services/yard';
+import { cheapestEmpty, emptyYard } from '../services/yard';
 import { YARD_HOME } from '../config/yard';
 import { YardPage, type YardHost } from './yard-page';
 import { SpriteCache, StillLayer, type LayerFactory } from './bake';
@@ -3789,27 +3789,31 @@ export class GameApp {
     const play = { x: 30, y: playY, w: 330, h: 90 }, endless = { x: 34, y: endlessY, w: 322, h: 76 };
     const heroTop = logoY + logoH / 2 - 16, heroBottom = playY + 6;
     const hero = { x: 0, y: heroTop, w: 390, h: Math.max(120, heroBottom - heroTop) };
-    // The player's yard takes the hero's place once its art is here (docs/YARD.md §4); the whole scene opens it, and a
-    // plaque in its corner shows a red dot when there is something to buy or a reward to take.
+    this.pageArt.fit(c, 'hero_home', 195, (heroTop + heroBottom) / 2, 390, hero.h);
+    // The yard (docs/YARD.md §8.3): a round clay button with the player's own yard in it, at the arch scene's lower
+    // right; a red dot when the coins buy something still to put in. Its art comes after the home page's.
     if (this.yardOn && YARD_HOME && !this.yardArtAsked) { this.yardArtAsked = true; this.pageArt.load(this.pagesBase, ['yard']); }
-    if (this.yardOn && YARD_HOME && this.pageArt.has('yard_base')) {
+    if (this.yardOn && YARD_HOME) {
+      const bx = 336, by = heroBottom - 74, r = { x: bx - 37, y: by - 37, w: 74, h: 74 };
       this.homeYard.bind(this.economy.yard ?? emptyYard(), this.economy.coins);
-      c.save(); this.pressScale('yard', hero); this.homeYard.drawMini(c, this.pageArt, hero); c.restore();
-      this.hit('yard', hero);
-      const bx = 352, by = heroBottom - 92;
-      this.pageArt.fit(c, 'btn_round', bx, by, 54, 54);
-      this.pageArt.fit(c, 'icon_home', bx, by - 1, 32, 32);
-      if (this.homeYard.hasNews()) this.pageArt.fit(c, 'badge_red_dot', bx + 19, by - 19, 15, 15);
-      // First steps (docs/YARD.md §7.4): from the third level won, with 100 coins and nothing bought yet, a hand points
-      // at the yard and a note says what the coins are for. It goes away with the first piece.
-      if (this.campaignProgress.completed.length >= 3 && this.economy.coins >= 100 && !(this.economy.yard?.owned.length)) {
-        // The hand comes up from below, finger pointing up at the plaque (user 2026-11-30: never pointing down).
-        this.icon('tutorial_hand', bx + 4, by + 46, 34, 44);
-        const note = tx('用金币装修小院吧'), size = 16, w = Math.min(230, this.noteWidth(note, size) + 28), r = { x: bx - 24 - w, y: by + 30, w, h: 36 };
-        this.panel(r, '#fff4df', 18, '#d9b59b');
-        this.text(note, r.x + r.w / 2, r.y + r.h / 2, size, C.ink, 'center', 800, r.w - 20);
+      this.hit('yard', r);
+      c.save(); this.pressScale('yard', r);
+      this.pageArt.fit(c, 'btn_round', bx, by, 74, 74);
+      if (this.pageArt.has('yard_plot_empty')) this.homeYard.drawThumb(c, this.pageArt, bx, by - 1, 29);
+      else this.pageArt.fit(c, 'icon_home', bx, by - 1, 32, 32);
+      c.restore();
+      if (this.homeYard.hasNews()) this.pageArt.fit(c, 'badge_red_dot', bx + 26, by - 26, 15, 15);
+      // First steps: from the third level won, with the coins for the cheapest item and nothing bought yet, a hand
+      // points at the button and a note says what the coins are for. It goes away with the first purchase.
+      const cheapest = cheapestEmpty(this.economy.yard ?? emptyYard());
+      if (this.campaignProgress.completed.length >= 3 && cheapest !== null && this.economy.coins >= cheapest && !(this.economy.yard?.owned.length)) {
+        // The hand comes up from below, finger pointing up at the button (user 2026-11-30: never pointing down).
+        this.icon('tutorial_hand', bx + 4, by + 52, 34, 44);
+        const note = tx('用金币装修小院吧'), size = 16, w = Math.min(230, this.noteWidth(note, size) + 28), n = { x: bx - 30 - w, y: by + 34, w, h: 36 };
+        this.panel(n, '#fff4df', 18, '#d9b59b');
+        this.text(note, n.x + n.w / 2, n.y + n.h / 2, size, C.ink, 'center', 800, n.w - 20);
       }
-    } else this.pageArt.fit(c, 'hero_home', 195, (heroTop + heroBottom) / 2, 390, hero.h);
+    }
     // Each big button's icon and two lines as one group on the middle of its face.
     const face = (sprite: ButtonArt, r: Rect) => this.pageArt.has(sprite) ? this.pageArt.faceMiddle(sprite, r.y, r.w, r.h) : r.y + r.h / 2;
     // One column (user 2026-11-29): the triangle above the ∞, both titles the same size, the words starting in line.
@@ -3989,13 +3993,14 @@ export class GameApp {
       if (page.coins < before.coins) this.track('spend_virtual_currency', { virtual_currency_name: 'coins', value: before.coins - page.coins, item_name: page.state.owned.find(piece => !before.state.owned.includes(piece)) ?? '' });
     }
     // Which styles players look at: every style card tapped.
-    if (id.startsWith('style:') && page.place) this.track('select_content', { content_type: 'yard', item_id: `${page.place}.${id.slice(6)}` });
+    if (id.startsWith('style:') && page.item) this.track('select_content', { content_type: 'yard', item_id: `${page.item}.${id.slice(6)}` });
     if (result?.kind === 'shop') { this.openPage('shop', 'yard'); return; }
-    if (result?.kind === 'reward') { this.sound.win(); this.feedback('win'); this.invalidate(); return; }
+    // Rewards come with a purchase (the item's first time in, the "done" one with the last): the piece's landing, and
+    // the win sound for the finished yard.
+    if (result?.kind === 'reward') { if (result.done) { this.sound.win(); this.feedback('win'); } else { this.sound.yardPlace(); this.feedback('place'); } this.invalidate(); return; }
     if (result?.kind === 'note') this.notify(result.text);
     else if (result?.kind === 'sound') {
       if (result.sound === 'place') { this.sound.yardPlace(); this.feedback('place'); }
-      else if (result.sound === 'win') { this.sound.win(); this.feedback('win'); }
       else this.sound.button();
     }
     this.invalidate();

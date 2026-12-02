@@ -5,7 +5,7 @@
 //   node scripts/import-page-art.mjs
 import sharp from 'sharp';
 import { mkdir, writeFile, readdir, stat, unlink } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -129,23 +129,15 @@ for (const [dir, list] of [[U, B_UI], [G, B_GAME]]) {
 // Languages (docs/I18N.md): B art carries no words; only the legacy ranking title has an English version.
 SPRITES.push({ name: 'title_rank_en', rel: 'i18n/en/title_rank.png', w: 190, h: 78, insets: null, legacy: true });
 
-// Decorate-the-yard (docs/YARD.md; Codex block-yard-slices batches 1 and 2, accepted 2026-11-29/30). Names start with
-// `yard_` (src/ui/packs.ts: loaded when the yard opens, not at start-up). Sizes are logical: the largest use, which for
-// furniture is its size at the area's zoom (src/config/yard.ts YARD_ZOOM) or in a style card, whichever is bigger.
-const Y1 = 'yard/slices1', Y2 = 'yard/slices2';
-const yardLayout = JSON.parse(readFileSync(path.join(art, Y2, 'layout.json'), 'utf8'));
-const YARD_ZOOM = { gate: 1, garden: 2.2, pond: 2.2, pavilion: 2.2 };
-const YARD_CARD = [86, 64];
+// Decorate-the-yard (docs/YARD.md §8.3). Names start with `yard_` (src/ui/packs.ts: loaded when the yard opens, not at
+// start-up). The page parts (the "+" plaque and its tag, the drawer and style cards, the owned badge) are the first
+// delivery's (Codex block-yard-slices, accepted 2026-11-29); the yard itself is the remake's art_gen pictures, cut by
+// scripts/import-yard2.mjs into yard2/runtime: four plots (whole pictures, opaque) and the area styles (cut-outs).
+// The camera comes up to 1.8 times the whole-yard fit (390 logical px across 1024), so they keep their full size.
+const Y1 = 'yard/slices1', Y2R = 'yard2/runtime', YARD_K = 390 / 1024 * 1.8;
 const YARD_UI = [
-  ['yard_base', `${Y1}/yard_base.png`, 390, 535.3333],
-  ['yard_slot_plus', `${Y1}/slot_plus.png`, 42, 42], ['yard_slot_tag', `${Y1}/slot_tag.png`, 40, 22],
-  ['yard_slot_glow', `${Y1}/slot_glow.png`, 110, 40], ['yard_badge_owned', `${Y1}/badge_owned.png`, 28, 28],
-  ['yard_progress_frame', `${Y1}/progress_frame.png`, 258, 44], ['yard_progress_on', `${Y1}/progress_on.png`, 34, 24],
-  ['yard_progress_off', `${Y1}/progress_off.png`, 34, 24],
-  ...['2', '3', '4'].flatMap(n => [`cloud_area${n}`, `cloud_area${n}_l`, `cloud_area${n}_r`].map(c => {
-    const lock = yardLayout.locked_areas[`cloud_area${n}`], half = c.endsWith('_l') ? lock.halves.l : c.endsWith('_r') ? lock.halves.r : lock;
-    return [`yard_${c}`, `${Y1}/${c}.png`, half.rect_logical[2], half.rect_logical[3]];
-  })),
+  ['yard_slot_plus', `${Y1}/slot_plus.png`, 42, 42], ['yard_slot_tag', `${Y1}/slot_tag.png`, 64, 32],
+  ['yard_badge_owned', `${Y1}/badge_owned.png`, 28, 28],
 ];
 // Nine-slice: [name, source, logical height the corners are drawn for]; insets from the delivery's slices.json.
 const YARD_NINE = [['yard_drawer', `${Y1}/drawer_panel.png`, 181, 2], ['yard_card', `${Y1}/style_card.png`, 110], ['yard_card_on', `${Y1}/style_card_on.png`, 110]];
@@ -154,14 +146,14 @@ for (const [name, rel, w, h] of YARD_UI) SPRITES.push({ name, rel, w, h, insets:
 for (const [name, rel, h, density = DENSITY] of YARD_NINE) {
   SPRITES.push({ name, rel, w: 0, h, insets: yardSlices[path.basename(rel, '.png')].nine_slice_insets_ltrb_px, density });
 }
-for (const item of Object.values(yardLayout.items)) {
-  const [w, h] = item.display_wh_logical, zoom = YARD_ZOOM[item.area], card = Math.min(YARD_CARD[0] / w, YARD_CARD[1] / h);
-  const k = Math.max(zoom, card);
-  SPRITES.push({ name: `yard_${item.asset}`, rel: `${item.area === 'gate' ? Y1 : Y2}/${item.asset}.png`, w: w * k, h: h * k, insets: null, density: DENSITY });
+for (const plot of ['empty', 'wall_a', 'wall_b', 'wall_c']) {
+  OPAQUE.add(`yard_plot_${plot}`);
+  SPRITES.push({ name: `yard_plot_${plot}`, rel: `${Y2R}/plot_${plot}.png`, w: 1024 * YARD_K, h: 1536 * YARD_K, insets: null, density: DENSITY });
 }
-// The page background: the yard delivery's pink wash, opaque.
-OPAQUE.add('yard_bg');
-SPRITES.push({ name: 'yard_bg', rel: `${Y1}/yard_bg.png`, w: 390, h: 689, insets: null, density: 2 });
+for (const file of readdirSync(path.join(art, Y2R)).filter(f => /^[a-z]+_[abc]\.png$/.test(f)).sort()) {
+  const { width, height } = await sharp(path.join(art, Y2R, file)).metadata();
+  SPRITES.push({ name: `yard_piece_${file.slice(0, -4)}`, rel: `${Y2R}/${file}`, w: width * YARD_K, h: height * YARD_K, insets: null, density: DENSITY });
+}
 // Runtime files made outside this script, kept as they are: [name, file].
 const KEEP = [['icon_cloud_save', 'icon_cloud_save.png']];
 

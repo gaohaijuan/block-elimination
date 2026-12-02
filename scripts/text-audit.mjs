@@ -11,12 +11,13 @@
  * - a word or icon level with the icon beside it on any row;
  * - nothing runs into what it does not belong to: words partly under a glow or over an effect picture (the three-star
  *   rays covered "Level 17"), or loose words over a button's face (the doubled-coins line ran under "Next level").
- *   node scripts/text-audit.mjs [--lang zh-Hans,en] [--state shop] [--json out.json]
+ *   node scripts/text-audit.mjs [--lang zh-Hans,en] [--state shop] [--json out.json] [--shots dir]
  * Exits 1 when anything is found.
  */
 import { chromium } from 'playwright';
 import { once } from 'node:events';
 import { existsSync, writeFileSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildAll } from './build.mjs';
@@ -30,6 +31,8 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const arg = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
 const langs = arg('--lang')?.split(',') ?? LOCALES.map(l => l.code);
 const only = arg('--state')?.split(',');
+const shots = arg('--shots');
+if (shots) await mkdir(shots, { recursive: true });
 
 /** Frames whose content is meant to sit in their middle. */
 const FRAME = /^(btn_(terracotta|mint|orange|cream|moss|disabled)|chip|tab_on|tab_off|plaque_mint|plaque_terracotta|plate_score|plate_goal|tag_hard|tag_boss|tag_bonus|pill_timer|seg_on|toast|ribbon_win|ribbon_lose|sticker_yellow|btn_round|btn_round_small)$/;
@@ -99,26 +102,22 @@ const STATES = [
     g.state = { ...g.state, status: 'lost', board: Array.from({ length: 8 }, (_, y) => Array.from({ length: 8 }, (_, x) => (x + y) % 2)) };
     g.powerUses.revive = 0; g.resultAt = Date.now() - 4000;
   }],
-  // Decorate-the-yard (docs/YARD.md) over the player's wallet (1.2.0): 2000 coins, the gate half done.
+  // Decorate-the-yard (docs/YARD.md §8.3) over the player's wallet: 2000 coins, the rest corner and the tea corner in
+  // (the tea corner with two styles owned).
   ['yard', async g => { yardWallet(g); g.openYard(); await yardArt(g); }],
-  ['yard-drawer', async g => { yardWallet(g); g.openYard(); await yardArt(g); g.yardAction('place:gate.bench'); g.yardAction('style:2'); }],
-  ['yard-short', async g => { yardWallet(g, 100); g.openYard(); await yardArt(g); g.yardAction('place:gate.fence'); g.yardAction('style:3'); }],
-  ['yard-owned', async g => { yardWallet(g); g.openYard(); await yardArt(g); g.yardAction('place:gate.pot'); }],
+  ['yard-drawer', async g => { yardWallet(g); g.openYard(); await yardArt(g); g.yardAction('item:flower'); g.yardAction('style:b'); }],
+  ['yard-short', async g => { yardWallet(g, 100); g.openYard(); await yardArt(g); g.yardAction('item:pavilion'); g.yardAction('style:c'); }],
+  ['yard-owned', async g => { yardWallet(g); g.openYard(); await yardArt(g); g.yardAction('item:tea'); }],
+  ['yard-reward', async g => {
+    yardWallet(g); g.openYard(); await yardArt(g); g.yardAction('item:tree'); g.yardAction('style:a'); g.yardAction('buy');
+    // The reward card while it holds (it pops for 260 ms, then folds away after about 2.4 s).
+    g.yardPage.reward.at = Date.now() - 800; g.yardPage.pop = null;
+  }],
   ['yard-done', async g => {
     yardWallet(g, 1e5); g.openYard(); await yardArt(g);
-    for (const place of ['gate.lamp', 'gate.bench', 'gate.fence']) { g.yardAction(`place:${place}`); g.yardAction('style:1'); g.yardAction('buy'); }
-    // The "done" ribbon while it holds (it pops for 260 ms, then folds away after about 2 s).
-    g.yardPage.done = { area: 'gate', at: Date.now() - 800 };
-  }],
-  ['yard-before', async g => {
-    yardWallet(g, 1e5); g.openYard(); await yardArt(g);
-    for (const place of ['gate.lamp', 'gate.bench', 'gate.fence']) { g.yardAction(`place:${place}`); g.yardAction('style:1'); g.yardAction('buy'); }
-    g.yardAction('compare'); g.yardPage.done = { area: 'gate', at: Date.now() - 800 };
-  }],
-  ['yard-garden', async g => {
-    yardWallet(g, 1e5); g.openYard(); await yardArt(g);
-    for (const place of ['gate.lamp', 'gate.bench', 'gate.fence']) { g.yardAction(`place:${place}`); g.yardAction('style:1'); g.yardAction('buy'); }
-    g.yardAction('claim'); g.yardPage.parting = null; g.yardPage.cam = null;
+    for (const item of ['tree', 'flower', 'water', 'wall', 'pavilion']) { g.yardAction(`item:${item}`); g.yardAction('style:a'); g.yardAction('buy'); }
+    // The "done" ribbon and the reward card while they hold.
+    g.yardPage.done = Date.now() - 800; g.yardPage.reward.at = Date.now() - 800; g.yardPage.pop = null;
   }],
   ['endless-over', g => { g.goHome(); g.overlay = null; g.screen = 'game'; if (g.state.mode === 'level') g.returnToEndless(); g.state = { ...g.state, status: 'lost', score: 4321 }; g.resultAt = Date.now() - 4000; }],
 ].filter(([name]) => !only || only.includes(name));
@@ -197,9 +196,9 @@ try {
         delete g.options.cloudSave; delete g.options.ageGate; g.ageAsk = null;
         g.keepToast = false;
         // The yard's art arrives when the yard opens.
-        window.yardArt ??= g => new Promise(done => { const wait = () => g.pageArt.has('yard_base') && g.pageArt.has('yard_drawer') && !g.pageArt.pending ? done() : setTimeout(wait, 30); wait(); });
+        window.yardArt ??= g => new Promise(done => { const wait = () => g.pageArt.has('yard_plot_empty') && g.pageArt.has('yard_drawer') && !g.pageArt.pending ? done() : setTimeout(wait, 30); wait(); });
         window.yardWallet ??= (g, coins = 2000) => { g.goHome(); g.yardPage = new g.yardPage.constructor();
-          g.economy = { ...g.economy, coins, yard: { owned: ['gate.path.1', 'gate.mailbox.1', 'gate.pot.1', 'gate.pot.2'], placed: { 'gate.path': 1, 'gate.mailbox': 1, 'gate.pot': 2 }, claimed: [] } }; };
+          g.economy = { ...g.economy, coins, yard: { owned: ['rest.a', 'tea.b', 'tea.c'], placed: { rest: 'a', tea: 'b' }, claimed: ['rest', 'tea'] } }; };
         await new Function('g', 'ids', 'yardArt', 'yardWallet', `return (${setup})(g, ids, yardArt, yardWallet)`)(g, ids, window.yardArt, window.yardWallet);
         if (!g.keepToast) g.toast.at = 0;
         g.particles = [];
@@ -220,6 +219,8 @@ try {
         return { events: window.__audit.events, scale: g.scale };
       }, [setup.toString(), ids]);
       check(lang, state, events.events, events.scale);
+      // --shots <dir>: the drawn state as a picture, for looking at by eye (the canvas as drawn, no new frame).
+      if (shots) { const url = await page.evaluate(() => window.__game.ctx.canvas.toDataURL('image/jpeg', .85)); await writeFile(path.join(shots, `${state}.${lang}.jpg`), Buffer.from(url.split(',')[1], 'base64')); }
     }
     if (errors.length) findings.push({ lang, state: '-', rule: 'page error', detail: errors.join(' | ') });
     await page.close();

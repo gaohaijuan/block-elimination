@@ -1,18 +1,18 @@
 /**
- * Decorate-the-yard page (docs/YARD.md §4; approved mockups B_Y1–B_Y3): the whole yard seen from above, the gate at the
- * bottom, the inner areas under clay clouds until they open. Header: back, coins, the area's name and six progress
- * cells. Tapping a "+" (or a piece already standing) opens the drawer with the place's three styles: a card previews
- * its style in the yard, the cream button buys it, an owned style stands there at once. A filled area shows the
- * terracotta "done" ribbon and its reward card; taking the reward parts the next area's cloud.
+ * Decorate-the-yard page (docs/YARD.md §8.3): the whole yard seen from above, seven things to put in, mixed as the
+ * player likes. Header: back, coins, 「我的小院」and how many are in. An item not in yet shows a "+" with its price; tapping
+ * it (or an item already in) brings the camera closer and opens the drawer with its two or three styles: a card
+ * previews its style in the yard, the cream button buys it, an owned style goes in at once. The first time an item
+ * goes in a reward card pops up; the last one brings the "done" ribbon and confetti.
  *
  * The yard and the coins are the player's (economy save): the game binds them (bind) and saves what a tap changed.
  */
-import { YARD_AREAS, YARD_STYLES, YARD_ZOOM, areaDef, areaOf, pieceLayout, pieceSprite, placeLayout, placesOf, priceOf, type YardArea, type YardPlace, type YardStyle } from '../config/yard.ts';
-import { YARD_CLOUDS, YARD_PICTURE, YARD_TAG_FACE } from '../config/yard-layout.ts';
+import { YARD_ITEMS, YARD_ORDER, itemBox, itemDef, pieceBox, pieceSprite, plotSprite, type YardItem, type YardStyle } from '../config/yard.ts';
+import { YARD_PICTURE } from '../config/yard-layout.ts';
 import { t as tx } from '../i18n/index.ts';
 import type { InventoryKind } from '../services/economy.ts';
 import type { Reward } from '../services/meta.ts';
-import { areaDone, buyPiece, claimArea, currentArea, openAreas, owns, placedCount, emptyYard, unclaimedArea, usePiece, type YardState } from '../services/yard.ts';
+import { buyPiece, cheapestEmpty, emptyYard, owns, placedCount, priceOf, sumRewards, usePiece, type YardState } from '../services/yard.ts';
 import type { PageArt } from './page-art.ts';
 import type { PageSprite } from './pages-data.ts';
 
@@ -33,382 +33,281 @@ export type YardHost = {
   press(id: string, r: Rect): void;
   backButton(): void;
 };
+export type YardResult = { kind: 'shop' } | { kind: 'note'; text: string } | { kind: 'sound'; sound: 'place' | 'button' } |
+  { kind: 'reward'; reward: Reward; done: boolean } | null;
 
 const INK = '#5a3322', CREAM = '#fff3e2';
-const CLOUD_ART: Record<Exclude<YardArea, 'gate'>, string> = { garden: 'yard_cloud_area2', pond: 'yard_cloud_area3', pavilion: 'yard_cloud_area4' };
+/** The yard pictures' own pink at their edges: the page around the picture, so no band shows where it ends. */
+const EDGE = '#f1ab92', EDGE_RGB = '241,171,146';
 const REWARD_ICON: Record<InventoryKind | 'stamina', PageSprite> = { hint: 'icon_hint', rotate: 'icon_rotate', refresh: 'icon_refresh', bomb: 'icon_bomb', bulldozer: 'icon_bulldozer', stamina: 'icon_heart' };
-const CAMERA_MS = 380, DROP_MS = 520, PART_MS = 900;
-/** Landing (docs/YARD.md §4 落位仪式): clay crumbs and sparkles fly up where the piece lands; a filled area rains confetti. */
-const BURST_MS = 700, CONFETTI_MS = 1800, LAND_AT = .55;
-/** The "done" ribbon: pop 260 ms, hold, fold away in the last 320 ms; about 2 s on screen in all. */
-const DONE_MS = 2300;
+const CAMERA_MS = 380, POP_MS = 420;
+/** Landing: clay crumbs and sparkles fly up where the piece goes in; the last item rains confetti. */
+const BURST_MS = 700, CONFETTI_MS = 1800;
+/** The "done" ribbon and the reward card: pop 260 ms, hold, fold away in the last 320 ms; about 2 s on screen. */
+const DONE_MS = 2300, REWARD_MS = 2400;
+/** The closest the camera comes to an area, against the whole yard's fit. */
+const ZOOM = 1.8;
 const CRUMBS = ['#d9a27e', '#c98a64', '#e8c19e', '#b97a56'], CONFETTI = ['#e8604c', '#f2b33d', '#6cc06c', '#4f8fe0', '#a46ad6', '#fff4df'];
 type Bit = { x: number; y: number; vx: number; vy: number; size: number; color: string; star: boolean; spin: number };
-/** The "+" plaque and the price tag under it (logical size on the page; the art is the delivery's). */
-const PLUS = 40, TAG = { w: 56, h: 31 };
+/** The "+" plaque and the price tag under it (logical size on the page). */
+const PLUS = 40, TAG = { w: 64, h: 31 };
+/** Where the price sits on the tag art (left, top, width, height as parts of the tag). */
+const TAG_FACE = [.1, .3, .8, .55] as const;
 type Camera = { cx: number; cy: number; k: number };
 const ease = (t: number) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
+const spring = (t: number) => (t < 1 ? 1 - Math.pow(1 - t, 3) * Math.cos(t * Math.PI * 1.5) : 1);
 
 export class YardPage {
   state: YardState;
   coins: number;
-  /** The area in view (the camera frames it), the place whose drawer is open and the style previewed there. */
-  area: YardArea;
-  place: YardPlace | null = null;
+  /** The item whose drawer is open and the style previewed there. */
+  item: YardItem | null = null;
   preview: YardStyle | null = null;
-  private drop: { place: YardPlace; at: number } | null = null;
-  /** The crumbs of the last landing (logical page coordinates, set when it is first drawn) and the confetti of a filled area. */
+  /** The item that just went in (it pops in), with the style it replaced (the wall set cross-fades from it). */
+  private pop: { item: YardItem; at: number; from: YardStyle | undefined } | null = null;
   private burst: { at: number; bits: Bit[] } | null = null;
   private confetti: { at: number; bits: Bit[] } | null = null;
-  /** The celebration's before / after switch (docs/YARD.md §4): true shows the filled area as it was, empty. */
-  before = false;
-  /** When the "done" ribbon of a filled area first showed: it pops, holds 2 s and folds away (user 2026-12-01). */
-  private done: { area: YardArea; at: number } | null = null;
-  private parting: { area: YardArea; at: number } | null = null;
+  private done: number | null = null;
+  private reward: { at: number; reward: Reward; item: YardItem } | null = null;
   private cam: Camera | null = null;
   private camFrom: Camera | null = null;
   private camTo: Camera | null = null;
   private camAt = 0;
 
-  constructor() {
-    this.state = emptyYard(); this.coins = 0; this.area = currentArea(this.state);
-  }
+  constructor() { this.state = emptyYard(); this.coins = 0; }
   /**
    * The player's yard and coins (the economy save, docs/YARD.md §5). The game binds them before the page opens and
    * before every tap, and saves what a tap changed; when that save fails it binds the old ones back.
    */
   bind(state: YardState, coins: number) { this.state = state; this.coins = coins; }
-
-  /** Opened again: the drawer closed, the area in progress in view. */
-  open() { this.before = false; this.place = null; this.preview = null; this.area = this.celebrating ?? currentArea(this.state); this.cam = null; }
-  /**
-   * Areas on show: open ones whose cloud has parted. A filled area opens the next, but its cloud stays until the
-   * filled area's reward is taken (the celebration comes first).
-   */
-  private shown(): YardArea[] {
-    return openAreas(this.state).filter((area, i, open) => i === 0 || this.state.claimed.includes(open[i - 1]));
-  }
+  /** Opened again: the drawer closed, the whole yard in view. */
+  open() { this.item = null; this.preview = null; this.cam = null; this.done = null; this.reward = null; this.confetti = null; }
 
   /** True while something moves (the caller keeps drawing frames). */
   animating(now: number) {
-    return now - this.camAt < CAMERA_MS || (!!this.drop && now - this.drop.at < DROP_MS + BURST_MS) || (!!this.parting && now - this.parting.at < PART_MS) || (!!this.confetti && now - this.confetti.at < CONFETTI_MS) || (!!this.celebrating && (!this.done || now - this.done.at < DONE_MS));
+    return now - this.camAt < CAMERA_MS || (!!this.pop && now - this.pop.at < POP_MS + BURST_MS) || (!!this.confetti && now - this.confetti.at < CONFETTI_MS) ||
+      (this.done !== null && now - this.done < DONE_MS) || (!!this.reward && now - this.reward.at < REWARD_MS);
   }
-  /** The celebration on screen: the filled area whose reward is still to be taken. */
-  get celebrating() { return unclaimedArea(this.state); }
 
   /** Back: closes the drawer first; true when the page itself should close. */
   back() {
-    if (this.place) { this.closeDrawer(); return false; }
+    if (this.item) { this.closeDrawer(); return false; }
     return true;
   }
 
-  /**
-   * A tap (ids without the `yard:` prefix). Returns what the page cannot do itself: 'shop' (go buy coins) or a note to
-   * show, else null.
-   */
-  action(id: string, now = Date.now()): { kind: 'shop' } | { kind: 'note'; text: string } | { kind: 'sound'; sound: 'place' | 'button' | 'win' } | { kind: 'reward'; area: YardArea; reward: Reward } | null {
+  /** A tap (ids without the `yard:` prefix). Returns what the page cannot do itself, else null. */
+  action(id: string, now = Date.now()): YardResult {
     if (id === 'dismiss') { this.closeDrawer(); return null; }
-    if (id === 'locked') return { kind: 'note', text: tx('摆满上一区就能解锁') };
-    if (id === 'prev' || id === 'next') {
-      const open = this.shown(), i = open.indexOf(this.area) + (id === 'next' ? 1 : -1);
-      if (i >= 0 && i < open.length) { this.area = open[i]; this.closeDrawer(); }
+    if (id.startsWith('item:')) {
+      const item = id.slice(5) as YardItem;
+      if (!YARD_ITEMS.some(d => d.id === item)) return null;
+      this.item = item; this.preview = this.state.placed[item] ?? null;
       return { kind: 'sound', sound: 'button' };
     }
-    if (id.startsWith('place:')) {
-      const place = id.slice(6) as YardPlace;
-      if (!placesOf(areaOf(place)).includes(place) || !this.shown().includes(areaOf(place))) return null;
-      this.place = place; this.preview = this.state.placed[place] ?? null;
-      return { kind: 'sound', sound: 'button' };
-    }
-    if (id.startsWith('style:') && this.place) {
-      const style = Number(id.slice(6)) as YardStyle;
-      if (!YARD_STYLES.includes(style)) return null;
-      // An owned style stands there at once (free); another one is previewed until bought.
-      const used = usePiece(this.state, this.place, style);
-      if (used && used !== this.state) { this.state = used; this.drop = { place: this.place, at: now }; this.preview = style; return { kind: 'sound', sound: 'place' }; }
+    if (id.startsWith('style:') && this.item) {
+      const style = id.slice(6) as YardStyle, item = this.item;
+      if (!itemDef(item).styles.includes(style)) return null;
+      // An owned style goes in at once (free); another one is previewed until bought.
+      const from = this.state.placed[item], used = usePiece(this.state, item, style);
       this.preview = style;
+      if (used && used !== this.state) { this.state = used; this.landed(item, from, now); return { kind: 'sound', sound: 'place' }; }
       return { kind: 'sound', sound: 'button' };
     }
-    if (id === 'buy' && this.place && this.preview) {
-      const place = this.place, result = buyPiece(this.state, this.coins, place, this.preview);
+    if (id === 'buy' && this.item && this.preview) {
+      const item = this.item, from = this.state.placed[item], before = this.state, result = buyPiece(this.state, this.coins, item, this.preview);
       if (!result.ok) return result.reason === 'coins' ? { kind: 'note', text: tx('金币不足') } : null;
-      this.state = result.state; this.coins = result.coins; this.drop = { place, at: now };
-      // The last place of an area: the drawer gives way to the celebration.
-      if (areaDone(this.state, areaOf(place))) { this.place = null; this.preview = null; this.confetti = { at: now + DROP_MS * LAND_AT, bits: confettiBits() }; return { kind: 'sound', sound: 'win' }; }
-      return { kind: 'sound', sound: 'place' };
+      this.state = result.state; this.coins = result.coins; this.landed(item, from, now);
+      if (!result.rewards.length) return { kind: 'sound', sound: 'place' };
+      const reward = sumRewards(result.rewards), done = result.state.claimed.includes('all') && !before.claimed.includes('all');
+      this.reward = { at: now + POP_MS, reward, item };
+      // The last item: the drawer gives way to the whole finished yard, the ribbon and confetti.
+      if (done) { this.closeDrawer(); this.done = now + POP_MS; this.confetti = { at: now + POP_MS, bits: confettiBits() }; }
+      return { kind: 'reward', reward, done };
     }
     if (id === 'shop') return { kind: 'shop' };
-    if (id === 'compare' && this.celebrating) { this.before = !this.before; return { kind: 'sound', sound: 'button' }; }
-    if (id === 'claim') {
-      const area = this.celebrating, claimed = area && claimArea(this.state, area);
-      if (!claimed) return null;
-      this.state = claimed.state; this.before = false;
-      // The next area's cloud parts and the camera goes there.
-      const next = YARD_AREAS[YARD_AREAS.findIndex(a => a.id === area) + 1]?.id;
-      if (next) { this.parting = { area: next, at: now }; this.area = next; }
-      return { kind: 'reward', area, reward: claimed.reward };
-    }
     return null;
   }
 
-  private closeDrawer() { this.place = null; this.preview = null; }
+  private landed(item: YardItem, from: YardStyle | undefined, now: number) { this.pop = { item, at: now, from }; this.burst = null; }
+  private closeDrawer() { this.item = null; this.preview = null; }
+
+  /** Something to do in the yard: an item not in yet that the coins can buy. */
+  hasNews(): boolean {
+    const cheapest = cheapestEmpty(this.state);
+    return cheapest !== null && cheapest <= this.coins;
+  }
 
   /**
-   * The home page's yard (docs/YARD.md §4 主页小景): the whole yard as the player has it, fitted into `r`, locked areas
-   * under their clouds. No camera, drawer or preview.
+   * The yard in a circle (the home page's yard button, docs/YARD.md §8.3): the middle of the picture, filling the
+   * circle.
    */
-  drawMini(c: CanvasRenderingContext2D, art: PageArt, r: Rect) {
-    const k = Math.min(r.w / YARD_PICTURE.w, r.h / YARD_PICTURE.h), ox = r.x + (r.w - YARD_PICTURE.w * k) / 2, oy = r.y + (r.h - YARD_PICTURE.h * k) / 2;
-    art.draw(c, 'yard_base', ox, oy, YARD_PICTURE.w * k, YARD_PICTURE.h * k);
-    const areas = this.shown(), shown: { place: YardPlace; style: YardStyle; z: number }[] = [];
-    for (const def of YARD_AREAS) if (areas.includes(def.id)) for (const place of placesOf(def.id)) {
-      const style = this.state.placed[place];
-      if (style) shown.push({ place, style, z: placeLayout(place).z });
-    }
-    shown.sort((a, b) => a.z - b.z);
-    for (const { place, style } of shown) {
-      const p = placeLayout(place), piece = pieceLayout(place, style), w = piece.w * k, ph = piece.h * k;
-      art.draw(c, pieceSprite(place, style) as PageSprite, ox + p.anchor[0] * k - piece.u * w, oy + p.anchor[1] * k - piece.v * ph, w, ph);
-    }
-    for (const [area, sprite] of Object.entries(CLOUD_ART) as [Exclude<YardArea, 'gate'>, string][]) {
-      if (areas.includes(area)) continue;
-      const q = YARD_CLOUDS[area].rect;
-      art.draw(c, sprite as PageSprite, ox + q[0] * k, oy + q[1] * k, q[2] * k, q[3] * k);
-    }
+  drawThumb(c: CanvasRenderingContext2D, art: PageArt, cx: number, cy: number, r: number) {
+    const P = YARD_PICTURE, k = r * 2.15 / (P.w * .82);
+    c.save(); c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.clip();
+    c.fillStyle = EDGE; c.fillRect(cx - r, cy - r, r * 2, r * 2);
+    // Nothing bought yet: the yard as it could be (every item's first style), an invitation; then the player's own.
+    const own = this.state;
+    if (!placedCount(own)) this.state = { ...own, placed: Object.fromEntries(YARD_ITEMS.map(d => [d.id, d.styles[0]])) };
+    this.drawYard(c, art, cx - P.w / 2 * k, cy - P.h * .5 * k, k, null, null, 0);
+    this.state = own;
+    c.restore();
   }
-  /** Something to do in the yard: a reward to take, or an empty place on show whose basic style the coins can buy. */
-  hasNews(): boolean {
-    if (this.celebrating) return true;
-    return this.shown().some(area => placesOf(area).some(place => !this.state.placed[place] && priceOf(place, 1) <= this.coins));
+
+  /** The plot and every item in, the picture's top left at (ox, oy) scaled by k; `item` shows `style` instead. */
+  private drawYard(c: CanvasRenderingContext2D, art: PageArt, ox: number, oy: number, k: number, item: YardItem | null, style: YardStyle | null, now: number) {
+    const P = YARD_PICTURE, styleOf = (it: YardItem) => (it === item && style ? style : this.state.placed[it]);
+    const pop = this.pop && now - this.pop.at < POP_MS ? this.pop : null, t = pop ? ease((now - pop.at) / POP_MS) : 1;
+    // The wall set is the plot itself: a new one cross-fades over the one before.
+    if (pop?.item === 'wall' && t < 1) {
+      art.draw(c, plotSprite(pop.from) as PageSprite, ox, oy, P.w * k, P.h * k);
+      c.save(); c.globalAlpha = t; art.draw(c, plotSprite(styleOf('wall')) as PageSprite, ox, oy, P.w * k, P.h * k); c.restore();
+    } else art.draw(c, plotSprite(styleOf('wall')) as PageSprite, ox, oy, P.w * k, P.h * k);
+    for (const it of YARD_ORDER) {
+      const s = styleOf(it);
+      if (!s) continue;
+      const [x, y, w, h] = pieceBox(it, s);
+      c.save();
+      if (pop?.item === it && t < 1) {
+        // Goes in: fades in and settles from a little larger, about its middle.
+        const g = 1 + (1 - spring(Math.min(1, (now - pop.at) / POP_MS))) * .06, mx = ox + (x + w / 2) * k, my = oy + (y + h / 2) * k;
+        if (pop.from) { const [fx, fy, fw, fh] = pieceBox(it, pop.from); c.save(); c.globalAlpha = 1 - t; art.draw(c, pieceSprite(it, pop.from) as PageSprite, ox + fx * k, oy + fy * k, fw * k, fh * k); c.restore(); }
+        c.globalAlpha = Math.min(1, t * 1.4); c.translate(mx, my); c.scale(g, g); c.translate(-mx, -my);
+      }
+      art.draw(c, pieceSprite(it, s) as PageSprite, ox + x * k, oy + y * k, w * k, h * k);
+      c.restore();
+    }
   }
 
   draw(h: YardHost, now = Date.now()) {
     const c = h.ctx, art = h.art;
-    // The delivery's pink wash fills the page; the house background stands in until it loads.
-    c.fillStyle = '#ebc5af'; c.fillRect(h.left, 0, h.width, h.height);
-    const bg = art.size('yard_bg'), kb = Math.max(h.width / bg.w, h.height / bg.h);
-    art.draw(c, 'yard_bg', h.left + (h.width - bg.w * kb) / 2, (h.height - bg.h * kb) / 2, bg.w * kb, bg.h * kb);
-
-    // Mockup page coordinates start 12 px above the safe top (the back button's top edge sits 8.7 px down).
-    const base = h.top - 12, celebrate = this.celebrating;
-    const drawerTop = h.bottom - 178, cardTop = h.bottom - 116;
-    const view: Rect = { x: 0, y: base + 142, w: 390, h: (this.place ? drawerTop + 8 : celebrate ? cardTop + 4 : h.bottom) - (base + 142) };
+    c.fillStyle = EDGE; c.fillRect(h.left, 0, h.width, h.height);
+    const base = h.top - 12, drawerTop = h.bottom - 178;
+    const view: Rect = { x: 0, y: base + 132, w: 390, h: (this.item ? drawerTop + 8 : h.bottom) - (base + 132) };
     const cam = this.camera(view, now);
-    const sx = (x: number) => view.x + view.w / 2 + (x - cam.cx) * cam.k, sy = (y: number) => view.y + view.h / 2 + (y - cam.cy) * cam.k;
+    const ox = view.x + view.w / 2 - cam.cx * cam.k, oy = view.y + view.h / 2 - cam.cy * cam.k;
+    const sx = (x: number) => ox + x * cam.k, sy = (y: number) => oy + y * cam.k;
 
-    // Tapping the yard outside the places closes the drawer.
-    if (this.place) h.hit('yard:dismiss', { x: 0, y: view.y, w: 390, h: view.h });
-    // The yard stays below the header: nothing of a neighbouring area reaches the title or the arrows (大总管 11-30).
-    c.save(); c.beginPath(); c.rect(h.left, view.y, h.width, view.h); c.clip();
-    art.draw(c, 'yard_base', sx(0), sy(0), YARD_PICTURE.w * cam.k, YARD_PICTURE.h * cam.k);
-    // Close up on an inner area, the rest of the yard steps back (about 40% darker and greyer) so the area being
-    // decorated stands out (大总管 11-30): a soft shade around the area here, the other areas' pieces greyed below.
-    const focus = this.area !== 'gate' && cam.k > 1.2 ? YARD_CLOUDS[this.area as Exclude<YardArea, 'gate'>].rect : null;
-    if (focus) {
-      const fx = sx(focus[0] + focus[2] / 2), fy = sy(focus[1] + focus[3] / 2), rx = focus[2] / 2 * cam.k, ry = focus[3] / 2 * cam.k;
-      // Only over the yard itself: the pink beyond its edge stays as it is.
-      c.save(); c.beginPath(); c.rect(sx(0), sy(0), YARD_PICTURE.w * cam.k, YARD_PICTURE.h * cam.k); c.clip();
-      c.translate(fx, fy); c.scale(1, ry / rx);
-      const g = c.createRadialGradient(0, 0, rx * .82, 0, 0, rx * 1.18);
-      g.addColorStop(0, 'rgba(84,52,40,0)'); g.addColorStop(1, 'rgba(84,52,40,.46)');
+    // The picture's own pink reaches past its edges on wide or tall screens.
+    if (this.item) h.hit('yard:dismiss', { x: 0, y: view.y, w: 390, h: view.h });
+    c.save(); c.beginPath(); c.rect(h.left, view.y, h.width, h.height - view.y); c.clip();
+    this.drawYard(c, art, ox, oy, cam.k, this.item, this.preview, now);
+    this.softEdges(c, { x: ox, y: oy, w: YARD_PICTURE.w * cam.k, h: YARD_PICTURE.h * cam.k });
+    // Close up on an area, the rest of the yard steps back (a soft shade around it) so the area stands out.
+    if (this.item && this.item !== 'wall') {
+      const [bx, by, bw, bh] = itemBox(this.item), fx = sx(bx + bw / 2), fy = sy(by + bh / 2), rx = bw / 2 * cam.k * 1.05, ry = bh / 2 * cam.k * 1.05;
+      c.save(); c.translate(fx, fy); c.scale(1, ry / rx);
+      const g = c.createRadialGradient(0, 0, rx * .86, 0, 0, rx * 1.25);
+      g.addColorStop(0, 'rgba(84,52,40,0)'); g.addColorStop(1, 'rgba(84,52,40,.42)');
       c.fillStyle = g; c.fillRect(-4000, -4000, 8000, 8000); c.restore();
     }
-
-    // Pieces in drawing order; a locked area's pieces stay hidden under its cloud.
-    type Shown = { place: YardPlace; style: YardStyle; z: number };
-    const shown: Shown[] = [], areas = this.shown();
-    for (const def of YARD_AREAS) {
-      if (!areas.includes(def.id)) continue;
-      for (const place of placesOf(def.id)) {
-        const style = place === this.place && this.preview ? this.preview : this.state.placed[place];
-        if (this.before && def.id === celebrate) continue;
-        if (style) shown.push({ place, style, z: placeLayout(place).z });
-      }
+    // The moment it goes in: crumbs and sparkles from its middle (made once, then they fly on their own).
+    if (this.pop && now - this.pop.at >= POP_MS * .4 && this.burst?.at !== this.pop.at) {
+      const [bx, by, bw, bh] = itemBox(this.pop.item);
+      this.burst = { at: this.pop.at, bits: burstBits(sx(bx + bw / 2), sy(by + bh * .62), Math.min(220, bw * cam.k)) };
     }
-    shown.sort((a, b) => a.z - b.z);
-    for (const { place, style } of shown) {
-      const p = placeLayout(place), piece = pieceLayout(place, style), w = piece.w * cam.k, ph = piece.h * cam.k;
-      const x = sx(p.anchor[0]), y = sy(p.anchor[1]);
-      if (place === this.place) {
-        const gw = Math.max(36, piece.w * 1.25 * cam.k);
-        art.draw(c, 'yard_slot_glow', x - gw / 2, y - gw * .18, gw, gw * .36);
-      }
-      // Just bought or switched: it drops in and settles with a small bounce.
-      let lift = 0, squash = 1;
-      if (this.drop?.place === place && now - this.drop.at < DROP_MS) {
-        const t = (now - this.drop.at) / DROP_MS;
-        lift = t < .55 ? -((1 - t / .55) ** 2) * 46 : -Math.sin((t - .55) / .45 * Math.PI) * 7 * (1 - t);
-        squash = t > .5 && t < .7 ? 1 - Math.sin((t - .5) / .2 * Math.PI) * .08 : 1;
-      }
-      // The moment it lands: crumbs and sparkles from its foot (made once, then they fly on their own).
-      if (this.drop?.place === place && now - this.drop.at >= DROP_MS * LAND_AT && this.burst?.at !== this.drop.at) this.burst = { at: this.drop.at, bits: burstBits(x, y, w) };
-      c.save();
-      if (this.place && place !== this.place && areaOf(place) === areaOf(this.place)) c.globalAlpha = .9;
-      if (focus && areaOf(place) !== this.area) c.filter = 'saturate(40%) brightness(66%)';
-      art.draw(c, pieceSprite(place, style) as PageSprite, x - piece.u * w * (2 - squash), y - piece.v * ph * squash + lift, w * (2 - squash), ph * squash);
-      c.restore();
-      // A standing piece in the area in view is tapped to change its style.
-      if (areaOf(place) === this.area && !celebrate) h.hit(`yard:place:${place}`, this.pad({ x: x - piece.u * w, y: y - piece.v * ph, w, h: ph }, 40));
-    }
+    if (this.burst) drawBits(c, this.burst.bits, (now - this.burst.at - POP_MS * .4) / BURST_MS, 380, BURST_MS);
+    c.restore();
 
-    // Clouds over the locked areas; the area just opened parts its cloud.
-    for (const [area, sprite] of Object.entries(CLOUD_ART) as [Exclude<YardArea, 'gate'>, string][]) {
-      const cloud = YARD_CLOUDS[area], box = (r: readonly number[]): Rect => ({ x: sx(r[0]), y: sy(r[1]), w: r[2] * cam.k, h: r[3] * cam.k });
-      if (!areas.includes(area)) {
-        const r = box(cloud.rect);
-        art.draw(c, sprite as PageSprite, r.x, r.y, r.w, r.h);
-        if (!this.place && !celebrate) h.hit('yard:locked', r);
-      } else if (this.parting?.area === area && now - this.parting.at < PART_MS) {
-        const t = ease((now - this.parting.at) / PART_MS), l = box(cloud.l), r = box(cloud.r);
-        c.save(); c.globalAlpha = 1 - t;
-        art.draw(c, `${sprite}_l` as PageSprite, l.x - t * 70 * cam.k, l.y - t * 10 * cam.k, l.w, l.h);
-        art.draw(c, `${sprite}_r` as PageSprite, r.x + t * 70 * cam.k, r.y - t * 10 * cam.k, r.w, r.h);
-        c.restore();
-      }
-    }
-
-    // "+" plaques with their price tags on the empty places of the area in view.
-    if (!celebrate && areas.includes(this.area)) {
-      const empty = placesOf(this.area).filter(place => !this.state.placed[place] && place !== this.place);
-      for (const { place, x, y } of this.markers(empty, sx, sy, view)) {
-        const r = { x: x - PLUS / 2, y: y - PLUS / 2, w: PLUS, h: PLUS + TAG.h - 6 }, id = `yard:place:${place}`;
-        h.hit(id, this.pad(r, 44));
+    if (!this.item) {
+      // Items in: their area is tapped to change the style. Items not in: a "+" with the price in the area's middle.
+      for (const def of YARD_ITEMS) {
+        const [bx, by, bw, bh] = itemBox(def.id), area = { x: sx(bx), y: sy(by), w: bw * cam.k, h: bh * cam.k };
+        if (this.state.placed[def.id]) { h.hit(`yard:item:${def.id}`, area); continue; }
+        const x = area.x + area.w / 2, y = area.y + area.h / 2 - TAG.h / 2;
+        const r = { x: x - PLUS / 2, y: y - PLUS / 2, w: PLUS, h: PLUS + TAG.h - 6 }, id = `yard:item:${def.id}`;
+        h.hit(id, this.pad(r, 48));
         c.save(); h.press(id, r);
         art.draw(c, 'yard_slot_plus', x - PLUS / 2, y - PLUS / 2, PLUS, PLUS);
         const tag = { x: x - TAG.w / 2, y: y + PLUS / 2 - 8, w: TAG.w, h: TAG.h };
         art.draw(c, 'yard_slot_tag', tag.x, tag.y, tag.w, tag.h);
-        const [fx, fy, fw, fh] = YARD_TAG_FACE;
-        h.text(String(priceOf(place, 1)), tag.x + (fx + fw / 2) * tag.w, tag.y + (fy + fh / 2) * tag.h, 11, INK, 'center', 800, fw * tag.w + 4);
+        const [fx, fy, fw, fh] = TAG_FACE;
+        h.text(String(def.price), tag.x + (fx + fw / 2) * tag.w, tag.y + (fy + fh / 2) * tag.h, 12, INK, 'center', 800, fw * tag.w);
         c.restore();
       }
     }
-
-    if (this.burst) drawBits(c, this.burst.bits, (now - this.burst.at - DROP_MS * LAND_AT) / BURST_MS, 380, BURST_MS);
-    c.restore();
     if (this.confetti && now >= this.confetti.at) drawBits(c, this.confetti.bits, (now - this.confetti.at) / CONFETTI_MS, 260, CONFETTI_MS, true);
     this.drawHeader(h, base);
-    if (this.place) this.drawDrawer(h, drawerTop);
-    else if (celebrate) this.drawCelebration(h, celebrate, view, cardTop, now);
+    if (this.item) this.drawDrawer(h, drawerTop);
+    if (this.done !== null) this.drawDone(h, view, now);
+    if (this.reward) this.drawReward(h, view, now);
   }
 
-  /** The camera for the area in view, eased from where it was. */
+  /** The picture's edges fade into the page's pink over 20 px (its own pink varies a little along the edge). */
+  private softEdges(c: CanvasRenderingContext2D, r: Rect) {
+    const f = 20, fade = (x0: number, y0: number, x1: number, y1: number, box: Rect) => {
+      const g = c.createLinearGradient(x0, y0, x1, y1);
+      g.addColorStop(0, `rgba(${EDGE_RGB},1)`); g.addColorStop(1, `rgba(${EDGE_RGB},0)`);
+      c.fillStyle = g; c.fillRect(box.x, box.y, box.w, box.h);
+    };
+    fade(0, r.y, 0, r.y + f, { x: r.x, y: r.y, w: r.w, h: f });
+    fade(0, r.y + r.h, 0, r.y + r.h - f, { x: r.x, y: r.y + r.h - f, w: r.w, h: f });
+    fade(r.x, 0, r.x + f, 0, { x: r.x, y: r.y, w: f, h: r.h });
+    fade(r.x + r.w, 0, r.x + r.w - f, 0, { x: r.x + r.w - f, y: r.y, w: f, h: r.h });
+  }
+
+  /** The camera: the whole yard, or close on the area whose drawer is open; eased from where it was. */
   private camera(view: Rect, now: number): Camera {
     const target = this.frame(view);
-    const same = (a: Camera | null, b: Camera) => !!a && Math.abs(a.cx - b.cx) < .5 && Math.abs(a.cy - b.cy) < .5 && Math.abs(a.k - b.k) < .005;
+    const same = (a: Camera | null, b: Camera) => !!a && Math.abs(a.cx - b.cx) < .5 && Math.abs(a.cy - b.cy) < .5 && Math.abs(a.k - b.k) < .0005;
     if (!this.cam) { this.cam = this.camTo = target; this.camAt = 0; return target; }
     if (!same(this.camTo, target)) { this.camFrom = this.cam; this.camTo = target; this.camAt = now; }
     const t = ease((now - this.camAt) / CAMERA_MS), a = this.camFrom ?? target, b = this.camTo!;
     this.cam = t >= 1 ? b : { cx: a.cx + (b.cx - a.cx) * t, cy: a.cy + (b.cy - a.cy) * t, k: a.k + (b.k - a.k) * t };
     return this.cam;
   }
-  /** What the camera frames: the whole yard for the gate, else the area's pieces (every style), as close as allowed. */
   private frame(view: Rect): Camera {
-    const P = YARD_PICTURE;
-    // The whole yard in the middle of what the header and the drawer leave (no empty band below, 大总管 11-30).
-    if (this.area === 'gate') { const k = Math.min(view.w / P.w, view.h / P.h); return { cx: P.w / 2, cy: P.h / 2, k }; }
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const place of placesOf(this.area)) for (const style of YARD_STYLES) {
-      const p = placeLayout(place), piece = pieceLayout(place, style);
-      const left = p.anchor[0] - piece.u * piece.w, top = p.anchor[1] - piece.v * piece.h;
-      x0 = Math.min(x0, left); y0 = Math.min(y0, top); x1 = Math.max(x1, left + piece.w); y1 = Math.max(y1, top + piece.h);
-    }
-    const m = 16, w = x1 - x0 + m * 2, ht = y1 - y0 + m * 2 + 24;
-    const k = Math.min(YARD_ZOOM[this.area], view.w / w, view.h / ht);
-    // Centred on the area, held inside the picture where the picture is larger than the view; at the top edge the
-    // picture may come part way down, so the pavilion (at the very top) is not left over half a page of empty floor.
-    const hw = view.w / 2 / k, hh = view.h / 2 / k, clamp = (v: number, lo: number, hi: number) => lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v));
-    return { cx: clamp((x0 + x1) / 2, hw, P.w - hw), cy: clamp((y0 + y1) / 2 + 8, hh * .8, P.h - hh), k };
-  }
-  /** Each empty place's "+" at its basic piece's middle, pushed apart until none overlaps another or leaves the view. */
-  private markers(places: YardPlace[], sx: (x: number) => number, sy: (y: number) => number, view: Rect) {
-    const unit = { w: PLUS + 6, h: PLUS + TAG.h - 2 };
-    const spots = places.map(place => {
-      const p = placeLayout(place), piece = pieceLayout(place, 1);
-      return { place, x: sx(p.anchor[0] + (.5 - piece.u) * piece.w), y: sy(p.anchor[1] + (.5 - piece.v) * piece.h) - TAG.h / 2 };
-    });
-    for (let round = 0; round < 40; round++) {
-      let moved = false;
-      for (let i = 0; i < spots.length; i++) for (let j = i + 1; j < spots.length; j++) {
-        const a = spots[i], b = spots[j], dx = b.x - a.x, dy = b.y - a.y, ox = unit.w - Math.abs(dx), oy = unit.h - Math.abs(dy);
-        if (ox <= 0 || oy <= 0) continue;
-        moved = true;
-        if (ox < oy) { const s = (dx >= 0 ? 1 : -1) * ox / 2; a.x -= s; b.x += s; } else { const s = (dy >= 0 ? 1 : -1) * oy / 2; a.y -= s; b.y += s; }
-      }
-      for (const s of spots) {
-        s.x = Math.min(view.x + view.w - unit.w / 2 - 4, Math.max(view.x + unit.w / 2 + 4, s.x));
-        s.y = Math.min(view.y + view.h - unit.h + PLUS / 2 - 2, Math.max(view.y + PLUS / 2 + 2, s.y));
-      }
-      if (!moved) break;
-    }
-    return spots;
+    const P = YARD_PICTURE, whole = Math.min(view.w / P.w, view.h / P.h);
+    if (!this.item || this.item === 'wall') return { cx: P.w / 2, cy: P.h / 2, k: whole };
+    const [x, y, w, ht] = itemBox(this.item), m = 40;
+    const k = Math.min(whole * ZOOM, view.w / (w + m * 2), view.h / (ht + m * 2));
+    // Centred on the area, held inside the picture where the picture is larger than the view.
+    const hw = view.w / 2 / k, hh = view.h / 2 / k, clamp = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
+    return { cx: clamp(x + w / 2, hw, P.w - hw), cy: clamp(y + ht / 2, hh, P.h - hh), k };
   }
   private pad(r: Rect, min: number): Rect {
     const w = Math.max(min, r.w), ht = Math.max(min, r.h);
     return { x: r.x + (r.w - w) / 2, y: r.y + (r.h - ht) / 2, w, h: ht };
   }
 
-  /** Back, coins, the area's name between leaf tufts (arrows to the other open areas) and the six progress cells. */
+  /** Back, coins, 「我的小院」 between leaf tufts (the item's name while its drawer is open) and how many are in. */
   private drawHeader(h: YardHost, base: number) {
     const c = h.ctx, art = h.art;
     h.backButton();
-    // Coins (pretend coins in the shell).
     const coins = { x: 262, y: base + 9, w: 116, h: 40 };
     if (!art.nine(c, 'chip', coins.x, coins.y, coins.w, coins.h)) { c.fillStyle = '#fbe7d4'; c.fillRect(coins.x, coins.y, coins.w, coins.h); }
     h.row(coins.x + coins.w / 2, art.faceMiddle('chip', coins.y, coins.w, coins.h), [{ icon: 'icon_coin', w: 30, h: 30 }, { lines: [{ text: String(this.coins), size: 20, color: INK }] }], coins.w - 14, 6);
-    // The area's name on a cream plate between leaf tufts.
     const plate = { x: 81, y: base + 46, w: 228, h: 44 };
     art.fit(c, 'plaque_leaf_l', plate.x - 6, plate.y + plate.h / 2 + 2, 38, 40);
     art.fit(c, 'plaque_leaf_r', plate.x + plate.w + 6, plate.y + plate.h / 2 + 2, 38, 40);
     art.nine(c, 'chip', plate.x, plate.y, plate.w, plate.h);
-    h.text(tx(areaDef(this.area).name), 195, art.faceMiddle('chip', plate.y, plate.w, plate.h), 22, INK, 'center', 800, plate.w - 40);
-    // Arrows either side of the progress cells to the other areas on show.
-    const open = this.shown(), i = open.indexOf(this.area), frame = { x: 66, y: base + 97, w: 258, h: 41 };
-    const arrow = (id: string, cx: number, on: boolean, flip: boolean) => {
-      if (!on) return;
-      const r = { x: cx - 19, y: frame.y + frame.h / 2 - 19, w: 38, h: 38 };
-      h.hit(id, this.pad(r, 44));
-      c.save(); h.press(id, r);
-      art.fit(c, 'disc_cream', cx, r.y + 19, 38, 38);
-      c.translate(cx, r.y + 19); if (flip) c.scale(-1, 1);
-      art.fit(c, 'arrow_left', 0, 0, 20, 20);
-      c.restore();
-    };
-    arrow('yard:prev', 30, i > 0, false);
-    arrow('yard:next', 360, i < open.length - 1, true);
-    // Six cells: filled (mint) for each place with a piece.
-    const filled = placedCount(this.state, this.area);
-    art.draw(c, 'yard_progress_frame', frame.x, frame.y, frame.w, frame.h);
-    for (let n = 0; n < 6; n++) {
-      const cell = { x: frame.x + frame.w * (.053 + n * .1539), y: frame.y + frame.h * .235, w: frame.w * .1312, h: frame.h * .539 };
-      art.draw(c, n < filled ? 'yard_progress_on' : 'yard_progress_off', cell.x - cell.w * .035, cell.y - cell.h * .05, cell.w * 1.07, cell.h * 1.1);
-    }
+    h.text(this.item ? tx(itemDef(this.item).name) : tx('我的小院'), 195, art.faceMiddle('chip', plate.y, plate.w, plate.h), 22, INK, 'center', 800, plate.w - 40);
+    h.text(tx('已装修 {0}/{1}', placedCount(this.state), YARD_ITEMS.length), 195, base + 112, 16, INK, 'center', 800, 220);
   }
 
-  /** The drawer: three style cards (art, then price, owned or in use), and buy (cream) or not enough coins. */
+  /** The drawer: the item's style cards (art, then price, owned or in use), and buy (cream) or not enough coins. */
   private drawDrawer(h: YardHost, top: number) {
-    const c = h.ctx, art = h.art, place = this.place!;
-    // The whole drawer takes taps, so the yard behind it does not.
+    const c = h.ctx, art = h.art, item = this.item!, styles = itemDef(item).styles;
     h.hit('yard:drawer', { x: 0, y: top, w: 390, h: h.height - top });
     if (!art.nine(c, 'yard_drawer', -8, top, 406, h.height - top + 40)) { c.fillStyle = '#b9d6b4'; c.fillRect(0, top, 390, h.height - top); }
     art.fit(c, 'plaque_leaf_l', 22, top - 2, 40, 30);
     art.fit(c, 'plaque_leaf_r', 368, top - 2, 40, 30);
-    const used = this.state.placed[place];
-    YARD_STYLES.forEach((style, i) => {
-      const on = style === this.preview, owned = owns(this.state, place, style);
-      const r = on ? { x: 135 + (i - 1) * 120 - 2, y: top + 10, w: 120, h: 118 } : { x: 137 + (i - 1) * 120, y: top + 18, w: 116, h: 108 }, id = `yard:style:${style}`;
+    const used = this.state.placed[item];
+    styles.forEach((style, i) => {
+      const on = style === this.preview, owned = owns(this.state, item, style), cx = 195 + (i - (styles.length - 1) / 2) * 120;
+      const r = on ? { x: cx - 60, y: top + 10, w: 120, h: 118 } : { x: cx - 58, y: top + 18, w: 116, h: 108 }, id = `yard:style:${style}`;
       h.hit(id, r);
       c.save(); h.press(id, r);
       art.nine(c, on ? 'yard_card_on' : 'yard_card', r.x, r.y, r.w, r.h);
-      art.fit(c, pieceSprite(place, style) as PageSprite, r.x + r.w / 2, r.y + r.h * .4, r.w - 30, r.h * .56);
-      const label = r.y + r.h * .83;
+      art.fit(c, pieceSprite(item, style) as PageSprite, r.x + r.w / 2, r.y + r.h * .4, r.w - 22, r.h * .6);
+      const label = r.y + r.h * .84;
       if (owned) h.text(style === used ? tx('使用中') : tx('已拥有'), r.x + r.w / 2, label, 14, INK, 'center', 800, r.w - 24);
-      else h.row(r.x + r.w / 2, label, [{ icon: 'icon_coin', w: 18, h: 18 }, { lines: [{ text: String(priceOf(place, style)), size: 15, color: INK }] }], r.w - 24, 4);
+      else h.row(r.x + r.w / 2, label, [{ icon: 'icon_coin', w: 18, h: 18 }, { lines: [{ text: String(priceOf(this.state, item, style)), size: 15, color: INK }] }], r.w - 24, 4);
       if (owned) art.fit(c, 'yard_badge_owned', r.x + r.w - 14, r.y + 14, 26, 26);
       c.restore();
     });
     const y = top + 134, style = this.preview;
-    if (style && !owns(this.state, place, style)) {
-      const price = priceOf(place, style);
+    if (style && !owns(this.state, item, style)) {
+      const price = priceOf(this.state, item, style);
       if (this.coins >= price) {
         const r = { x: 74, y, w: 242, h: 44 };
         h.hit('yard:buy', r);
@@ -423,42 +322,44 @@ export class YardPage {
     } else h.button(null, 'btn_disabled', { x: 74, y, w: 242, h: 44 }, style ? tx('使用中') : tx('已拥有'), 18);
   }
 
-  /** A filled area: the terracotta "done" ribbon over the yard and the reward card with its take button. */
-  private drawCelebration(h: YardHost, area: YardArea, view: Rect, top: number, now: number) {
-    const c = h.ctx, art = h.art;
-    h.hit('yard:celebrate', { x: 0, y: view.y, w: 390, h: h.height - view.y });
-    // The "done" ribbon is a moment, not a fixture over the yard: it pops in with a spring, holds about 2 s, then folds
-    // away and leaves the finished area in view (user 2026-12-01).
-    if (this.done?.area !== area) this.done = { area, at: now };
-    const t = now - this.done.at;
-    if (t < DONE_MS) {
-      const pop = Math.min(1, t / 260), out = Math.max(0, (t - DONE_MS + 320) / 320);
-      const scale = (pop < 1 ? 1 - Math.pow(1 - pop, 3) * Math.cos(pop * Math.PI * 1.5) : 1) * (1 - out * .4);
-      const cy = view.y + view.h * .3;
-      c.save(); c.globalAlpha = 1 - out; c.translate(195, cy); c.scale(scale, scale); c.translate(-195, -cy);
-      const ribbon = art.fit(c, 'ribbon_win', 195, cy, 250, 72);
-      h.text(tx('完工啦'), 195, art.faceMiddle('ribbon_win', cy - ribbon.h / 2, ribbon.w, ribbon.h, true), 26, CREAM, 'center', 800, ribbon.w * .6);
-      c.restore();
-    }
-    const card = { x: 16, y: top, w: 358, h: h.bottom - top - 4 };
+  /** Every item in: the terracotta "done" ribbon pops, holds about 2 s and folds away (user 2026-12-01). */
+  private drawDone(h: YardHost, view: Rect, now: number) {
+    const t = now - this.done!;
+    if (t < 0 || t >= DONE_MS) return;
+    const c = h.ctx, art = h.art, pop = Math.min(1, t / 260), out = Math.max(0, (t - DONE_MS + 320) / 320);
+    const scale = spring(pop) * (1 - out * .4), cy = view.y + view.h * .28;
+    c.save(); c.globalAlpha = 1 - out; c.translate(195, cy); c.scale(scale, scale); c.translate(-195, -cy);
+    const ribbon = art.fit(c, 'ribbon_win', 195, cy, 250, 72);
+    h.text(tx('完工啦'), 195, art.faceMiddle('ribbon_win', cy - ribbon.h / 2, ribbon.w, ribbon.h, true), 26, CREAM, 'center', 800, ribbon.w * .6);
+    c.restore();
+  }
+  /** What the purchase brought: a card with the rewards pops up over the yard for about 2 s. */
+  private drawReward(h: YardHost, view: Rect, now: number) {
+    const t = now - this.reward!.at;
+    if (t < 0 || t >= REWARD_MS) return;
+    const c = h.ctx, art = h.art, pop = Math.min(1, t / 260), out = Math.max(0, (t - REWARD_MS + 320) / 320);
+    const entries = (Object.entries(this.reward!.reward) as [keyof Reward, number][]).filter(([, n]) => n > 0);
+    // Away from what was just bought: below an area in the yard's upper half, above one in the lower half; under the
+    // ribbon when the yard is done.
+    const cam = this.cam ?? this.frame(view), [, by, , bh] = itemBox(this.reward!.item), itemY = view.y + view.h / 2 + (by + bh / 2 - cam.cy) * cam.k;
+    const w = Math.min(340, 120 + entries.length * 74), y = this.done !== null ? view.y + view.h * .44 : itemY < view.y + view.h / 2 ? view.y + view.h - 112 : view.y + 16;
+    const card = { x: 195 - w / 2, y, w, h: 96 };
+    const s = spring(pop) * (1 - out * .3), cx = 195, cy = card.y + card.h / 2;
+    c.save(); c.globalAlpha = 1 - out; c.translate(cx, cy); c.scale(s, s); c.translate(-cx, -cy);
     if (!art.nine(c, 'card_offer', card.x, card.y, card.w, card.h)) { c.fillStyle = '#fbe7d4'; c.fillRect(card.x, card.y, card.w, card.h); }
-    const reward = areaDef(area).reward, entries = (Object.entries(reward) as [keyof Reward, number][]).filter(([, n]) => n > 0);
-    const step = (card.w - 40) / entries.length;
+    h.text(tx('获得奖励'), 195, card.y + 26, 18, INK, 'center', 800, card.w - 30);
+    const step = (card.w - 30) / entries.length;
     entries.forEach(([kind, n], i) => {
-      const cx = card.x + 20 + step * (i + .5);
-      if (i) { c.fillStyle = '#d9b59b'; c.fillRect(card.x + 20 + step * i - 1, card.y + 14, 2, 36); }
-      h.row(cx, card.y + 32, [{ icon: REWARD_ICON[kind as InventoryKind | 'stamina'], w: 36, h: 34 }, { lines: [{ text: `×${n}`, size: 19, color: INK }] }], step - 8, 4);
+      h.row(card.x + 15 + step * (i + .5), card.y + 64, [{ icon: REWARD_ICON[kind as InventoryKind | 'stamina'], w: 32, h: 30 }, { lines: [{ text: `×${n}`, size: 18, color: INK }] }], step - 6, 3);
     });
-    h.button('yard:claim', 'btn_terracotta', { x: 70, y: card.y + card.h - 52, w: 250, h: 44 }, tx('领取'), 20);
-    // Before / after: the same spot, the pieces of this area away or back.
-    h.button('yard:compare', 'btn_mint', { x: 250, y: top - 50, w: 124, h: 40 }, this.before ? tx('装修后') : tx('装修前'), 17);
+    c.restore();
   }
 }
 
-/** Crumbs and sparkles thrown up and out from a landing at (x, y), a piece `w` wide. */
+/** Crumbs and sparkles thrown up and out from (x, y), across `w`. */
 function burstBits(x: number, y: number, w: number): Bit[] {
   const bits: Bit[] = [];
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 18; i++) {
     const star = i % 3 === 0, a = Math.PI * (1.05 + Math.random() * .9), v = (star ? 70 : 110) + Math.random() * 90;
     bits.push({ x: x + (Math.random() - .5) * w * .6, y: y - 4, vx: Math.cos(a) * v, vy: Math.sin(a) * v, size: star ? 5 + Math.random() * 3 : 2.5 + Math.random() * 2.5,
       color: star ? '#fff1b8' : CRUMBS[i % CRUMBS.length], star, spin: Math.random() * 6 });
