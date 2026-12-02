@@ -12,7 +12,7 @@ import type { AgeBand } from '../services/ad-eligibility';
 import { levelName, type AnalyticsGateway, type AnalyticsParams } from '../services/analytics';
 import { claimTask, recordTask, sanitizeTasks, taskOrder, tasksBadge, tasksFor, TASK_COINS, TASK_VIDEO_TIMES, type TaskKind } from '../services/tasks';
 import type { CloudState } from '../services/cloud-save';
-import { closePurchase, coinBonus, COIN_PACKS, grantPurchase, hasPurchase, onSale, reopenPurchase, productDef, PRODUCTS, superPackLeft, type BillingGateway, type ProductId, type Purchase, type StorePrice } from '../services/purchases';
+import { closePurchase, coinBonus, COIN_PACKS, grantPurchase, hasPurchase, onSale, reopenPurchase, restoreNoAds, revokeNoAds, productDef, PRODUCTS, superPackLeft, type BillingGateway, type ProductId, type Purchase, type StorePrice } from '../services/purchases';
 import type { AdDiagnostics, ConsentDebug } from '../services/admob';
 import { sanitizeRun, type SavedRun } from '../services/run';
 import { createUnavailableLeaderboard, type LeaderboardGateway, type LeaderboardResult, type LeaderboardScope } from '../services/leaderboard';
@@ -272,6 +272,8 @@ export class GameApp {
   private buying = false;
   private reconciling = false;
   private reconcileAgain = false;
+  /** Successful checks in a row that did not list No Ads while this save has it (checkNoAds). */
+  private noAdsMissing = 0;
   private purchaseChecks: ReturnType<typeof setTimeout>[] = [];
   /** This run already counted toward the "play N games" task. */
   private taskRunNoted = false;
@@ -3192,6 +3194,7 @@ export class GameApp {
         this.reconcileAgain = false;
         let owned: Purchase[];
         try { owned = await billing.owned(); } catch { continue; /* Store unreachable: the next visit, return or follow-up asks again. */ }
+        this.checkNoAds(owned);
         for (const purchase of owned) {
           if (purchase.state !== 'purchased' || this.disposed) continue;
           // Finish only after the grant is saved; a failure leaves it for the next check (the token guards a re-grant).
@@ -3199,6 +3202,18 @@ export class GameApp {
         }
       } while (this.reconcileAgain && !this.disposed);
     } finally { this.reconciling = false; }
+  }
+  /**
+   * No Ads refunded or revoked in Play: two successful answers in a row that do not list it turn it off (Codex review
+   * 12-01, #16: rewards stayed free for good). Errors and no answer never count (they throw before this); the free
+   * preview's No Ads is not Play's. Play listing it again turns it back on (deliver), so a wrong answer heals itself.
+   */
+  private checkNoAds(owned: Purchase[]) {
+    if (this.previewing || !this.noAds || owned.some(p => p.productId === 'no_ads' && p.state === 'purchased')) { this.noAdsMissing = 0; return; }
+    if (++this.noAdsMissing < 2) return;
+    this.noAdsMissing = 0;
+    const revoked = revokeNoAds(this.economy);
+    if (revoked && this.saveEconomy(revoked)) this.adsChanged();
   }
   /**
    * After a purchase that was not delivered, owned purchases are asked again for a while. Play 505 on a Redmi: paid,
@@ -3220,6 +3235,9 @@ export class GameApp {
     const granted = grantPurchase(this.economy, purchase);
     if (!granted) {
       if (!hasPurchase(this.economy, purchase.token)) return false;
+      // Play lists No Ads as owned on an order the ledger knows (recorded before 1.0.3, or listed again after a revoke).
+      const back = def.id === 'no_ads' ? restoreNoAds(this.economy) : null;
+      if (back && !this.saveEconomy(back)) return false;
       // Granted before and still unfinished in Play: on record as open (saved) before it is finished, so a failed
       // finish can never let it age out of the ledger (orders granted by 0.9.1 or earlier were never marked open), and
       // with its product (granted before 1.0.3), so a restore of an older copy can still grant it (Codex review #4).

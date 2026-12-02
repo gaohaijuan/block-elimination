@@ -107,6 +107,26 @@ export function reopenPurchase(economy: EconomyState, token: string, productId?:
   return state;
 }
 
+/**
+ * Play no longer lists No Ads (refunded or revoked; the game asks after two successful answers in a row, Codex review
+ * 12-01, #16): off, and its orders leave the ledger, so Play listing it again grants it again. Null when it was off.
+ */
+export function revokeNoAds(economy: EconomyState): EconomyState | null {
+  const state = sanitizeEconomy(economy);
+  if (!state.purchases.noAds) return null;
+  const products = state.purchases.products ?? {}, gone = new Set(Object.keys(products).filter(token => products[token] === 'no_ads'));
+  const keep = (token: string) => !gone.has(token);
+  state.purchases = ledger({ ...state.purchases, noAds: false }, state.purchases.tokens.filter(keep), (state.purchases.open ?? []).filter(keep));
+  return state;
+}
+/** Play lists No Ads as owned on an order already in the ledger (one recorded before 1.0.3, after a revoke): on again. */
+export function restoreNoAds(economy: EconomyState): EconomyState | null {
+  const state = sanitizeEconomy(economy);
+  if (state.purchases.noAds) return null;
+  state.purchases = { ...state.purchases, noAds: true };
+  return state;
+}
+
 /** The order was consumed or acknowledged: no longer open, it may age out of the ledger. Null when it was not open. */
 export function closePurchase(economy: EconomyState, token: string): EconomyState | null {
   const state = sanitizeEconomy(economy), open = state.purchases.open ?? [];

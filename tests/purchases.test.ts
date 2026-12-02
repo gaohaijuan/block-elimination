@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COIN_PACKS, PRODUCTS, RETIRED, closePurchase, coinBonus, grantPurchase, hasPurchase, productDef, reopenPurchase, type Purchase } from '../src/services/purchases.ts';
+import { COIN_PACKS, PRODUCTS, RETIRED, closePurchase, coinBonus, grantPurchase, hasPurchase, productDef, reopenPurchase, restoreNoAds, revokeNoAds, type Purchase } from '../src/services/purchases.ts';
 import { createPlayBilling, createPreviewBilling } from '../src/services/billing.ts';
 import { sanitizeEconomy } from '../src/services/economy.ts';
 
@@ -146,4 +146,21 @@ test('preview billing keeps a non-consumable until restore and drops finished co
   if (coins.status === 'purchased') await preview.finish(coins.purchase);
   if (ads.status === 'purchased') await preview.finish(ads.purchase);
   assert.deepEqual((await preview.owned()).map(p => [p.productId, p.acknowledged]), [['no_ads', true]]);
+});
+
+test('No Ads revoked in Play turns off and leaves the ledger, so Play listing it again grants it again (Codex review 12-01, #16)', () => {
+  const order: Purchase = { productId: 'no_ads', token: 'na-1', state: 'purchased', acknowledged: true };
+  const owned = closePurchase(grantPurchase(sanitizeEconomy(null), order)!, 'na-1') ?? grantPurchase(sanitizeEconomy(null), order)!;
+  assert.equal(owned.purchases.noAds, true);
+  const revoked = revokeNoAds(owned)!;
+  assert.equal(revoked.purchases.noAds, false);
+  assert.equal(hasPurchase(revoked, 'na-1'), false, 'its order left the ledger');
+  assert.equal(revokeNoAds(revoked), null, 'once');
+  assert.equal(grantPurchase(revoked, order)?.purchases.noAds, true, 'listed again: granted again');
+  // An order recorded before 1.0.3 (no product) stays in the ledger; Play listing it turns No Ads back on.
+  const old = sanitizeEconomy({ version: 1, purchases: { tokens: ['na-old'], noAds: true, superPack: false } });
+  const off = revokeNoAds(old)!;
+  assert.equal(off.purchases.noAds, false);
+  assert.equal(restoreNoAds(off)?.purchases.noAds, true);
+  assert.equal(restoreNoAds(old), null);
 });
