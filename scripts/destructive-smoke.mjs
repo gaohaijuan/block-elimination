@@ -52,6 +52,20 @@ try {
     await page.mouse.click(point.x, point.y);
     await page.waitForFunction(() => !window.__game.pendingDestruction);
   };
+  /** The same tap without waiting for the tool's animation to end. */
+  const press = async (method, index = 0) => {
+    const point = await page.evaluate(({ method, index }) => {
+      const g = window.__game, canvas = document.querySelector('canvas').getBoundingClientRect();
+      const result = typeof g[method] === 'function' ? g[method]() : g[method], r = Array.isArray(result) ? result[index] : result;
+      if (!r) throw new Error(`Missing ${method} ${index}`);
+      return { x: canvas.left + g.offsetX + (r.x + r.w / 2) * g.scale,
+        y: canvas.top + g.offsetY + (r.y + r.h / 2) * g.scale };
+    }, { method, index });
+    const viewport = page.viewportSize();
+    assert.ok(point.x >= 0 && point.x <= viewport.width && point.y >= 0 && point.y <= viewport.height,
+      `${method} ${index} is inside the actual viewport`);
+    await page.mouse.click(point.x, point.y);
+  };
   const texts = () => page.evaluate(() => {
     const g = window.__game, values = [], original = g.ctx.fillText;
     g.ctx.fillText = function (value, ...args) { values.push(String(value)); return original.call(this, value, ...args); };
@@ -234,6 +248,25 @@ try {
   checkArea(before, await read(), Array.from({ length: 24 }, (_, i) => ({ x: i % 8, y: 5 + Math.floor(i / 8) })));
   assert.equal((await read()).economy.inventory.bulldozer, 0);
   await page.waitForTimeout(80); await page.screenshot({ path: '.local/qa/bulldozer-applied.png' });
+
+  // Going to the background while the blade is still sweeping: the whole effect lands with the item taken before the
+  // save, so a cold start finds the bottom three rows empty, not just the first columns (Codex review 12-01, #10).
+  for (const index of [1]) {
+    await fixture(); await deferred();
+    await page.evaluate(index => { const g = window.__game; g.economy.inventory[index === 0 ? 'bomb' : 'bulldozer'] = 1; g.invalidate(); }, index);
+    before = await read();
+    await press('destructiveButtons', index);
+    await page.waitForTimeout(index === 0 ? 40 : 260);
+    assert.ok(await page.evaluate(() => !!window.__game.pendingDestruction), 'still animating');
+    await page.evaluate(() => window.__game.pause());
+    const saved = await page.evaluate(() => ({ run: JSON.parse(localStorage.getItem('wood-blocks.run.v1')), economy: JSON.parse(localStorage.getItem('wood-blocks.economy.v1')), pending: !!window.__game.pendingDestruction }));
+    assert.equal(saved.pending, false, 'finished at once');
+    assert.equal(saved.economy.inventory[index === 0 ? 'bomb' : 'bulldozer'], 0, 'the item taken, on disk');
+    checkArea(before, { ...before, state: saved.run.state }, index === 0
+      ? Array.from({ length: 9 }, (_, i) => ({ x: i % 3, y: Math.floor(i / 3) }))
+      : Array.from({ length: 24 }, (_, i) => ({ x: i % 8, y: 5 + Math.floor(i / 8) })));
+    await page.evaluate(() => window.__game.resume());
+  }
 
   // Coins, items and a store order that arrive while the animation plays stay: the tool takes one item from the wallet
   // as it is at impact (0.8.8 wrote back the wallet from before the animation, wiping a 600-coin purchase).

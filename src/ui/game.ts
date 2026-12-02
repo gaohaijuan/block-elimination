@@ -520,7 +520,12 @@ export class GameApp {
     this.invalidate();
     return true;
   }
-  pause() { this.sound.suspend(); this.updateLevelClock(); if (!this.disposed) this.saveRun(); this.paused = true; this.stopLevelClock(); this.pointerCancel(); if (this.frame !== null) this.options.cancelFrame(this.frame); this.frame = null; }
+  pause() {
+    this.sound.suspend();
+    // A bomb or bulldozer still animating: its whole effect lands now, with the item taken, before the save, so a cold
+    // start never finds the item gone and only the first columns swept (Codex review 12-01, #10).
+    if (this.pendingDestruction && !this.disposed) this.advanceDestruction(this.pendingDestruction.at + 60_000, true);
+    this.updateLevelClock(); if (!this.disposed) this.saveRun(); this.paused = true; this.stopLevelClock(); this.pointerCancel(); if (this.frame !== null) this.options.cancelFrame(this.frame); this.frame = null; }
   /**
    * Store app (Android Activity resumed / paused). Play's purchase screen is see-through, so the page never turns
    * hidden and resume() does not run when it closes; owned purchases are checked here instead.
@@ -1429,7 +1434,8 @@ export class GameApp {
     this.invalidate();
   }
 
-  private advanceDestruction(now: number) {
+  /** `quiet`: finishing it at once on the way to the background (no sound, shake, vibration or particles). */
+  private advanceDestruction(now: number, quiet = false) {
     const pending = this.pendingDestruction;
     if (!pending) return;
     if (this.disposed || pending.version !== this.sessionVersion || this.state.mode !== pending.before.mode ||
@@ -1453,13 +1459,13 @@ export class GameApp {
       effect = pending.effect; cleared = effect.cleared;
     }
     if (effect) {
-      if (pending.kind === 'bomb' || cleared.length) { this.sound.boom(); this.shake = { at: now, power: pending.kind === 'bomb' ? 8 : 4 }; this.feedback(pending.kind === 'bomb' ? 'big' : 'clear'); }
+      if (!quiet && (pending.kind === 'bomb' || cleared.length)) { this.sound.boom(); this.shake = { at: now, power: pending.kind === 'bomb' ? 8 : 4 }; this.feedback(pending.kind === 'bomb' ? 'big' : 'clear'); }
       const remaining = this.state.level?.timeRemainingMs;
       this.state = effect.state;
       if (this.state.level && remaining !== undefined) this.state = { ...this.state, level: { ...this.state.level, timeRemainingMs: remaining } };
       pending.currentBoard = this.state.board;
       if (!pending.charged) { const next = consumeInventory(this.economy, pending.kind); if (next) this.saveEconomy(next); pending.charged = true; }
-      if (cleared.length) {
+      if (cleared.length && !quiet) {
         this.flash = cleared; this.flashAt = now; this.goalPulseAt = now;
         this.burst(cleared.map(cell => ({ ...cell, tone: Math.max(0, pending.before.board[cell.y][cell.x] - 1) })), 2);
         this.feedback('clear');
@@ -1469,7 +1475,8 @@ export class GameApp {
     this.pendingDestruction = null; this.rewardBusy = false; this.levelClockAt = null;
     this.resultAt = this.state.status === 'playing' ? 0 : now;
     this.notify(pending.kind === 'bomb' ? tx('炸弹已清除一片 3×3 区域') : tx('推土机已清除底部三排'));
-    if (this.state.status === 'won') { this.finishCampaignVictory(); this.feedback('win'); this.celebrate(); }
+    if (quiet) this.destructionFx = null;
+    if (this.state.status === 'won') { this.finishCampaignVictory(); if (!quiet) { this.feedback('win'); this.celebrate(); } }
   }
   /**
    * A lifted piece with its soft shadow as one baked image (a blurred shadow per tile per frame made drags stutter),
