@@ -501,9 +501,19 @@ export class GameApp {
       if (this.paused || this.disposed) return;
       this.draw();
       const now = Date.now();
-      if ((this.state.level?.timers?.some(timer => timer.left <= 1) && !this.overlay) || (this.rotationMode && !this.overlay && this.state.status === 'playing') || (this.overlay === 'leaderboard' && this.rankingResult?.presentation === 'open-data') || (this.guideVisible() && now - this.guideAt! < GUIDE_ANIMATION_MS) || this.particles.length || now - this.flashAt < 320 || now - this.pop.at < 1000 || now - this.toast.at < 2300 || now - this.scoreAt < 420 || now - this.goalPulseAt < 700 || now - this.earnedStarAt < 850 || now - this.acquiredAt < 700 || now - this.rejected.at < 280 || (this.clearFx && now - this.clearFx.at < 1400) || (this.destructionFx && now - this.destructionFx.at < 1200) || (this.blastFx && now - this.blastFx.at < 700 + this.blastFx.centers.length * BLAST_STAGGER) || (this.placeFx && now - this.placeFx.at < FEEL.landMs) || (this.gainFx && now - this.gainFx.at < 780) || (this.returnFx && now - this.returnFx.at < 230) || (this.state.status !== 'playing' && now - this.resultAt < (this.state.status === 'won' ? WIN.endMs : 1300)) || (this.winFx && now - this.winFx.at < WIN.endMs) || this.floats.length || now - this.shake.at < FEEL.shakeMs || Math.round(this.displayScore) !== this.state.score || (this.drag?.moved && now - this.drag.liftAt < FEEL.liftMs + 30) || (this.overlay === 'stamina' && this.meta.stamina < STAMINA_MAX) || (this.overlay === 'levels' && this.mapFling) || (this.overlay === 'yard' && this.yardPage.animating(now))) this.invalidate();
-      else this.prebakeSoon();
+      if ((this.state.level?.timers?.some(timer => timer.left <= 1) && !this.overlay) || (this.rotationMode && !this.overlay && this.state.status === 'playing') || (this.overlay === 'leaderboard' && this.rankingResult?.presentation === 'open-data') || (this.guideVisible() && now - this.guideAt! < GUIDE_ANIMATION_MS) || this.particles.length || now - this.flashAt < 320 || now - this.pop.at < 1000 || now - this.toast.at < 2300 || now - this.scoreAt < 420 || now - this.goalPulseAt < 700 || now - this.earnedStarAt < 850 || now - this.acquiredAt < 700 || now - this.rejected.at < 280 || (this.clearFx && now - this.clearFx.at < 1400) || (this.destructionFx && now - this.destructionFx.at < 1200) || (this.blastFx && now - this.blastFx.at < 700 + this.blastFx.centers.length * BLAST_STAGGER) || (this.placeFx && now - this.placeFx.at < FEEL.landMs) || (this.gainFx && now - this.gainFx.at < 780) || (this.returnFx && now - this.returnFx.at < 230) || (this.state.status !== 'playing' && now - this.resultAt < (this.state.status === 'won' ? WIN.endMs : 1300)) || (this.winFx && now - this.winFx.at < WIN.endMs) || this.floats.length || now - this.shake.at < FEEL.shakeMs || Math.round(this.displayScore) !== this.state.score || (this.drag?.moved && now - this.drag.liftAt < FEEL.liftMs + 30) || (this.overlay === 'levels' && this.mapFling) || (this.overlay === 'yard' && this.yardPage.animating(now))) this.invalidate();
+      else {
+        // The stamina dialog's countdown shows whole seconds: one frame at the next second, not every frame (Codex
+        // review #18: 66 draws a second on a still dialog).
+        if (this.overlay === 'stamina' && this.meta.stamina < STAMINA_MAX) this.redrawAtNextSecond(now);
+        this.prebakeSoon();
+      }
     });
+  }
+  private secondTimer: ReturnType<typeof setTimeout> | null = null;
+  private redrawAtNextSecond(now: number) {
+    if (this.secondTimer !== null) return;
+    this.secondTimer = setTimeout(() => { this.secondTimer = null; this.invalidate(); }, 1000 - now % 1000 + 5);
   }
   /**
    * Android back key: closes the top dialog or page, opens the pause menu during play, and returns false on the home
@@ -562,7 +572,7 @@ export class GameApp {
     this.invalidate();
   }
   resume() { if (this.disposed) return; this.sound.resume(); this.paused = false; this.levelClockAt = null; this.postponeGuide(); this.refreshStore(); this.announceResume(); this.invalidate(); }
-  destroy() { this.purchaseChecks.forEach(clearTimeout); this.purchaseChecks = []; this.stopAutoplay(); this.stopLiveCheck(); if (this.diagTimer) clearTimeout(this.diagTimer); if (this.prebakeTimer !== null) clearTimeout(this.prebakeTimer); if (this.homeTimer !== null) clearTimeout(this.homeTimer); this.homeTimer = null; if (this.bootTimer !== null) clearTimeout(this.bootTimer); this.bootTimer = null; this.pause(); this.disposed = true; this.pendingDestruction = null; this.assets.dispose(); this.sessionVersion++; this.rankingVersion++; this.options.rewarded?.dispose(); this.leaderboard.dispose?.(); this.particles = []; this.clearFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; this.sprites.clear(); this.stillScene.clear(); this.stillBg.clear(); this.stillBoard.clear(); }
+  destroy() { if (this.secondTimer !== null) clearTimeout(this.secondTimer); this.secondTimer = null; this.purchaseChecks.forEach(clearTimeout); this.purchaseChecks = []; this.stopAutoplay(); this.stopLiveCheck(); if (this.diagTimer) clearTimeout(this.diagTimer); if (this.prebakeTimer !== null) clearTimeout(this.prebakeTimer); if (this.homeTimer !== null) clearTimeout(this.homeTimer); this.homeTimer = null; if (this.bootTimer !== null) clearTimeout(this.bootTimer); this.bootTimer = null; this.pause(); this.disposed = true; this.pendingDestruction = null; this.assets.dispose(); this.sessionVersion++; this.rankingVersion++; this.options.rewarded?.dispose(); this.leaderboard.dispose?.(); this.particles = []; this.clearFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; this.sprites.clear(); this.stillScene.clear(); this.stillBg.clear(); this.stillBoard.clear(); }
   private stopLevelClock() {
     if (this.levelClockTimer !== null) clearTimeout(this.levelClockTimer);
     this.levelClockTimer = null; this.levelClockAt = null;

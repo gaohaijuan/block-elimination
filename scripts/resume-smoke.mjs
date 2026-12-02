@@ -164,8 +164,19 @@ try {
   await page.evaluate(() => { const g = window.__game; g.state = { ...g.state, status: 'lost' }; g.saveRun(); });
   assert.equal((await read()).saved, null, 'a lost level clears the save');
 
+  // 7. The stamina dialog at 2/5 sitting still: its countdown shows whole seconds, so it is drawn about once a second,
+  // not every frame (Codex review #18: 66 draws in 1.1 s).
+  const draws = await page.evaluate(async () => {
+    const g = window.__game; g.goHome(); g.meta = { ...g.meta, stamina: 2, staminaAt: Date.now() }; g.openPage('stamina');
+    await new Promise(r => setTimeout(r, 400));
+    let n = 0; const draw = g.draw.bind(g); g.draw = () => { n++; draw(); };
+    await new Promise(r => setTimeout(r, 2100));
+    g.draw = draw; g.overlay = null; return n;
+  });
+  assert.ok(draws >= 1 && draws <= 4, `still stamina dialog: ${draws} draws in 2.1 s`);
+
   assert.deepEqual(errors, []);
-  console.log('Resume smoke passed: level start pays 1 stamina, moves saved, cold start and home-and-back continue the same board free (map node and 继续 button), vibration switch saved and obeyed, pause menu, background and map re-entry read the level goals.');
+  console.log('Resume smoke passed: still stamina dialog redrawn once a second, level start pays 1 stamina, moves saved, cold start and home-and-back continue the same board free (map node and 继续 button), vibration switch saved and obeyed, pause menu, background and map re-entry read the level goals.');
 } finally {
   await browser?.close();
   server.close();
