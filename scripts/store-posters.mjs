@@ -35,8 +35,9 @@ const only = arg('--only')?.split(',');
 const TEXT = JSON.parse(readFileSync(new URL('./store-poster-text.json', import.meta.url), 'utf8'));
 const COMBO_FRAMES = [200, 300, 400, 500], COMBO_FRAME = Number(arg('--combo-frame') ?? 200);
 const BOOSTER_FRAMES = [200, 240, 280], BOOSTER_FRAME = Number(arg('--booster-frame') ?? 240);
-// Store order (大总管 12-01, 1.3.0): combo, drag, timed bombs, map, booster; the three-star win (scene 5) is no longer used.
-const ORDER = [1, 2, 6, 3, 4];
+// Store order (owner 12-02, benchmark redo): drag (relax), combo, timed bombs, map, the yard; the booster (4) and the
+// three-star win (5) are no longer used.
+const ORDER = [2, 1, 6, 3, 7];
 const VIEW = { width: 405, height: 593 }, SCALE = 8 / 3, BAND = 1920 - Math.round(593 * SCALE);
 await buildAll();
 const server = serve(0); await once(server, 'listening');
@@ -312,6 +313,17 @@ async function capture(lang, dir) {
     }, playLevel.id);
     await settle(page); await page.screenshot({ path: shots[5] = path.join(dir, 'raw-5.png') });
   }
+  // 7. The yard (1.4, docs/YARD.md §8.3): a player's own mix, every spot decorated with the wall set in, the whole yard
+  // on the page (its art loads when the yard opens).
+  if (want(7)) {
+    await page.evaluate(() => {
+      const g = window.__game, placed = { rest: 'c', tree: 'a', tea: 'b', flower: 'a', water: 'a', wall: 'b', pavilion: 'b' };
+      const yard = { owned: Object.entries(placed).map(([k, v]) => `${k}.${v}`), placed, claimed: [...Object.keys(placed), 'all'] };
+      g.saveEconomy({ ...g.economy, coins: 3260, yard }); g.goHome(); g.openYard();
+    });
+    await page.waitForFunction(() => { const g = window.__game; return g.pageArt.has('yard_plot_wall_b') && g.pageArt.has('yard_piece_pavilion_b') && !g.pageArt.pending; }, null, { timeout: 15000 });
+    await settle(page); await page.screenshot({ path: shots[7] = path.join(dir, 'raw-7.png') });
+  }
   await page.close();
   return shots;
 }
@@ -327,34 +339,40 @@ async function compose(lang, dir, shots) {
   const page = await browser.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
   for (const [n, file] of Object.entries(shots).filter(([key]) => /^\d+$/.test(key))) {
     const shot = 'data:image/png;base64,' + readFileSync(file).toString('base64');
+    // 12-02 benchmark redo (docs/store/benchmark-block-blast.md): one brand plate behind every poster (mint-teal, clay
+    // tiles, a cream wave at the bottom), the real screen a little smaller in a cream frame, a big clay piece breaking
+    // out of the frame, a short headline. Kit art from the art_gen round, cut out in $ART_ROOT/brand/bb-redo/kit.
+    const pop = POP[n], k = SHOT.w / 1080, hand = shots[`hand${n}`];
     await page.setContent(`<!doctype html><html><head><style>${fontCss}
       html,body{margin:0;width:1080px;height:1920px;overflow:hidden}
-      body{background:linear-gradient(180deg,#ffd9b8 0%,#ffc7a0 18%,#f6b48c 100%);font-family:Title,Nunito,'Noto Sans CJK SC',sans-serif;position:relative}
-      .band{position:absolute;left:0;top:0;width:1080px;height:${BAND + 30}px;display:flex;align-items:center;justify-content:center;padding:0 60px;box-sizing:border-box}
-      h1{margin:0;text-align:center;color:#fff;font-weight:900;font-size:${text.size ?? 92}px;line-height:1.04;letter-spacing:.5px;
-         -webkit-text-stroke:14px #8a3b1c;paint-order:stroke fill;text-shadow:0 8px 0 #6e2c12,0 14px 22px rgba(110,44,18,.35)}
-      .shot{position:absolute;left:0;top:${BAND}px;width:1080px;height:${1920 - BAND}px;border-radius:46px 46px 0 0;overflow:hidden;box-shadow:0 -10px 30px rgba(110,44,18,.25)}
+      body{background:${KIT.bg ? `url(${KIT.bg}) center/cover` : 'linear-gradient(180deg,#0e6b63 0%,#2fae9b 45%,#57cdb4 100%)'};font-family:Title,Nunito,'Noto Sans CJK SC',sans-serif;position:relative}
+      .band{position:absolute;left:0;top:0;width:1080px;height:${SHOT.y}px;display:flex;align-items:center;justify-content:center;padding:0 70px;box-sizing:border-box}
+      h1{margin:0;text-align:center;color:#fff;font-weight:900;font-size:${text.size ?? 150}px;line-height:1.02;letter-spacing:.5px;
+         -webkit-text-stroke:18px #0a4d47;paint-order:stroke fill;text-shadow:0 9px 0 #073a35,0 16px 26px rgba(4,40,36,.4)}
+      .shot{position:absolute;left:${SHOT.x}px;top:${SHOT.y}px;width:${SHOT.w}px;height:${SHOT.h}px;border-radius:44px;overflow:hidden;
+            box-shadow:0 0 0 12px #fff4e6,0 0 0 15px rgba(10,77,71,.25),0 30px 50px rgba(4,40,36,.45)}
       .shot img{width:100%;height:100%;display:block}
       .fx{position:absolute;pointer-events:none}
     </style></head><body>
       <div class="band"><h1 data-one="${text.titles[n - 1].includes('<br>') ? '' : text.titles[n - 1].replace(/"/g, '&quot;')}">${twoLines(text.titles[n - 1])}</h1></div>
+      ${pop?.burst && KIT.burst ? `<img class="fx" src="${KIT.burst}" style="left:${pop.burst.x}px;top:${pop.burst.y}px;width:${pop.burst.w}px;height:${pop.burst.w}px">` : ''}
       <div class="shot"><img src="${shot}"></div>
-      ${shots[`hand${n}`] ? `<img class="fx" src="${await sprite('tutorial_hand')}" style="left:${Math.round(shots[`hand${n}`].x - 50)}px;top:${Math.round(BAND + shots[`hand${n}`].y - 6)}px;width:150px;height:192px;filter:drop-shadow(0 8px 8px rgba(110,44,18,.35))">` : ''}
-      ${(await Promise.all((DRESS[n] ?? []).map(async d => `<img class="fx" src="${await sprite(d.sprite)}" style="left:${d.x}px;top:${d.y}px;width:${d.w}px;height:${d.h}px;transform:rotate(${d.r ?? 0}deg);filter:drop-shadow(0 6px 6px rgba(110,44,18,.3))">`))).join('')}
+      ${hand ? `<img class="fx" src="${await sprite('tutorial_hand')}" style="left:${Math.round(SHOT.x + (hand.x - 50) * k)}px;top:${Math.round(SHOT.y + (hand.y - 6) * k)}px;width:${Math.round(150 * k)}px;height:${Math.round(192 * k)}px;filter:drop-shadow(0 8px 8px rgba(4,40,36,.35))">` : ''}
+      ${pop && KIT[pop.piece] ? `<img class="fx" src="${KIT[pop.piece]}" style="left:${pop.x}px;top:${pop.y}px;width:${pop.w}px;height:${pop.w}px;transform:rotate(${pop.r}deg);filter:drop-shadow(0 22px 18px rgba(4,40,36,.45))">` : ''}
       <script>document.body.dataset.ready = '1';</script></body></html>`);
     await page.waitForFunction(() => document.body.dataset.ready === '1', null, { timeout: 8000 }).catch(() => undefined);
     await page.evaluate(() => document.fonts.ready);
     // At most two lines inside the band: shrink the headline until it fits (long German, French, Spanish lines).
     await page.evaluate(band => {
       const h = document.querySelector('h1'); let size = parseFloat(getComputedStyle(h).fontSize);
-      // A short title (no forced break) stays on one line when it fits at 84 px or more.
+      // A short title (no forced break) stays on one line when it fits at 124 px or more.
       if (h.dataset.one) {
         const two = h.innerHTML; h.innerHTML = `<span style="white-space:nowrap">${h.dataset.one}</span>`;
-        const fit = size * 960 / h.firstChild.getBoundingClientRect().width;
-        if (fit >= 84) { size = Math.min(size, Math.floor(fit)); h.style.fontSize = size + 'px'; } else h.innerHTML = two;
+        const fit = size * 940 / h.firstChild.getBoundingClientRect().width;
+        if (fit >= 124) { size = Math.min(size, Math.floor(fit)); h.style.fontSize = size + 'px'; } else h.innerHTML = two;
       }
-      while (size > 48 && (h.scrollWidth > 960 || h.getBoundingClientRect().height > Math.min(band - 70, size * 1.04 * 2 + 4))) { size -= 2; h.style.fontSize = size + 'px'; }
-    }, BAND);
+      while (size > 48 && (h.scrollWidth > 940 || h.getBoundingClientRect().height > Math.min(band - 60, size * 1.02 * 2 + 4))) { size -= 2; h.style.fontSize = size + 'px'; }
+    }, SHOT.y);
     const place = ORDER.indexOf(Number(n));
     await page.screenshot({ path: path.join(dir, place >= 0 ? `P${place + 1}_1080x1920.png` : `unused-${n}_1080x1920.png`) });
   }
@@ -372,12 +390,20 @@ function twoLines(title) {
   const mid = spaces.reduce((a, b) => Math.abs(b - title.length / 2) < Math.abs(a - title.length / 2) ? b : a);
   return `${title.slice(0, mid)}<br>${title.slice(mid + 1)}`;
 }
-// A little dressing per poster, from the game's own sprites, kept to the edges of the band.
-const DRESS = {
-  1: [{ sprite: 'rating_star_gold', x: 40, y: 250, w: 74, h: 74, r: -14 }, { sprite: 'rating_star_gold', x: 968, y: 236, w: 60, h: 60, r: 12 }],
-  3: [{ sprite: 'rating_star_gold', x: 46, y: 248, w: 70, h: 70, r: -10 }, { sprite: 'rating_star_gold', x: 960, y: 240, w: 70, h: 70, r: 10 }],
-  5: [{ sprite: 'icon_coin', x: 36, y: 256, w: 76, h: 76, r: -12 }, { sprite: 'icon_coin', x: 972, y: 236, w: 62, h: 62, r: 14 }],
+/** Where the real screen sits on the 1080 x 1920 poster (the headline above it, the plate's cream wave below). */
+const SHOT = { x: 80, y: 400, w: 920, h: Math.round(920 * 1581 / 1080) };
+/** The clay piece breaking out of each poster's frame (and the combo's burst behind the screen). */
+const POP = {
+  2: { piece: 'L_red', x: -40, y: 1430, w: 360, r: -16 },
+  1: { piece: 'O_yellow', x: 760, y: 1480, w: 330, r: 12, burst: { x: 560, y: 210, w: 620 } },
+  6: { piece: 'T_purple', x: -30, y: 1460, w: 340, r: -10 },
+  3: { piece: 'I_blue', x: 700, y: 1500, w: 400, r: 18 },
+  7: { piece: 'S_green', x: -40, y: 1470, w: 340, r: -14 },
 };
+/** The kit's cut-outs as data URLs (missing ones are left out, so the layout can be tried before the art is in). */
+const KIT_DIR = path.join(process.env.ART_ROOT || '/home/dev/block-art', 'brand/bb-redo/kit');
+const kitFile = name => { const f = path.join(KIT_DIR, `${name}.png`); return existsSync(f) ? `data:image/png;base64,${readFileSync(f).toString('base64')}` : null; };
+const KIT = { bg: kitFile('bg'), burst: kitFile('burst'), ...Object.fromEntries(['L_red', 'T_purple', 'I_blue', 'S_green', 'O_yellow'].map(p => [p, kitFile(p)])) };
 
 try {
   for (const lang of langs) {

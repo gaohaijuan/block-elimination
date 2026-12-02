@@ -1,167 +1,182 @@
 {
- "_note": "Headlines of the five portrait store images in store order (scripts/store-posters.mjs): 1 combo, 2 drag, 3 map, 4 booster, 5 win; wording from the 1.1.x posters (art/prompts/poster_N_<lang>: old P2 is now 1, old P1 is 2).",
- "en": {
-  "titles": [
-   "Clear lines,<br>chain combos!",
-   "Drag blocks,<br>fill the lines!",
-   "230 clever<br>levels!",
-   "Handy boosters<br>help you win!",
-   "Earn stars,<br>open chests!",
-   "New: Time Bombs!"
-  ]
- },
- "zh-Hans": {
-  "store": "zh-CN",
-  "titles": [
-   "消除连线，连击不停！",
-   "拖动方块，填满整行！",
-   "230 个烧脑关卡！",
-   "好用道具助你过关！",
-   "赢星星，开宝箱！",
-   "新玩法：定时炸弹！"
-  ]
- },
- "zh-Hant": {
-  "store": "zh-TW",
-  "titles": [
-   "消除連線，連擊不停！",
-   "拖動方塊，填滿整行！",
-   "230 個燒腦關卡！",
-   "好用道具助你過關！",
-   "贏星星，開寶箱！",
-   "新玩法：定時炸彈！"
-  ]
- },
- "ja": {
-  "store": "ja-JP",
-  "titles": [
-   "列を消して<br>連続コンボ！",
-   "ブロックで<br>列をうめよう！",
-   "頭を使う<br>230ステージ！",
-   "便利なアイテムで<br>突破！",
-   "星を集めて<br>宝箱を開けよう！",
-   "新登場：時限爆弾！"
-  ]
- },
- "ko": {
-  "store": "ko-KR",
-  "titles": [
-   "줄을 지우고 콤보를 이어요!",
-   "블록을 끌어 줄을 채워요!",
-   "머리 쓰는 230개 레벨!",
-   "든든한 아이템으로 클리어!",
-   "별을 모아 상자를 열어요!",
-   "신규: 시한폭탄!"
-  ]
- },
- "es": {
-  "store": "es-ES",
-  "titles": [
-   "¡Borra líneas y encadena combos!",
-   "¡Arrastra bloques y llena líneas!",
-   "¡230 niveles ingeniosos!",
-   "¡Potenciadores que te ayudan a ganar!",
-   "¡Gana estrellas y abre cofres!",
-   "¡Nuevo: bombas de tiempo!"
-  ]
- },
- "pt-BR": {
-  "store": "pt-BR",
-  "titles": [
-   "Limpe linhas e faça combos!",
-   "Arraste blocos e complete linhas!",
-   "230 fases desafiadoras!",
-   "Reforços que ajudam a vencer!",
-   "Ganhe estrelas e abra baús!",
-   "Novo: bombas-relógio!"
-  ]
- },
- "fr": {
-  "store": "fr-FR",
-  "titles": [
-   "Efface des lignes, enchaîne les combos !",
-   "Glisse les blocs, remplis les lignes !",
-   "230 niveaux astucieux !",
-   "Des bonus pour t'aider à gagner !",
-   "Gagne des étoiles, ouvre des coffres !",
-   "Nouveau : bombes à retardement !"
-  ]
- },
- "de": {
-  "store": "de-DE",
-  "titles": [
-   "Reihen löschen, Combos ketten!",
-   "Blöcke ziehen, Reihen füllen!",
-   "230 knifflige Level!",
-   "Praktische Booster helfen dir!",
-   "Sterne sammeln, Truhen öffnen!",
-   "Neu: Zeitbomben!"
-  ]
- },
- "it": {
-  "store": "it-IT",
-  "titles": [
-   "Elimina linee, concatena combo!",
-   "Trascina i blocchi, riempi le linee!",
-   "230 livelli ingegnosi!",
-   "Potenziamenti che ti aiutano a vincere!",
-   "Guadagna stelle, apri forzieri!",
-   "Novità: bombe a tempo!"
-  ]
- },
- "ru": {
-  "store": "ru-RU",
-  "titles": [
-   "Убирай линии, собирай комбо!",
-   "Тащи блоки, заполняй линии!",
-   "230 хитрых уровней!",
-   "Бустеры помогут победить!",
-   "Получай звёзды, открывай сундуки!",
-   "Новинка: бомбы с таймером!"
-  ]
- },
- "tr": {
-  "store": "tr-TR",
-  "titles": [
-   "Sıraları temizle, kombo yap!",
-   "Blokları sürükle, sıraları doldur!",
-   "230 zekâ dolu seviye!",
-   "Güçlendiriciler kazanmana yardım eder!",
-   "Yıldız kazan, sandık aç!",
-   "Yeni: Saatli bombalar!"
-  ]
- },
- "id": {
-  "store": "id",
-  "titles": [
-   "Hapus baris, rangkai kombo!",
-   "Geser balok, penuhi barisnya!",
-   "230 level asah otak!",
-   "Booster praktis bantu kamu menang!",
-   "Kumpulkan bintang, buka peti!",
-   "Baru: Bom waktu!"
-  ]
- },
- "th": {
-  "store": "th",
-  "titles": [
-   "ล้างแถว ต่อคอมโบ!",
-   "ลากบล็อก เติมให้เต็มแถว!",
-   "230 ด่านสุดท้าทาย!",
-   "ไอเทมช่วยให้ชนะง่ายขึ้น!",
-   "สะสมดาว เปิดหีบสมบัติ!",
-   "ใหม่: ระเบิดเวลา!"
-  ]
- },
- "vi": {
-  "store": "vi",
-  "titles": [
-   "Xóa hàng, nối combo!",
-   "Kéo khối, lấp đầy hàng!",
-   "230 màn chơi thử thách!",
-   "Vật phẩm giúp bạn chiến thắng!",
-   "Nhận sao, mở rương!",
-   "Mới: Bom hẹn giờ!"
-  ]
- }
+  "_note": "Headlines of the five portrait store images in store order (scripts/store-posters.mjs): 1 combo, 2 drag, 3 map, 4 booster, 5 win; wording from the 1.1.x posters (art/prompts/poster_N_<lang>: old P2 is now 1, old P1 is 2). 12-02 benchmark redo: short 1-3 word titles, no promotional words (New/Best/Free); scene 7 = the yard; store order drag, combo, bombs, map, yard.",
+  "en": {
+    "titles": [
+      "Chain combos!",
+      "Relax & clear!",
+      "230 levels",
+      "Handy boosters<br>help you win!",
+      "Earn stars,<br>open chests!",
+      "Defuse the bombs!",
+      "Decorate your yard"
+    ]
+  },
+  "zh-Hans": {
+    "store": "zh-CN",
+    "titles": [
+      "连消超爽！",
+      "轻松消除",
+      "230 个关卡",
+      "好用道具助你过关！",
+      "赢星星，开宝箱！",
+      "抢拆定时炸弹",
+      "装修你的小院"
+    ]
+  },
+  "zh-Hant": {
+    "store": "zh-TW",
+    "titles": [
+      "連消超爽！",
+      "輕鬆消除",
+      "230 個關卡",
+      "好用道具助你過關！",
+      "贏星星，開寶箱！",
+      "搶拆定時炸彈",
+      "裝修你的小院"
+    ]
+  },
+  "ja": {
+    "store": "ja-JP",
+    "titles": [
+      "連鎖コンボ！",
+      "のんびり消そう",
+      "230ステージ",
+      "便利なアイテムで<br>突破！",
+      "星を集めて<br>宝箱を開けよう！",
+      "時限爆弾を止めろ",
+      "庭を飾ろう"
+    ]
+  },
+  "ko": {
+    "store": "ko-KR",
+    "titles": [
+      "연속 콤보!",
+      "편하게 없애기",
+      "230개 레벨",
+      "든든한 아이템으로 클리어!",
+      "별을 모아 상자를 열어요!",
+      "시한폭탄을 막아라",
+      "마당을 꾸며요"
+    ]
+  },
+  "es": {
+    "store": "es-ES",
+    "titles": [
+      "¡Combos en cadena!",
+      "Relájate y despeja",
+      "230 niveles",
+      "¡Potenciadores que te ayudan a ganar!",
+      "¡Gana estrellas y abre cofres!",
+      "¡Desactiva bombas!",
+      "Decora tu patio"
+    ]
+  },
+  "pt-BR": {
+    "store": "pt-BR",
+    "titles": [
+      "Combos em cadeia!",
+      "Relaxe e limpe",
+      "230 fases",
+      "Reforços que ajudam a vencer!",
+      "Ganhe estrelas e abra baús!",
+      "Desarme as bombas!",
+      "Decore seu quintal"
+    ]
+  },
+  "fr": {
+    "store": "fr-FR",
+    "titles": [
+      "Combos en chaîne !",
+      "Détente et lignes",
+      "230 niveaux",
+      "Des bonus pour t'aider à gagner !",
+      "Gagne des étoiles, ouvre des coffres !",
+      "Désamorcez !",
+      "Décorez le jardin"
+    ]
+  },
+  "de": {
+    "store": "de-DE",
+    "titles": [
+      "Kombo-Ketten!",
+      "Entspannt abräumen",
+      "230 Level",
+      "Praktische Booster helfen dir!",
+      "Sterne sammeln, Truhen öffnen!",
+      "Bomben entschärfen!",
+      "Garten gestalten"
+    ]
+  },
+  "it": {
+    "store": "it-IT",
+    "titles": [
+      "Combo a catena!",
+      "Rilassati e libera",
+      "230 livelli",
+      "Potenziamenti che ti aiutano a vincere!",
+      "Guadagna stelle, apri forzieri!",
+      "Disinnesca le bombe!",
+      "Arreda il cortile"
+    ]
+  },
+  "ru": {
+    "store": "ru-RU",
+    "titles": [
+      "Комбо подряд!",
+      "Отдыхай и очищай",
+      "230 уровней",
+      "Бустеры помогут победить!",
+      "Получай звёзды, открывай сундуки!",
+      "Обезвредь бомбы!",
+      "Укрась свой двор"
+    ]
+  },
+  "tr": {
+    "store": "tr-TR",
+    "titles": [
+      "Zincirleme kombo!",
+      "Rahatla ve temizle",
+      "230 bölüm",
+      "Güçlendiriciler kazanmana yardım eder!",
+      "Yıldız kazan, sandık aç!",
+      "Bombaları durdur!",
+      "Avlunu süsle"
+    ]
+  },
+  "id": {
+    "store": "id",
+    "titles": [
+      "Kombo beruntun!",
+      "Santai & hapus",
+      "230 level",
+      "Booster praktis bantu kamu menang!",
+      "Kumpulkan bintang, buka peti!",
+      "Jinakkan bom!",
+      "Hias halamanmu"
+    ]
+  },
+  "th": {
+    "store": "th",
+    "titles": [
+      "คอมโบต่อเนื่อง!",
+      "ผ่อนคลาย เคลียร์แถว",
+      "230 ด่าน",
+      "ไอเทมช่วยให้ชนะง่ายขึ้น!",
+      "สะสมดาว เปิดหีบสมบัติ!",
+      "หยุดระเบิดเวลา!",
+      "แต่งสวนของคุณ"
+    ]
+  },
+  "vi": {
+    "store": "vi",
+    "titles": [
+      "Combo liên hoàn!",
+      "Thư giãn xóa hàng",
+      "230 màn",
+      "Vật phẩm giúp bạn chiến thắng!",
+      "Nhận sao, mở rương!",
+      "Gỡ bom hẹn giờ!",
+      "Trang trí sân nhà"
+    ]
+  }
 }
