@@ -57,3 +57,34 @@ for (const [name, [file, key]] of Object.entries(KEYED)) {
 const bg = path.join(src, 'poster_bg_mint.png');
 if (existsSync(bg)) { await sharp(bg).resize(1080, 1920, { fit: 'cover' }).png().toFile(path.join(dst, 'bg.png')); console.log('bg: 1080x1920'); }
 else console.log('bg: poster_bg_mint.png not in yet');
+
+// The chosen logo (owner 12-02: logo A) off its flat cream backdrop: a flood from the picture's edges takes every pixel
+// near the backdrop colour (the badge's terracotta rim stops it, so the cream plate inside stays), with the badge's
+// shadow kept as a see-through dark brown; then trimmed. → kit/logo.png
+const LOGO = arg('--logo') ?? 'a';
+const logoFile = path.join(src, `logo_bb_${LOGO}.png`);
+if (existsSync(logoFile)) {
+  const { data, info } = await sharp(logoFile).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { width: w, height: h } = info, n = w * h;
+  const at = i => [data[i * 4], data[i * 4 + 1], data[i * 4 + 2]];
+  const edge = [0, w - 1, n - w, n - 1].map(at), bg = [0, 1, 2].map(c => Math.round(edge.reduce((s, p) => s + p[c], 0) / 4));
+  const dist = i => { const p = at(i); return Math.hypot(p[0] - bg[0], p[1] - bg[1], p[2] - bg[2]); };
+  const NEAR = 16, FAR = 70, seen = new Uint8Array(n), stack = [];
+  for (let x = 0; x < w; x++) stack.push(x, n - w + x);
+  for (let y = 0; y < h; y++) stack.push(y * w, y * w + w - 1);
+  while (stack.length) {
+    const i = stack.pop(); if (seen[i]) continue;
+    const d = dist(i); if (d >= FAR) continue;
+    seen[i] = 1;
+    // The shadow on the backdrop is a light beige that would glow on a dark plate: it becomes a see-through dark
+    // brown, as opaque as the pixel is darker than the backdrop.
+    const [r, g, b] = at(i), dark = (bg[0] + bg[1] + bg[2] - r - g - b) / 3;
+    data[i * 4] = 70; data[i * 4 + 1] = 38; data[i * 4 + 2] = 22;
+    data[i * 4 + 3] = d <= NEAR ? 0 : Math.max(0, Math.min(255, Math.round(dark * 3.2)));
+    const x = i % w;
+    if (x > 0) stack.push(i - 1); if (x < w - 1) stack.push(i + 1); if (i >= w) stack.push(i - w); if (i < n - w) stack.push(i + w);
+  }
+  await sharp(data, { raw: { width: w, height: h, channels: 4 } }).trim({ threshold: 1 }).png().toFile(path.join(dst, 'logo.png'));
+  const m = await sharp(path.join(dst, 'logo.png')).metadata();
+  console.log(`logo ${LOGO}: backdrop ${bg.join(',')}, trimmed to ${m.width}x${m.height}`);
+}
