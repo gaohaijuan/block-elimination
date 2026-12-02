@@ -194,6 +194,18 @@ try {
   assert.ok(await hint.evaluate(() => window.__game.yardHintFrom > 0), 'the hint starts on the home page');
   const a = await frameAt(300), b = await frameAt(800), late = await frameAt(6500);
   assert.notEqual(a, b, 'the hand moves (two frames half a second apart differ)');
+  // The fingertip on the yard icon (owner 12-02: "the finger points off"): at the tap's deepest point (age 330 ms) it
+  // is inside the icon (50 px, radius 25); at rest just off its rim, still on the round button (74 px); the hand never
+  // covers the 「黏土小院」 chip.
+  for (const [ms, max] of [[330, 22], [900, 33]]) {
+    await frameAt(ms);
+    const geo = await hint.evaluate(() => window.__game.yardHintGeo);
+    const d = Math.hypot(geo.tip.x - geo.centre.x, geo.tip.y - geo.centre.y);
+    assert.ok(d <= max, `fingertip ${d.toFixed(1)} px from the icon's middle at ${ms} ms (at most ${max})`);
+    assert.ok(geo.tip.x < geo.centre.x && geo.tip.y > geo.centre.y, 'the finger comes from the lower left');
+    const { chip } = geo;
+    assert.ok(geo.corners.every(p => !(p.x > chip.x && p.x < chip.x + chip.w && p.y > chip.y && p.y < chip.y + chip.h)), 'the hand off the name chip');
+  }
   await hint.evaluate(() => { window.__game.yardOpened = true; });
   const none = await frameAt(6500);
   assert.equal(late, none, 'after 6 s the hint is gone (the page is the same as with no hint)');

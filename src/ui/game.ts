@@ -193,6 +193,10 @@ export const shakePower = (lines: number, combo: number) => lines <= 0 ? 0 : Mat
 export type FeedbackKind = 'tick' | 'place' | 'clear' | 'big' | 'win';
 /** How long the home page's yard hint shows on each visit before it fades (docs/YARD.md §8.3). */
 const YARD_HINT_MS = 6000;
+/** The fingertip of tutorial_hand drawn at 34 x 44, from its centre (the sprite is 100 x 128 with the tip at 32, 4). */
+const HAND_TIP = { x: -6, y: -21 };
+/** The yard hint's finger: 70° right of straight up, so it comes from the lower left over the platform. */
+const HAND_DIR = 70 * Math.PI / 180;
 const FEEL = { liftMs: 110, touchLift: 1.25, mouseLift: .35, snapReach2: .72, landMs: 260, nudgeMs: 170, clearDelay: 40, clearStagger: 22, clearFlash: 70, clearShrink: 260, shakeMs: 300 };
 const PRAISE = ['', N('漂亮!'), N('太棒了!'), N('完美!'), N('无敌了!')];
 /**
@@ -328,6 +332,8 @@ export class GameApp {
    * how many times it has shown since start-up, and whether the yard was opened since start-up. */
   private yardHintFrom = 0;
   private yardHintShows = 0;
+  /** Where the yard hint's fingertip and hand were drawn last (the smoke checks the tip is on the icon). */
+  yardHintGeo: { tip: { x: number; y: number }; corners: { x: number; y: number }[]; centre: { x: number; y: number }; chip: { x: number; y: number; w: number; h: number } } | null = null;
   private yardOpened = false;
   /** The yard is in the app and web builds; the mini game does not carry its art yet (docs/YARD.md). */
   private get yardOn() { return !this.artPacks; }
@@ -3902,8 +3908,16 @@ export class GameApp {
           const note = tx('用金币装修小院吧'), size = 16, w = Math.min(230, this.noteWidth(note, size) + 28), n = { x: bx - 82 - w, y: by - 30, w, h: 36 };
           this.panel(n, '#fff4df', 18, '#d9b59b');
           this.text(note, n.x + n.w / 2, n.y + n.h / 2, size, C.ink, 'center', 800, n.w - 20);
-          // The hand comes up from the lower left, finger toward the button (user 2026-11-30: never pointing down).
-          c.translate(bx - 62 + push * .7, by + 14 - push * .7); c.rotate(.45); const k = 1 - Math.max(0, push - 6) * .02; c.scale(k, k);
+          // The hand comes in from the lower left with its fingertip on the yard icon (user 2026-11-30: never pointing
+          // down; owner 12-02: "the finger points off, not at the icon"). The tip rests just off the icon's rim and taps
+          // 9 px into it; the hand turns so the finger lies along that line and its wrist stays clear of the name chip.
+          const dir = HAND_DIR, dx = Math.sin(dir), dy = -Math.cos(dir), reach = 29 - push;
+          const tip = { x: bx - dx * reach, y: by - 1 - dy * reach }, len = Math.hypot(HAND_TIP.x, HAND_TIP.y);
+          const hx = tip.x - dx * len, hy = tip.y - dy * len, turn = dir - Math.atan2(HAND_TIP.x, -HAND_TIP.y);
+          // The hand's own box (34 x 44, turned), for the checks: every corner off the chip.
+          const corners = [[-17, -22], [17, -22], [17, 22], [-17, 22]].map(([x, y]) => ({ x: hx + x * Math.cos(turn) - y * Math.sin(turn), y: hy + x * Math.sin(turn) + y * Math.cos(turn) }));
+          this.yardHintGeo = { tip, corners, centre: { x: bx, y: by - 1 }, chip };
+          c.translate(hx, hy); c.rotate(turn); const k = 1 - Math.max(0, push - 6) * .02; c.scale(k, k);
           this.icon('tutorial_hand', 0, 0, 34, 44);
           c.restore();
         }
