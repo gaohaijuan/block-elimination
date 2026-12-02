@@ -355,9 +355,9 @@ async function compose(lang, dir, shots) {
       .fx{position:absolute;pointer-events:none}
     </style></head><body>
       <div class="band"><h1 data-one="${text.titles[n - 1].includes('<br>') ? '' : text.titles[n - 1].replace(/"/g, '&quot;')}">${twoLines(text.titles[n - 1])}</h1></div>
-      ${pop?.burst && KIT.burst ? `<img class="fx" src="${KIT.burst}" style="left:${pop.burst.x}px;top:${pop.burst.y}px;width:${pop.burst.w}px;height:${pop.burst.w}px">` : ''}
       <div class="shot"><img src="${shot}"></div>
       ${hand ? `<img class="fx" src="${await sprite('tutorial_hand')}" style="left:${Math.round(SHOT.x + (hand.x - 50) * k)}px;top:${Math.round(SHOT.y + (hand.y - 6) * k)}px;width:${Math.round(150 * k)}px;height:${Math.round(192 * k)}px;filter:drop-shadow(0 8px 8px rgba(4,40,36,.35))">` : ''}
+      ${pop?.burst && KIT.burst ? `<img class="fx" src="${KIT.burst}" style="left:${pop.burst.x}px;top:${pop.burst.y}px;width:${pop.burst.w}px;height:${pop.burst.w}px">` : ''}
       ${pop && KIT[pop.piece] ? `<img class="fx" src="${KIT[pop.piece]}" style="left:${pop.x}px;top:${pop.y}px;width:${pop.w}px;height:${pop.w}px;transform:rotate(${pop.r}deg);filter:drop-shadow(0 22px 18px rgba(4,40,36,.45))">` : ''}
       <script>document.body.dataset.ready = '1';</script></body></html>`);
     await page.waitForFunction(() => document.body.dataset.ready === '1', null, { timeout: 8000 }).catch(() => undefined);
@@ -394,11 +394,13 @@ function twoLines(title) {
 const SHOT = { x: 80, y: 400, w: 920, h: Math.round(920 * 1581 / 1080) };
 /** The clay piece breaking out of each poster's frame (and the combo's burst behind the screen). */
 const POP = {
-  2: { piece: 'L_red', x: -40, y: 1430, w: 360, r: -16 },
-  1: { piece: 'O_yellow', x: 760, y: 1480, w: 330, r: 12, burst: { x: 560, y: 210, w: 620 } },
-  6: { piece: 'T_purple', x: -30, y: 1460, w: 340, r: -10 },
-  3: { piece: 'I_blue', x: 700, y: 1500, w: 400, r: 18 },
-  7: { piece: 'S_green', x: -40, y: 1470, w: 340, r: -14 },
+  // At the left or right edge between the board and the dock, mostly in the plate's margin: they cover only the scenery
+  // at the screen's side (x < 225 or > 915 on the poster), never the board, the tray, the dock or a button.
+  2: { piece: 'L_red', x: -60, y: 1150, w: 290, r: -14 },
+  1: { piece: 'O_yellow', x: 850, y: 1330, w: 250, r: 12, burst: { x: 800, y: 1240, w: 420 } },
+  6: { piece: 'T_purple', x: -70, y: 1210, w: 300, r: -10 },
+  3: { piece: 'I_blue', x: 880, y: 1100, w: 300, r: 70 },
+  7: { piece: 'S_green', x: -70, y: 1180, w: 290, r: -14 },
 };
 /** The kit's cut-outs as data URLs (missing ones are left out, so the layout can be tried before the art is in). */
 const KIT_DIR = path.join(process.env.ART_ROOT || '/home/dev/block-art', 'brand/bb-redo/kit');
