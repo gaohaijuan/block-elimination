@@ -1,0 +1,134 @@
+{
+ "_note": "Titles for the five retouched store posters (owner 12-02; Codex masters in $ART_ROOT/brand/gameplay-retouch/i18n). zh-Hans keeps Codex's lettered posters; every other language is typeset on the blank title plate. Order: stars (level 70), bomb (3x3), bulldozer (3 rows), yard (7/7), triple (one block, three lines). Local casual-game phrasing, not literal; the yard's name as the game calls it in each language; no promotional words (New / Best / Free / #1). '|' marks a forced line break.",
+ "en": [
+  "Catch the stars!",
+  "Blast 9 at once!",
+  "Bulldoze 3 rows!",
+  "Yard complete!",
+  "One block,|3 lines!"
+ ],
+ "zh-Hant": [
+  "落塊摘星",
+  "一炸碎九格",
+  "一推清三排",
+  "小院完工啦",
+  "一塊消三行"
+ ],
+ "ja": [
+  "星をゲット！",
+  "9マス|まとめて爆破！",
+  "3列まとめて|押し出し！",
+  "庭が完成！",
+  "1ブロックで|3列消し！"
+ ],
+ "ko": [
+  "별을 모아요!",
+  "9칸 한 번에 펑!",
+  "3줄 싹 밀기!",
+  "마당 완성!",
+  "한 블록에|3줄 삭제!"
+ ],
+ "es": [
+  "¡Atrapa|estrellas!",
+  "¡Explota 9|de golpe!",
+  "¡Arrasa|3 filas!",
+  "¡Patio|terminado!",
+  "¡Un bloque,|3 líneas!"
+ ],
+ "pt-BR": [
+  "Pegue as|estrelas!",
+  "Exploda 9|de uma vez!",
+  "Limpe|3 fileiras!",
+  "Quintal|pronto!",
+  "Um bloco,|3 linhas!"
+ ],
+ "fr": [
+  "Attrape|les étoiles !",
+  "9 cases|d'un coup !",
+  "Rase|3 rangées !",
+  "Jardin|terminé !",
+  "Un bloc,|3 lignes !"
+ ],
+ "de": [
+  "Sterne|sammeln!",
+  "9 Felder|auf einmal!",
+  "3 Reihen|wegschieben!",
+  "Garten|fertig!",
+  "Ein Block,|3 Reihen!"
+ ],
+ "it": [
+  "Prendi|le stelle!",
+  "9 caselle|in un colpo!",
+  "Spazza|3 righe!",
+  "Cortile|finito!",
+  "Un blocco,|3 righe!"
+ ],
+ "ru": [
+  "Лови|звёзды!",
+  "9 клеток|разом!",
+  "Снеси|3 ряда!",
+  "Двор|готов!",
+  "Один блок —|3 ряда!"
+ ],
+ "tr": [
+  "Yıldızları|topla!",
+  "Tek seferde|9 kare!",
+  "3 sırayı|süpür!",
+  "Avlu|tamam!",
+  "Tek blok,|3 sıra!"
+ ],
+ "id": [
+  "Tangkap|bintang!",
+  "Ledakkan 9|sekaligus!",
+  "Gusur|3 baris!",
+  "Halaman|selesai!",
+  "Satu blok,|3 baris!"
+ ],
+ "th": [
+  "เก็บดาว|ให้หมด!",
+  "ระเบิด|9 ช่องรวด!",
+  "ดัน 3 แถว|หายเกลี้ยง!",
+  "สวน|เสร็จแล้ว!",
+  "บล็อกเดียว|3 แถว!"
+ ],
+ "vi": [
+  "Hái sao|nào!",
+  "Nổ 9 ô|một lúc!",
+  "Ủi sạch|3 hàng!",
+  "Sân nhà|xong rồi!",
+  "Một khối,|3 hàng!"
+ ],
+ "_plates": {
+  "_note": "The writable part of each blank title plate on the 1080x1920 poster [x, y, w, h], read off a 50 px grid (12-02); the plate's rim and the triple poster's gold swoosh are left clear. Same geometry in the en and zh masters.",
+  "stars": [
+   110,
+   80,
+   880,
+   240
+  ],
+  "bomb": [
+   110,
+   45,
+   860,
+   215
+  ],
+  "bulldozer": [
+   120,
+   45,
+   850,
+   210
+  ],
+  "yard": [
+   200,
+   150,
+   690,
+   140
+  ],
+  "triple": [
+   115,
+   60,
+   860,
+   195
+  ]
+ }
+}
