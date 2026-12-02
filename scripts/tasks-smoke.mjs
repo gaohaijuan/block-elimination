@@ -253,6 +253,25 @@ try {
   report.push('12-08 Daily Bonus claimed from its Go button; task claimed ×3 free with No Ads');
   await c.page.close();
 
+  // A ×3 video started at 23:59:58 and finished after midnight pays the task it was started for, once (Codex review
+  // 12-01, #13: it looked up the new day's task of the same index, not done, and paid nothing).
+  const m = await open('2026-12-08');
+  await m.tap('tasks'); await m.tap('task:0'); await m.tap('claim'); await m.tap('close'); await m.tap('tasks');
+  await m.page.clock.setFixedTime(new Date('2026-12-08T23:59:58'));
+  await m.g(() => { window.__finish = null; window.__game.options.rewarded = { request: () => new Promise(resolve => { window.__finish = resolve; }), dispose() {} }; });
+  const beforeMidnight = await m.g(() => window.__game.economy.coins);
+  await m.tap('taskTriple:0');
+  await m.page.waitForFunction(() => !!window.__finish);
+  await m.page.clock.setFixedTime(new Date('2026-12-09T00:00:03'));
+  await m.g(() => window.__finish('completed')); await m.page.waitForTimeout(100);
+  assert.equal(await m.g(() => window.__game.economy.coins), beforeMidnight + 60, 'the watched video pays the task it was started for');
+  const stored = JSON.parse(await m.g(() => localStorage.getItem('wood-blocks.meta.v1'))).tasks;
+  assert.equal(stored.date, '2026-12-08'); assert.equal(stored.claimed[0], true, 'that task claimed, once');
+  const today = await m.g(() => window.__game.tasksToday());
+  assert.equal(today.date, '2026-12-09'); assert.ok(today.claimed.every(c => !c), 'the new day starts fresh');
+  report.push('12-08 23:59:58 ×3 video finished after midnight paid its own task');
+  await m.page.close();
+
   const covered = new Set(['2027-05-07', '2027-01-10', '2026-12-08'].flatMap(d => tasksFor(d).map(x => x.kind)));
   assert.deepEqual([...covered].sort(), Object.keys(TASK_POOL).sort(), 'all eleven task kinds covered');
   assert.deepEqual(errors, []);

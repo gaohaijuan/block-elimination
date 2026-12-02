@@ -3447,18 +3447,22 @@ export class GameApp {
   private async taskAction(index: number, triple = false) {
     const day = this.tasksToday(), def = tasksFor(day.date)[index];
     if (!def || day.claimed[index] || this.rewardBusy) return;
-    if (claimTask(day, index)) {
+    const started = claimTask(day, index);
+    if (started) {
       if (triple) {
         this.rewardBusy = true; this.invalidate();
         const result = await this.requestReward('taskTriple');
         this.rewardBusy = false; this.invalidate();
         if (result !== 'completed') { this.notify(result === 'unavailable' ? tx('视频暂不可用') : tx('视频未看完,没有发放奖励')); return; }
       }
-      // Asked again after the video: the task pays once, and only on the day it belongs to.
-      const claimed = claimTask(this.tasksToday(), index);
+      // Asked again after the video, of the task it was started for (its day and index): it pays once, also when the video
+      // ran past midnight (Codex review 12-01, #13: the new day's task of the same index was asked, not done, nothing paid).
+      // The stored day is that day until something today rewrites it; if it was, the video still pays what it started for.
+      const stored = this.meta.tasks.date === day.date ? this.meta.tasks : null;
+      const claimed = stored ? claimTask(stored, index) : started;
       if (!claimed) return;
       const times = triple ? TASK_VIDEO_TIMES : 1, paid = applyReward(this.meta, this.economy, { coins: claimed.coins }, Date.now(), times);
-      if (!this.commitReward({ ...paid.meta, tasks: claimed.day }, paid.economy)) return;
+      if (!this.commitReward({ ...paid.meta, tasks: stored ? claimed.day : this.meta.tasks }, paid.economy)) return;
       if (triple) this.rewardGranted('taskTriple');
       this.sound.win(); this.feedback('win'); this.notify(tx('金币 +{0}', claimed.coins * times)); return;
     }
