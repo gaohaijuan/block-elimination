@@ -14,8 +14,8 @@
 | no_ads 新说明 | 第 4 节 | 好了 |
 | 审核说明新原文 | 第 5 节 | 好了 |
 | 商店文案 15 种语言 | `store/listing.json`(简短说明 230 关、完整说明加定时炸弹和小院) | 好了;第 6 节对照 |
-| 图标 A、置顶大图 | `store/icon_512.png`(图标 A,1.4.5);置顶大图 1024×500 = 5 张实机精修图里的「一块消三行」由 Codex 合成横版 + Logo A + 特效字 Combo ×2(`$ART_ROOT/brand/feature-landscape/feature_1024x500.png`,主人 12-02 看第 1 版后改了金线和特效字) | 图标好了;置顶大图修改版待主人看 |
-| 宣传图 15 种语言 × 5 | 主人 12-02 定的 5 张实机精修图(落块摘星 / 一炸碎九格 / 一推清三排 / 小院完工啦 / 一块消三行)。简体中文用 Codex 带字原图；其余 14 种语言 = Codex 标题留空的母图(英文界面 / 繁体用中文界面，`$ART_ROOT/brand/gameplay-retouch/i18n/`)+ `scripts/store-retouch.mjs` 按 `scripts/store-retouch-titles.json` 排当地标题，出到 `.local/store-retouch/<语言>/P1–P5`;旧 v3 作废 | 75 张已出，待主人看 |
+| 图标 A、置顶大图 | `store/icon_512.png`(图标 A,1.4.5);置顶大图 1024×500 = 5 张实机精修图里的「一块消三行」由 Codex 合成横版 + Logo A + 特效字 Combo ×2(`$ART_ROOT/brand/feature-landscape/feature_1024x500.png`,主人 12-02 看第 1 版后改了金线和特效字) | 图标好了;置顶大图主人 12-02 通过，进 `store/feature_graphic.png` |
+| 宣传图 15 种语言 × 5 | 主人 12-02 定的 5 张实机精修图(落块摘星 / 一炸碎九格 / 一推清三排 / 小院完工啦 / 一块消三行)。简体中文用 Codex 带字原图；其余 14 种语言 = Codex 标题留空的母图(英文界面 / 繁体用中文界面，`$ART_ROOT/brand/gameplay-retouch/i18n/`)+ `scripts/store-retouch.mjs` 按 `scripts/store-retouch-titles.json` 排当地标题，出到 `.local/store-retouch/<语言>/P1–P5`;旧 v3 作废 | 主人 12-02 先通过(外语版嫌粗糙，精修记 ROADMAP 下一版);上传包 `C:\work\block-spree-store-upload\update-145\`(签名 AAB + icon_512 + 置顶大图 + screenshots\<Play 语言代码>\P1–P5) |
 
 ## 1. 版本说明(“此版本中的新功能”,≤500 字符)
 
