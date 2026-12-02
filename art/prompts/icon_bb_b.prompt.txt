@@ -1,0 +1,8 @@
+App icon for our casual block puzzle game Block Spree. Square 1024 x 1024, full bleed; no rounded-corner frame, no border, no text, letters or numbers.
+
+What it shows: one corner of our real board (light cream recessed cells on a warm cream clay board, like the attached game screenshot) floating tilted at a dynamic three-quarter angle, filling about 80 percent of the icon and running off the bottom-left edge; we see the board's thickness. Its cells are filled with big clay blocks (red, green, blue groups) except one L-shaped gap at the front. A big yellow L-shaped piece of four clay blocks is dropping into that gap from above at the front, slightly larger because it is nearer to us, with a soft shadow on the gap: the moment just before it lands and fills the row. A few white star sparkles along the row about to clear.
+
+Background: a rich saturated mint-to-teal gradient (deep teal at the edges, brighter mint in the middle) with a few soft white sparkles; no other colour in the background, and no glow of the same colour as the yellow piece behind it.
+
+Big shapes only, readable at 48 px; the yellow piece is the brightest, clearest shape. Match the rendering of the attached game images exactly: soft matte-glossy clay / jelly 3D, thick rounded bevels, top-left lighting with one small white highlight per object, saturated red, yellow, green, blue and purple exactly like the attached block tiles, no black or dark outlines. Do not reference or imitate any existing game, brand, logo or character.
+Hard rules: no dark navy, no hands, no characters, no text.

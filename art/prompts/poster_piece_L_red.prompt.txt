@@ -1,0 +1,5 @@
+A single game piece from our casual block puzzle game Block Spree, for cutting out: an L-shaped piece of four RED blocks (three in a column and one to the side at the bottom), made of identical square clay blocks joined edge to edge, seen at a lively three-quarter angle from above so the blocks' thickness shows, slightly tilted as if flying out towards the viewer. Centred, filling about 70 percent of a square 1024 x 1024 canvas, nothing cropped.
+
+Background: one perfectly flat solid colour, pure magenta #FF00FF, with no gradient, no shadow on it, no floor, no glow, no sparkles, so the piece can be cut out cleanly. The piece itself has no outline and no halo.
+
+Match the rendering of the attached block tiles exactly: soft matte-glossy clay / jelly 3D, thick rounded bevels, top-left lighting with one small white highlight per block, saturated colours exactly like the tiles, no black or dark outlines. Do not reference or imitate any existing game, brand or character.
