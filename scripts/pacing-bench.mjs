@@ -64,16 +64,22 @@ export function previewMove(state, move, definition) {
   return next;
 }
 
+/** Every goal kind as the game reads it (src/core/game.ts getLevelGoals); Codex review #21: crates, bombs, combo and
+ * timers fell through to a colour and read undefined (NaN progress in 145 levels). */
 export function goalProgress(state, definition) {
   return definition.goals.map(goal => {
-    const current = goal.kind === 'lines' ? state.lines : goal.kind === 'gems' ? state.level.collectedGems :
-      goal.kind === 'ice' ? state.level.clearedIce : state.level.clearedColors[goal.color];
+    const l = state.level;
+    const current = goal.kind === 'lines' ? state.lines : goal.kind === 'gems' ? l.collectedGems : goal.kind === 'ice' ? l.clearedIce
+      : goal.kind === 'crates' ? l.brokenCrates ?? 0 : goal.kind === 'bombs' ? l.detonated ?? 0 : goal.kind === 'combo' ? l.bestCombo ?? 0
+      : goal.kind === 'timers' ? l.defused ?? 0 : l.clearedColors?.[goal.color ?? -1] ?? 0;
     return { ...goal, current };
   });
 }
 export function progress(state, definition) {
   const goals = goalProgress(state, definition);
-  return goals.reduce((sum, goal) => sum + Math.min(1, goal.current / goal.target), 0) / goals.length;
+  const value = goals.reduce((sum, goal) => sum + Math.min(1, goal.current / Math.max(1, goal.target)), 0) / goals.length;
+  if (!Number.isFinite(value)) throw new Error(`pacing: progress of ${definition.id} is ${value} (${JSON.stringify(goals.map(g => [g.kind, g.current, g.target]))})`);
+  return value;
 }
 
 function quality(state, definition) {
