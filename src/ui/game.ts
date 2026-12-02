@@ -177,6 +177,8 @@ const ROLE_NAMES: Record<string, string> = { learn: '学习', easy: '简单', no
 const VERDICT_NAMES: Record<TunerVerdict, string> = { ok: '达标', easy: '偏易', hard: '偏难' };
 const LIVE_CHECK_RUNS: Record<BotKind, number> = { expert: 8, casual: 40 };
 const DOCK_KINDS: readonly InventoryKind[] = ['hint', 'rotate', 'refresh', 'bomb', 'bulldozer'];
+/** The order a won level's sheet buttons pop in, by button index (next, retry, map, double, …). */
+const WIN_BUTTON_ORDER = [0, 2, 3, 1, 4];
 const TOOL_NAMES: Record<InventoryKind, string> = { hint: N('提示'), rotate: N('旋转'), refresh: N('换块'), bomb: N('炸弹'), bulldozer: N('推土机') };
 const TOOL_DETAILS: Record<InventoryKind, string> = { hint: N('标出一块方块和它的可放位置'), rotate: N('试转候选方块，放入后消耗一次'), refresh: N('将剩余候选变成容易放入的单格'), bomb: N('清除一片 3×3 区域，腾出新空间'), bulldozer: N('清空底部三排，让棋盘重新舒展') };
 let appSequence = 0;
@@ -2916,7 +2918,7 @@ export class GameApp {
       { x: b.x + 30, y: b.y + b.h - 70, w: b.w - 60, h: 52 }];
   }
   private modalAction(index: number) {
-    if (this.rewardBusy || this.disposed) return;
+    if (this.rewardBusy || this.disposed || !this.resultButtonReady(index)) return;
     if (index === 2) { void this.leaveResult(() => this.openLevels()); return; }
     if (this.levelDefinition) {
       if (index === 3 || index === 4) { this.openPower(this.state.status === 'won' ? 'doubleCoins' : index === 3 ? 'bomb' : 'bulldozer'); return; }
@@ -2992,6 +2994,15 @@ export class GameApp {
   }
   /** Seconds since a win's sheet began to come in (WIN.sheetMs after the win). */
   private winSheetAge() { return (Date.now() - this.resultAt - WIN.sheetMs) / 1000; }
+  /**
+   * A won level's sheet button has popped in (drawLevelResultSheet): until then it is not on screen, so a tap or Enter on
+   * where it will be does nothing (Codex review 12-01, #14: Next tapped 1 ms after the win started level 2 and took a
+   * stamina during the fireworks). A loss's buttons are there at once.
+   */
+  private resultButtonReady(index: number) {
+    if (!this.levelDefinition || this.state.status !== 'won') return true;
+    return this.winSheetAge() >= WIN.buttonsAt + (WIN_BUTTON_ORDER[index] ?? 0) * WIN.buttonGap + WIN.buttonS;
+  }
   private drawLevelResultSheet(b: Rect, won: boolean, level: LevelDefinition, goals: ReturnType<typeof getLevelGoals>, buttons: Rect[], bottom: number) {
     const c = this.ctx, a = won ? this.winSheetAge() : 9;
     if (!this.pageArt.nine(c, 'panel_dialog', b.x, b.y, b.w, b.h)) this.panel(b, '#fbe7d4', 26, '#d9b59b');
@@ -3006,7 +3017,7 @@ export class GameApp {
     this.text(won ? tx('过关啦') : tx('挑战失败'), 195, ribbonY, 28, won ? C.cream : C.ink, 'center', 800, (ribbon.w || 300) * .62);
     c.restore();
     // A win's buttons pop in last, one after another (next, double, retry, map); a loss's are there.
-    const order = [0, 2, 3, 1, 4], buttonIn = (i: number) => won ? clamp01((a - WIN.buttonsAt - (order[i] ?? 0) * WIN.buttonGap) / WIN.buttonS) : 1;
+    const buttonIn = (i: number) => won ? clamp01((a - WIN.buttonsAt - (WIN_BUTTON_ORDER[i] ?? 0) * WIN.buttonGap) / WIN.buttonS) : 1;
     const enter = (i: number, r: Rect) => {
       const t = buttonIn(i);
       if (t >= 1) return true;

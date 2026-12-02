@@ -36,6 +36,8 @@ try {
     return texts;
   });
   const clickRect = async (collection, index) => {
+    // A won level's sheet buttons answer only once they have popped in (Codex review #14).
+    if (/modal/i.test(collection)) await page.waitForFunction(() => { const g = window.__game; return !g.resultButtonReady || [0, 1, 2, 3, 4].every(i => g.resultButtonReady(i)); });
     const p = await page.evaluate(({ collection, index }) => {
       const g = window.__game, canvas = document.querySelector('canvas').getBoundingClientRect();
       const list = collection === 'modal' ? g.modalButtons() : typeof g[collection] === 'function' ? g[collection]() : g[collection], r = list[index];

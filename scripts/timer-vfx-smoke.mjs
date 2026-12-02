@@ -45,6 +45,9 @@ try {
       remaining: g.state.level?.timeRemainingMs, timer: g.levelClockTimer, frame: g.frame, uses: g.powerUses };
   });
   const click = async (method, index = 0) => {
+    // A won level's sheet buttons answer only once they have popped in (Codex review #14).
+    // The clock here is paused: it is run on until they are in.
+    if (/modal/i.test(method) && !(await page.evaluate(() => { const g = window.__game; return [0, 1, 2, 3, 4].every(i => g.resultButtonReady(i)); }))) await page.clock.runFor(2500);
     const point = await page.evaluate(({ method, index }) => {
       const g = window.__game, canvas = document.querySelector('canvas').getBoundingClientRect();
       const value = typeof g[method] === 'function' ? g[method]() : g[method], r = Array.isArray(value) ? value[index] : value;

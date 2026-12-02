@@ -53,6 +53,9 @@ async function open(date) {
   };
   /** Taps a rectangle the game lays out (result buttons, dock, lesson), like the other smokes. */
   const press = async (method, index = 0) => {
+    // A won level's sheet buttons answer only once they have popped in (Codex review #14).
+    // The clock here is fixed: it is moved on 3 s when they are not in yet.
+    if (/modal/i.test(method) && !(await page.evaluate(() => { const g = window.__game; return [0, 1, 2, 3, 4].every(i => g.resultButtonReady(i)); }))) await page.clock.setFixedTime(new Date(await page.evaluate(() => Date.now()) + 3000));
     const r = await page.evaluate(([m, i]) => { const v = window.__game[m](); return Array.isArray(v) ? v[i] : v; }, [method, index]);
     assert.ok(r, `${method}[${index}]`);
     const p = await at(r.x + r.w / 2, r.y + r.h / 2);
