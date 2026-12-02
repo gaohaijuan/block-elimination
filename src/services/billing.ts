@@ -82,7 +82,9 @@ export function createPlayBilling(plugin: PurchasesPlugin, timing = PLAY_TIMEOUT
     authoritative: true,
     async owned() {
       const { purchases } = await query(() => plugin.getPurchases({ productType: 'inapp' }));
-      return (purchases ?? []).map(toPurchase).filter((p): p is Purchase => p !== null);
+      // No list is no answer (never "owns nothing"): a revoke of No Ads follows only real answers (Codex review #16).
+      if (!Array.isArray(purchases)) throw new Error('no purchase list');
+      return purchases.map(toPurchase).filter((p): p is Purchase => p !== null);
     },
     async finish(purchase) {
       const def = productDef(purchase.productId);

@@ -39,9 +39,16 @@ function bridges(region: Region, consentGiven: boolean) {
       sdk.rating = treatment === 'child' ? 'G' : 'T'; sdk.treatment = treatment === 'child' ? 'CHILD' : 'UNSPECIFIED';
       return { ok: true, ...sdk };
     },
+    // AdConsentPlugin.initialize (Codex review #6): the setting and MobileAds.initialize in one call; the SDK starts with it.
+    async initialize({ treatment }) {
+      sdk.rating = treatment === 'child' ? 'G' : 'T'; sdk.treatment = treatment === 'child' ? 'CHILD' : 'UNSPECIFIED';
+      adCalls.push(`start ${sdk.rating} ${sdk.treatment}`);
+      return { ok: true, ...sdk };
+    },
   };
   const ads = {
-    async initialize(o: { maxAdContentRating?: string; tagForUnderAgeOfConsent?: boolean }) { adCalls.push(`initialize ${o.maxAdContentRating}${o.tagForUnderAgeOfConsent ? ' tfua' : ''}`); },
+    // The AdMob plugin's own initialize replaces the setting (no CHILD) before starting the SDK: never called.
+    async initialize() { adCalls.push('admob.initialize'); },
     async prepareRewardVideoAd() { adCalls.push('load'); },
     showRewardVideoAd() { adCalls.push('show'); return new Promise(resolve => setTimeout(() => { listeners.get('onRewardedVideoAdReward')?.forEach(f => f()); resolve({}); listeners.get('onRewardedVideoAdDismissed')?.forEach(f => f()); }, 2)); },
     addListener(event: string, f: () => void) { (listeners.get(event) ?? listeners.set(event, new Set()).get(event)!).add(f); return { remove: async () => { listeners.get(event)?.delete(f); } }; },
@@ -82,7 +89,7 @@ for (const region of ['eea', 'other'] as const) for (const consentGiven of [true
     const r = await run(band, region, consentGiven);
     assert.deepEqual(r.ump, ['update underAge'], 'tagged under age, never a form');
     assert.deepEqual(r.sdk, { rating: 'G', treatment: 'CHILD' });
-    assert.deepEqual(r.ads, ['initialize General', 'load', 'show']);
+    assert.deepEqual(r.ads, ['start G CHILD', 'load', 'show'], 'the SDK starts with CHILD + G in place');
     assert.equal(r.result, 'completed');
     assert.equal(r.analytics, 'off');
     assert.deepEqual(r.crash, { on: false, discard: true }, 'crash reports off, waiting ones deleted');
@@ -97,7 +104,7 @@ for (const region of ['eea', 'other'] as const) for (const consentGiven of [true
       return;
     }
     assert.deepEqual(r.sdk, { rating: 'T', treatment: 'UNSPECIFIED' });
-    assert.deepEqual(r.ads, ['initialize Teen', 'load', 'show']);
+    assert.deepEqual(r.ads, ['start T UNSPECIFIED', 'load', 'show']);
     assert.equal(r.result, 'completed');
     assert.equal(r.analytics, region === 'eea' ? 'consent' : 'on');
     assert.deepEqual(r.crash, { on: true, discard: false });

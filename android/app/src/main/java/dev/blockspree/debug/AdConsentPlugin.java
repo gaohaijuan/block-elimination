@@ -144,24 +144,51 @@ public class AdConsentPlugin extends Plugin {
      */
     @PluginMethod
     public void configure(PluginCall call) {
-        boolean child = !"adult".equals(call.getString("treatment", "child"));
-        JSObject out = new JSObject();
+        call.resolve(apply(call.getString("treatment", "child")));
+    }
+
+    /**
+     * The same setting, then the SDK starts with it in place, in one call: the AdMob plugin's own initialize replaces the
+     * whole request setting with a new one before MobileAds.initialize (no CHILD treatment), so it is not used (Codex
+     * review 12-01, #6). Answers what the SDK holds once initialize has been called.
+     */
+    @PluginMethod
+    public void initialize(PluginCall call) {
+        JSObject set = apply(call.getString("treatment", "child"));
+        if (!set.getBool("ok")) { call.resolve(set); return; }
+        try {
+            MobileAds.initialize(getContext(), status -> { });
+        } catch (RuntimeException e) {
+            set.put("ok", false);
+            call.resolve(set);
+            return;
+        }
+        call.resolve(held(true));
+    }
+
+    private JSObject apply(String treatment) {
+        boolean child = !"adult".equals(treatment);
         try {
             RequestConfiguration next = MobileAds.getRequestConfiguration().toBuilder()
                 .setMaxAdContentRating(child ? RequestConfiguration.MAX_AD_CONTENT_RATING_G : RequestConfiguration.MAX_AD_CONTENT_RATING_T)
                 .setAgeRestrictedTreatment(child ? AgeRestrictedTreatment.CHILD : AgeRestrictedTreatment.UNSPECIFIED)
                 .build();
             MobileAds.setRequestConfiguration(next);
-            RequestConfiguration now = MobileAds.getRequestConfiguration();
-            out.put("ok", true);
-            out.put("rating", now.getMaxAdContentRating());
-            out.put("treatment", now.getAgeRestrictedTreatment() == null ? "" : now.getAgeRestrictedTreatment().name());
+            return held(true);
         } catch (RuntimeException e) {
-            out.put("ok", false);
-            out.put("rating", "");
-            out.put("treatment", "");
+            return held(false);
         }
-        call.resolve(out);
+    }
+
+    /** What the SDK holds now: { ok, rating, treatment }. */
+    private static JSObject held(boolean ok) {
+        JSObject out = new JSObject();
+        if (!ok) { out.put("ok", false); out.put("rating", ""); out.put("treatment", ""); return out; }
+        RequestConfiguration now = MobileAds.getRequestConfiguration();
+        out.put("ok", true);
+        out.put("rating", now.getMaxAdContentRating());
+        out.put("treatment", now.getAgeRestrictedTreatment() == null ? "" : now.getAgeRestrictedTreatment().name());
+        return out;
     }
 
     /** Debug builds only: forget the stored choice so a test can start over. */

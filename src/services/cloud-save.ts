@@ -7,6 +7,7 @@
 import { CAMPAIGN_STORAGE_KEY, sanitizeCampaign } from './campaign.ts';
 import { ECONOMY_STORAGE_KEY, ledgerProducts, mayHaveTrimmed, sanitizeEconomy, trimLedger } from './economy.ts';
 import { closePurchase, grantPurchase } from './purchases.ts';
+import { sanitizeRun } from './run.ts';
 
 /** The saves that are the player's progress (the free preview sets the same ones aside). Settings are not among them. */
 export const BEST_SCORE_KEY = 'wood-blocks.best.v1';
@@ -23,13 +24,21 @@ export type CloudCopy = { v: 1; at: number; dev?: string; ledger?: 2; saves: Sav
 
 const parse = (raw: string | null | undefined) => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
 
-/** Levels cleared, then stars, then best score, as one number (Play Games keeps the higher saved game between phones). */
+/** The level under way in a save (src/services/run.ts), or null. */
+const runOf = (saves: Saves) => sanitizeRun(saves[RUN_KEY] ?? null);
+const levelsOf = (saves: Saves) => sanitizeCampaign(saves[CAMPAIGN_STORAGE_KEY] ?? null).completed.length;
+/**
+ * Levels cleared, then stars, then best score, then the moves of the level under way, as one number (Play Games keeps
+ * it as the saved game's progress). The level under way counts (Codex review 12-01, #8: a phone with no board wrote over
+ * another phone's level 2 in progress without asking).
+ */
 export function progressOf(saves: Saves): number {
-  const completed = sanitizeCampaign(saves[CAMPAIGN_STORAGE_KEY] ?? null).completed.length;
+  const completed = levelsOf(saves);
   const economy = sanitizeEconomy(saves[ECONOMY_STORAGE_KEY] ?? null);
   const stars = Object.values(economy.levels).reduce((sum, level) => sum + (level.stars ?? 0), 0);
   const best = Number(saves[BEST_SCORE_KEY]) || 0;
-  return completed * 10_000_000 + Math.min(9_999, stars) * 1_000 + Math.min(999, Math.floor(best / 100));
+  const moves = runOf(saves)?.state.moves ?? 0;
+  return completed * 10_000_000_000 + Math.min(9_999, stars) * 1_000_000 + Math.min(999, Math.floor(best / 100)) * 1_000 + Math.min(999, Math.max(0, moves));
 }
 /** A new install's tools (economy.ts initialEconomy). */
 const STARTING_TOOLS = sanitizeEconomy(null).inventory;
@@ -45,6 +54,17 @@ export function isFresh(saves: Saves): boolean {
   const tools = (Object.keys(STARTING_TOOLS) as (keyof typeof STARTING_TOOLS)[]).some(kind => economy.inventory[kind] > STARTING_TOOLS[kind]);
   const orders = new Set([...bought.tokens, ...(bought.open ?? [])]).size;
   return progressOf(saves) === 0 && economy.coins === 0 && !tools && !bought.superPack && orders <= (bought.noAds ? 1 : 0);
+}
+/**
+ * The cloud holds a level under way that uploading would throw away: another install's copy (or one from before installs
+ * signed their copies) at the same number of levels cleared, whose board is not this phone's (another run, or none here).
+ * The player chooses (review #8). A board from fewer levels cleared is an old one; this phone's own copy is its history.
+ */
+export function runConflict(local: Saves, cloud: CloudCopy, device?: string): boolean {
+  if (device && cloud.dev === device) return false;
+  const theirs = runOf(cloud.saves);
+  if (!theirs || levelsOf(local) !== levelsOf(cloud.saves)) return false;
+  return runOf(local)?.runId !== theirs.runId;
 }
 /**
  * The cloud copy's saves to put on this phone, keeping this phone's purchase ledger too, so a restore can never let Play's
@@ -112,7 +132,8 @@ export function walletConflict(local: Saves, cloud: CloudCopy, device?: string):
 
 /**
  * The phone's saves against the cloud's: 'restore' a new install from the cloud without asking; 'offer' the cloud when
- * it has got further, or its wallet would be lost (walletConflict: the player sees both and chooses); 'upload' when the
+ * it has got further (a level under way counts), or its wallet or another phone's level under way would be lost
+ * (walletConflict, runConflict: the player sees both and chooses); 'upload' when the
  * phone is as far or further and differs; else 'none'. `device`: this install's name (CloudCopy.dev).
  */
 export function decide(local: Saves, cloud: CloudCopy | null, device?: string): 'restore' | 'offer' | 'upload' | 'none' {
@@ -120,7 +141,27 @@ export function decide(local: Saves, cloud: CloudCopy | null, device?: string): 
   if (!cloud || isFresh(cloud.saves)) return fresh ? 'none' : 'upload';
   if (fresh) return 'restore';
   if (same(local, cloud.saves)) return 'none';
-  return progressOf(cloud.saves) > progressOf(local) || walletConflict(local, cloud, device) ? 'offer' : 'upload';
+  return progressOf(cloud.saves) > progressOf(local) || walletConflict(local, cloud, device) || runConflict(local, cloud, device) ? 'offer' : 'upload';
+}
+
+/**
+ * Two copies in conflict (two phones committed from the same copy; Play keeps both until told which one stays): the text
+ * the cloud keeps. A copy this install wrote is only its history (its saves are on the phone and are compared next), so
+ * the other one stays. Otherwise the one further along (the later on a tie) stays, with every store order only the other
+ * copy has granted onto it (withLedger, as a restore does), so neither phone's paid coins are lost — not even for a third
+ * phone that sees both, nor after a reinstall changed this install's name (Codex review 12-01, #3: the plugin used to keep
+ * the copy further along and drop the other phone's 600-coin order).
+ */
+export function settleConflict(a: string, b: string, device?: string): string {
+  const copyA = readCopy(a), copyB = readCopy(b);
+  if (!copyA || !copyB || isFresh(copyB.saves)) return copyA || !copyB ? a : b;
+  if (isFresh(copyA.saves)) return b;
+  const mineA = !!device && copyA.dev === device, mineB = !!device && copyB.dev === device;
+  if (mineA !== mineB) return mineA ? b : a;
+  const progressA = progressOf(copyA.saves), progressB = progressOf(copyB.saves);
+  const [keep, text, drop] = progressB > progressA || (progressB === progressA && copyB.at > copyA.at) ? [copyB, b, copyA] : [copyA, a, copyB];
+  const saves = withLedger(keep, drop.saves);
+  return saves === keep.saves ? text : JSON.stringify({ ...keep, saves });
 }
 
 /** How long after a write the cloud is read again to confirm it still holds that copy (createCloudSync). */
@@ -130,13 +171,22 @@ export const CONFIRM_MS = 15_000;
 export type CloudPlugin = {
   status(): Promise<{ available: boolean; signedIn: boolean }>;
   signIn(): Promise<{ signedIn: boolean }>;
-  /** `conflict`: two phones had committed; the plugin kept the copy another install wrote (`data`) and dropped `other`. */
-  read(options?: { device?: string }): Promise<{ data: string; progress?: number; modified?: number; conflict?: boolean; other?: string }>;
+  /**
+   * `conflict`: two phones had committed from the same copy. With `conflictId` both copies (`data`, `other`) are still in
+   * Play, unresolved: the sync settles them (settleConflict) and calls resolve(). Without it (preview stand-ins, plugins
+   * before 1.2.2) the plugin already kept `data` and dropped `other`.
+   */
+  read(options?: { device?: string }): Promise<{ data: string; progress?: number; modified?: number; conflict?: boolean; conflictId?: string; other?: string }>;
+  /** Settles the conflict read() returned with `data` as the one saved game (rejected if it is no longer the open one). */
+  resolve?(options: { conflictId: string; data: string; progress: number; description: string }): Promise<void>;
   /** `expected`: the saved game's text as last read or written ("" for none); the write is refused ("changed") if it holds anything else. */
   write(options: { data: string; progress: number; description: string; expected?: string }): Promise<void>;
 };
-/** The page's storage: the progress saves now, putting saves back (then the page restarts on them). */
-export type CloudStore = { read(): Saves; replace(saves: Saves): void };
+/**
+ * The page's storage: the progress saves now, putting saves back (then the page restarts on them). `from`: the cloud's
+ * text the saves came from, kept for the restarted page's sync (createCloudSync `restoredFrom`).
+ */
+export type CloudStore = { read(): Saves; replace(saves: Saves, from: string): void };
 /** An offer: the cloud got 'further', or it 'differs' (same or less progress, a wallet that would be lost); both sides shown. */
 export type CloudOffer = { kind: 'further' | 'differs'; progress: number; levels: number; coins: number; at: number; local: { levels: number; coins: number } };
 export type CloudState = { available: boolean; signedIn: boolean; busy: boolean; syncedAt: number | null; failed: boolean; offer: CloudOffer | null };
@@ -160,12 +210,27 @@ export type CloudSync = {
  * when the cloud holds anything else — another phone wrote, a write failed or met a conflict, the last read failed — it is
  * compared again (restore, offer or upload) before anything is written.
  */
-export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options: { held(): boolean; describe(saves: Saves): string; onChange(): void; now?: () => number; delayMs?: number; confirmMs?: number; device?: string }): CloudSync {
+/**
+ * `restoredFrom`: the cloud's text the last restore took its saves from (the page restarted on them). The first sync takes
+ * it as seen: still that copy, the phone's saves (the restore, with this phone's paid orders granted onto it) go up over
+ * it; a newer one is compared and asked about. Without it the restored wallet differed from the cloud copy and the same
+ * offer came back at every launch (Codex review 12-01, #9). `restoredSettled`: the first read is done (the mark can go).
+ */
+export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options: { held(): boolean; describe(saves: Saves): string; onChange(): void; now?: () => number; delayMs?: number; confirmMs?: number; device?: string; restoredFrom?: string | null; restoredSettled?: () => void }): CloudSync {
   const now = options.now ?? Date.now, delay = options.delayMs ?? 20_000, confirmDelay = options.confirmMs ?? CONFIRM_MS, device = options.device;
   const state: CloudState = { available: false, signedIn: false, busy: false, syncedAt: null, failed: false, offer: null };
-  let offered: CloudCopy | null = null, timer: ReturnType<typeof setTimeout> | null = null, keepPhone = false, cloudProgress = 0;
+  let offered: CloudCopy | null = null, offeredText = '', timer: ReturnType<typeof setTimeout> | null = null, keepPhone = false, cloudProgress = 0;
   /** The cloud's text as this phone last read it (and compared it) or wrote it; null: unknown. */
-  let seen: string | null = null;
+  let seen: string | null = options.restoredFrom ?? null, restoredPending = !!options.restoredFrom;
+  /** The saves were replaced (the page restarts on them): this sync is over; it reads and writes nothing more (review #2). */
+  let stopped = false;
+  const replace = (saves: Saves, from: string) => {
+    stopped = true;
+    if (timer) clearTimeout(timer);
+    if (check) clearTimeout(check);
+    timer = null; check = null;
+    store.replace(saves, from);
+  };
   const changed = () => { try { options.onChange(); } catch { /* Drawing must not break syncing. */ } };
   /**
    * One sync at a time; one asked for while another waits to start is that same one. `checking`: only read and compare
@@ -173,6 +238,7 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
    */
   let chain: Promise<unknown> = Promise.resolve(), waiting: Promise<boolean> | null = null, waitingCheck = false;
   const queue = (checking = false) => {
+    if (stopped) return Promise.resolve(false);
     if (waiting) { if (!checking) waitingCheck = false; return waiting; }
     waitingCheck = checking;
     const run = chain.then(() => { waiting = null; return sync(waitingCheck); });
@@ -193,7 +259,7 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
   };
   /** Writes the phone's saves over `over` (the cloud's text just read, which this phone has seen). */
   const write = async (over: string) => {
-    if (!state.signedIn || options.held() || state.offer) return false;
+    if (stopped || !state.signedIn || options.held() || state.offer) return false;
     const saves = store.read(), progress = progressOf(saves);
     // Never wind the cloud back past what it holds, unless the player chose to keep this phone's saves.
     if (isFresh(saves) || (progress < cloudProgress && !keepPhone)) return false;
@@ -212,12 +278,24 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
    * compares: restore, offer, upload or nothing.
    */
   async function sync(checking: boolean): Promise<boolean> {
-    if (!state.signedIn) return false;
+    if (stopped || !state.signedIn) return false;
     state.busy = true; changed();
     let data: string, conflict = false;
-    try { const answer = await plugin.read(device ? { device } : {}); data = answer.data ?? ''; conflict = answer.conflict === true; state.failed = false; }
+    try {
+      const answer = await plugin.read(device ? { device } : {});
+      data = answer.data ?? ''; conflict = answer.conflict === true;
+      // Both copies of a conflict: the one kept (or merged) goes back to Play before anything is compared (review #3).
+      if (conflict && answer.conflictId && plugin.resolve) {
+        data = settleConflict(data, answer.other ?? '', device);
+        const kept = readCopy(data);
+        await plugin.resolve({ conflictId: answer.conflictId, data, progress: kept ? progressOf(kept.saves) : 0, description: kept ? options.describe(kept.saves) : '' });
+      }
+      state.failed = false;
+    }
     catch { state.failed = true; state.busy = false; changed(); return false; }
     state.busy = false;
+    if (stopped) return false;
+    if (restoredPending) { restoredPending = false; try { options.restoredSettled?.(); } catch { /* The mark only saves an offer. */ } }
     const cloud = readCopy(data);
     cloudProgress = cloud && !isFresh(cloud.saves) ? progressOf(cloud.saves) : 0;
     // After a conflict the kept copy is compared even if this phone saw it: the other copy was dropped meanwhile.
@@ -229,10 +307,10 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
     // The check after a write only reads (Codex retest of 1.0.4: it wrote again over another phone's spend, and over a
     // stale cache again and again): what an ordinary sync would write or restore is left to the next ordinary sync.
     if (checking && (action === 'upload' || action === 'restore')) { changed(); return false; }
-    if (action === 'restore' && cloud) { store.replace(withLedger(cloud, local)); return false; }
+    if (action === 'restore' && cloud) { replace(withLedger(cloud, local), data); return false; }
     seen = data;
     if (action === 'offer' && cloud) {
-      offered = cloud;
+      offered = cloud; offeredText = data;
       const levels = (saves: Saves) => sanitizeCampaign(saves[CAMPAIGN_STORAGE_KEY] ?? null).completed.length;
       state.offer = { kind: cloudProgress > progressOf(local) ? 'further' : 'differs', progress: cloudProgress, levels: levels(cloud.saves), coins: walletOf(withLedger(cloud, local)).coins, at: cloud.at,
         local: { levels: levels(local), coins: walletOf(local).coins } };
@@ -260,12 +338,12 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
       return state.signedIn;
     },
     changed() {
-      if (!state.signedIn || options.held() || state.offer) return;
+      if (stopped || !state.signedIn || options.held() || state.offer) return;
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => { void upload(); }, delay);
     },
     async flush() { return state.signedIn && !state.offer ? upload() : false; },
-    acceptOffer() { if (offered) store.replace(withLedger(offered, store.read())); },
+    acceptOffer() { if (offered && !stopped) replace(withLedger(offered, store.read()), offeredText); },
     // The player chose this phone over the copy offered (`seen`): written over it, unless the cloud changed again since.
     async declineOffer() { state.offer = null; offered = null; keepPhone = true; changed(); return upload(); },
   };

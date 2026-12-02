@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COIN_PACKS, NO_ADS_REVOKE_MS, PRODUCTS, RETIRED, checkNoAds, closePurchase, coinBonus, grantPurchase, hasPurchase, productDef, reopenPurchase, type Purchase } from '../src/services/purchases.ts';
+import { COIN_PACKS, NO_ADS_REVOKE_MS, PRODUCTS, RETIRED, checkNoAds, closePurchase, coinBonus, grantPurchase, hasPurchase, productDef, reopenPurchase, restoreNoAds, type Purchase } from '../src/services/purchases.ts';
 import { createPlayBilling, createPreviewBilling } from '../src/services/billing.ts';
 import { sanitizeEconomy } from '../src/services/economy.ts';
 
@@ -174,4 +174,10 @@ test('only Play billing is trusted to list everything owned', () => {
   const play = createPlayBilling({ getProducts: async () => ({ products: [] }), purchaseProduct: async () => ({}), getPurchases: async () => ({ purchases: [] }), consumePurchase: async () => {}, acknowledgePurchase: async () => {} });
   assert.equal(play.authoritative, true);
   assert.equal(createPreviewBilling().authoritative, undefined);
+});
+
+test('Play listing No Ads as owned on an order the ledger already has turns it back on (Codex review 12-01, #16)', () => {
+  const old = sanitizeEconomy({ version: 1, purchases: { tokens: ['na-old'], noAds: false, superPack: false } });
+  assert.equal(restoreNoAds(old)?.purchases.noAds, true);
+  assert.equal(restoreNoAds(restoreNoAds(old)!), null, 'once');
 });

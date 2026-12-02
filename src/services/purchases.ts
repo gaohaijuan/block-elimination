@@ -96,13 +96,27 @@ export function grantPurchase(economy: EconomyState, purchase: Purchase): Econom
 }
 
 /**
- * Play lists an order this ledger already granted as unfinished: keep it open until finish() succeeds (an order granted
- * by 0.9.1 or earlier is only in `tokens` and would otherwise age out). Null when there is nothing to change.
+ * Play lists an order this ledger already granted: keep it open until finish() succeeds when `reopen` (an order granted
+ * by 0.9.1 or earlier is only in `tokens` and would otherwise age out), and record its product when the ledger lacks it
+ * (granted before 1.0.3, e.g. by 801), saved before it is finished, so a restore of a copy from before the purchase can
+ * grant it again (cloud-save.ts withLedger; Codex review 12-01, #4: 801 granted 600, 1.1.x consumed it, a restore of the
+ * backup from before left 50 coins and the token marked paid). Null when there is nothing to change.
  */
-export function reopenPurchase(economy: EconomyState, token: string): EconomyState | null {
+export function reopenPurchase(economy: EconomyState, token: string, productId?: string, reopen = true): EconomyState | null {
   const state = sanitizeEconomy(economy), open = state.purchases.open ?? [];
-  if (!state.purchases.tokens.includes(token) || open.includes(token)) return null;
-  state.purchases = ledger(state.purchases, state.purchases.tokens, [...open, token]);
+  if (!state.purchases.tokens.includes(token)) return null;
+  const def = productId ? productDef(productId) : undefined;
+  const opening = reopen && !open.includes(token), naming = !!def && !state.purchases.products?.[token];
+  if (!opening && !naming) return null;
+  state.purchases = ledger(state.purchases, state.purchases.tokens, opening ? [...open, token] : open, naming ? { ...state.purchases.products, [token]: def!.id } : state.purchases.products);
+  return state;
+}
+
+/** Play lists No Ads as owned on an order already in the ledger (one recorded before 1.0.3, after a revoke): on again. */
+export function restoreNoAds(economy: EconomyState): EconomyState | null {
+  const state = sanitizeEconomy(economy);
+  if (state.purchases.noAds) return null;
+  state.purchases = { ...state.purchases, noAds: true };
   return state;
 }
 

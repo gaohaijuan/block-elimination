@@ -23,24 +23,25 @@ const errors = [];
 let browser;
 
 /** A phone holding `local` saves, with the stand-in ad plugins wired to the real session. */
-async function open({ local = {} } = {}) {
+async function open({ local = {}, tutorialSeen = true } = {}) {
   const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 390, height: 844 } });
   page.on('pageerror', error => errors.push(error.message));
-  await page.addInitScript(local => {
+  await page.addInitScript(([local, tutorialSeen]) => {
     if (!sessionStorage.getItem('age-test')) {
       sessionStorage.setItem('age-test', '1');
       localStorage.clear();
       for (const [key, value] of Object.entries(local)) localStorage.setItem(key, value);
-      localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true');
+      if (tutorialSeen) localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true');
     }
-  }, local);
+  }, [local, tutorialSeen]);
   await page.goto(base);
   await page.waitForFunction(() => window.__game && !window.__game.booting && window.__adGate);
   await page.evaluate(() => {
     const calls = [], yes = { ok: true, status: 'NOT_REQUIRED', canRequestAds: true, privacyOptions: false };
     const listeners = new Map(), emit = event => setTimeout(() => (listeners.get(event) ?? []).forEach(fn => fn({})), 5);
     const plugin = {
-      async initialize(options) { calls.push(`initialize ${options.maxAdContentRating}${options.tagForUnderAgeOfConsent ? ' TFUA' : ''}`); },
+      // The AdMob plugin's initialize replaces the setting (no CHILD) before starting the SDK: never used (review #6).
+      async initialize() { calls.push('admob.initialize'); },
       async prepareRewardVideoAd() { calls.push('load rewarded'); },
       showRewardVideoAd() { calls.push('show rewarded'); emit('onRewardedVideoAdReward'); emit('onRewardedVideoAdDismissed'); return Promise.resolve({}); },
       addListener(event, fn) { listeners.set(event, [...(listeners.get(event) ?? []), fn]); return { remove: async () => listeners.set(event, (listeners.get(event) ?? []).filter(f => f !== fn)) }; },
@@ -48,6 +49,7 @@ async function open({ local = {} } = {}) {
     const consent = {
       cached: async () => yes, update: async options => { calls.push(options?.underAgeOfConsent ? 'consent underAge' : 'consent'); return yes; }, showIfRequired: async () => { calls.push('form'); return yes; }, showPrivacyOptions: async () => yes, reset: async () => yes,
       configure: async ({ treatment }) => { calls.push(`configure ${treatment}`); return { ok: true, rating: treatment === 'child' ? 'G' : 'T', treatment: treatment === 'child' ? 'CHILD' : 'UNSPECIFIED' }; },
+      initialize: async ({ treatment }) => { calls.push(`initialize ${treatment}`); return { ok: true, rating: treatment === 'child' ? 'G' : 'T', treatment: treatment === 'child' ? 'CHILD' : 'UNSPECIFIED' }; },
     };
     const { createAdMobRewarded, createAdMobSession } = window.__createAdMob, { gate, listen } = window.__adGate;
     const session = createAdMobSession(plugin, consent, true, { gate: gate.eligibility });
@@ -76,6 +78,17 @@ const BANDS = ['age:under13', 'age:teen', 'age:adult'];
 try {
   browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
 
+  // A new install that leaves at the age question, before playing the tutorial, gets the tutorial next time (Codex review
+  // 12-01, #15: the flag was stored when the tutorial opened, so it was skipped for good).
+  {
+    const page = await open({ tutorialSeen: false });
+    assert.equal(await page.evaluate(() => window.__game.state.tutorial), true, 'a new install starts in the tutorial');
+    assert.equal(await page.evaluate(() => localStorage.getItem('wood-blocks.tutorial-seen.v1')), null, 'not seen before its piece is placed');
+    await page.reload(); await page.waitForFunction(() => window.__game && !window.__game.booting);
+    assert.equal(await page.evaluate(() => window.__game.state.tutorial), true, 'still the tutorial after leaving at the age question');
+    await page.close();
+  }
+
   // 1. A new install is asked first: three equal buttons, none picked, no skip; back does nothing; nothing ad-related
   // happens before an answer.
   let page = await open();
@@ -103,7 +116,8 @@ try {
     assert.equal(await page.evaluate(() => window.__game.toast.text || ''), '', 'nothing said about what the age leads to');
     assert.equal(await request(page), 'completed', band);
     const child = await calls(page);
-    assert.deepEqual(child.slice(0, 4), ['consent underAge', 'configure child', 'initialize General', 'configure child'], `${band}: ${child.join(' | ')}`);
+    assert.deepEqual(child.slice(0, 3), ['consent underAge', 'configure child', 'initialize child'], `${band}: ${child.join(' | ')}`);
+    assert.ok(!child.includes('admob.initialize'), `${band}: the SDK starts with CHILD in place`);
     assert.ok(!child.includes('form'), 'no consent form');
     assert.ok(child.indexOf('load rewarded') > child.lastIndexOf('configure child'));
     await page.evaluate(() => { window.__game.openPage('homeSettings'); window.__game.draw(); });
@@ -117,7 +131,7 @@ try {
   await page.waitForTimeout(150);
   assert.equal(await adsOn(page), true);
   assert.equal(await request(page), 'completed');
-  assert.deepEqual((await calls(page)).slice(0, 5), ['consent', 'form', 'configure adult', 'initialize Teen', 'configure adult']);
+  assert.deepEqual((await calls(page)).slice(0, 4), ['consent', 'form', 'configure adult', 'initialize adult']);
   await page.close();
 
   // 4. An old save: a birth month answered before 1.1.2 counts as its band, not asked again; a skip is asked again.

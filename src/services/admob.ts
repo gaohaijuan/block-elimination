@@ -8,8 +8,13 @@ import type { RewardedGateway, RewardPlacement, RewardResult } from './rewarded'
 import type { AdTreatment, Eligibility } from './ad-eligibility';
 
 const LOAD_TIMEOUT_MS = 30_000;
-/** A reward an ad network reports just after the dismissal still counts within this long. */
-const LATE_REWARD_MS = 400;
+/**
+ * A reward an ad network reports just after the dismissal still counts within this long (Codex review 12-01: one came
+ * 700 ms after; 400 judged a watched video cancelled).
+ */
+const LATE_REWARD_MS = 1500;
+/** Rewarded but the dismissal never came: settled as completed after this long, not left busy for good. */
+const NO_DISMISS_MS = 30_000;
 
 type Handle = { remove(): Promise<void> | void };
 type AdMobPlugin = {
@@ -48,6 +53,11 @@ export type ConsentPlugin = {
    * for an adult no treatment and rating T (keeps what else is set). Answers what the SDK now holds.
    */
   configure(options: { treatment: AdTreatment }): Promise<{ ok: boolean; rating: string; treatment: string }>;
+  /**
+   * The same setting, then MobileAds.initialize with it in place, in one native call; answers what the SDK holds after.
+   * The AdMob plugin's own initialize is never used: it replaces the whole setting first, dropping CHILD (review #6).
+   */
+  initialize(options: { treatment: AdTreatment }): Promise<{ ok: boolean; rating: string; treatment: string }>;
 };
 export function nativeConsent(): ConsentPlugin | null {
   const cap = (globalThis as any).Capacitor;
@@ -94,15 +104,16 @@ export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin |
   let configured: AdTreatment | null = null, seen = gate(), generation = 0;
   /** A fresh consent state; analytics follows it (src/services/analytics.ts consentRegion). */
   const remember = (s: ConsentState | null) => { last = s; try { options.onConsent?.(); } catch { /* Ads go on regardless. */ } };
-  const configure = async (treatment: AdTreatment) => {
+  const configure = async (treatment: AdTreatment, starting = false) => {
     if (!consent) return;
-    const done = await consent.configure({ treatment }).catch(() => null);
-    if (!done?.ok) throw new Error('configure');
+    const name = starting ? 'ads.initialize' : 'ads.configure';
+    const done = await (starting ? consent.initialize({ treatment }) : consent.configure({ treatment })).catch(() => null);
+    if (!done?.ok) { configured = null; throw new Error('configure'); }
     // Read back: the SDK must hold exactly this player's setting, or nothing is requested.
     const want = EXPECTED[treatment];
-    if (done.rating !== want.rating || done.treatment !== want.treatment) { log(`ads.configure ${treatment} readback rating=${done.rating} treatment=${done.treatment} -> blocked`); throw new Error('configure'); }
+    if (done.rating !== want.rating || done.treatment !== want.treatment) { configured = null; log(`${name} ${treatment} readback rating=${done.rating} treatment=${done.treatment} -> blocked`); throw new Error('configure'); }
     configured = treatment;
-    log(`ads.configure ${treatment} -> rating=${done.rating} treatment=${done.treatment}`);
+    log(`${name} ${treatment} -> rating=${done.rating} treatment=${done.treatment}`);
   };
   /** Before every request: still allowed, and the SDK set for this player. */
   const fit = async () => {
@@ -132,8 +143,14 @@ export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin |
     let s = await step(`consent.update${region ? ` region=${region}` : ''}${child ? ' underAge' : ''}`, () => consent.update({ ...(region ? { debugGeography: region } : {}), ...(child ? { underAgeOfConsent: true } : {}) }), debug?.fail === 'update');
     remember(s);
     // Under 18: no form, and ads go on without consent (the CHILD treatment keeps them non-personalised; in the EEA
-    // Google serves limited ads), as the studio rule says (07 §2–3).
-    if (child) { refused = false; log('consent: under age, no form'); await sdk(); return; }
+    // Google serves limited ads), as the studio rule says (07 §2–3) — once UMP has answered. An update that failed with
+    // nothing stored that allows ads is not an answer: no ads this time, retried on the next ad (Codex review 12-01, #5:
+    // both under-18 bands went configure → initialize → load on ok=false, UNKNOWN, canRequestAds=false).
+    if (child) {
+      refused = false;
+      if (!s?.ok && !s?.canRequestAds) { log('ads blocked: under age, consent update failed, nothing stored allows ads'); throw new Error('consent'); }
+      log('consent: under age, no form'); await sdk(); return;
+    }
     if (s?.ok) s = await step('consent.form', () => consent.showIfRequired(), debug?.fail === 'form');
     remember(s);
     if (!s?.canRequestAds) {
@@ -152,16 +169,15 @@ export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin |
   };
   const sdk = () => {
     if (!initialized) {
-      // The setting goes in before the SDK starts, again with its start (the AdMob plugin's initialize replaces the
-      // whole setting) and once more after it, before any ad is requested.
+      // The setting goes in before the SDK starts, and the SDK starts with it in place in the same native call
+      // (AdConsentPlugin.initialize): the AdMob plugin's initialize would replace it with one that has no CHILD treatment
+      // at the moment the SDK starts (Codex review 12-01, #6). Read back after, before any ad is requested.
       let treatment: AdTreatment;
       try { treatment = still(); } catch (error) { return Promise.reject(error); }
       log(`ads.initialize ${treatment}`);
       initialized = configure(treatment)
-        // No old child tags with the age treatment (Google takes the strictest when both are set; the treatment says it).
         .then(() => { if (still() !== treatment) throw new Error('age'); })
-        .then(() => plugin.initialize({ initializeForTesting: testing, maxAdContentRating: treatment === 'child' ? 'General' : 'Teen' }))
-        .then(() => { configured = null; return configure(treatment); })
+        .then(() => configure(treatment, true))
         .catch(error => { initialized = null; configured = null; throw error; });
     }
     return initialized;
@@ -177,7 +193,7 @@ export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin |
   };
   return {
     start,
-    allowed: () => { const now = gate(); return now.ads && (now.treatment === 'child' || (!!last?.canRequestAds && !refused)); },
+    allowed: () => { const now = gate(); return now.ads && (now.treatment === 'child' ? !!(last?.ok || last?.canRequestAds) : !!last?.canRequestAds && !refused); },
     blocked: () => refused,
     privacyRequired: () => !!last?.privacyOptions,
     async showPrivacyOptions() {
@@ -203,7 +219,8 @@ export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin |
   };
 }
 
-export function createAdMobRewarded(plugin: AdMobPlugin, unitId: string, testing: boolean, session: AdMobSession, log: (step: string) => void = () => undefined): RewardedGateway {
+export function createAdMobRewarded(plugin: AdMobPlugin, unitId: string, testing: boolean, session: AdMobSession, log: (step: string) => void = () => undefined, timing: { lateMs?: number; noDismissMs?: number } = {}): RewardedGateway {
+  const lateMs = timing.lateMs ?? LATE_REWARD_MS, noDismissMs = timing.noDismissMs ?? NO_DISMISS_MS;
   let active = false, disposed = false;
 
   async function request(placement: RewardPlacement): Promise<RewardResult> {
@@ -215,18 +232,28 @@ export function createAdMobRewarded(plugin: AdMobPlugin, unitId: string, testing
       // No consent, no request: the player is told the video is unavailable.
       if (!await session.start().then(() => true, () => false)) { log(`rewarded ${placement}: skipped, ads not allowed`); return 'unavailable'; }
       log(`rewarded ${placement}: load`);
-      let rewarded = false, dismissed = false, settle: (result: RewardResult) => void = () => {};
-      const done = new Promise<RewardResult>(resolve => { settle = resolve; });
-      const reward = () => { rewarded = true; if (dismissed) settle('completed'); };
+      let rewarded = false, dismissed = false, shown = false, settle: (result: RewardResult) => void = () => {};
+      const timers: ReturnType<typeof setTimeout>[] = [];
+      const done = new Promise<RewardResult>(resolve => { settle = resolve; }).finally(() => timers.forEach(clearTimeout));
+      // Events count only once this request's ad is shown: the listeners are global, and a reward (or dismissal) reported
+      // late for an earlier ad must not pay this one (Codex review 12-01, pending item: B, closed early, was paid A's late
+      // reward that arrived while B loaded).
+      const reward = () => {
+        if (!shown || rewarded) return;
+        rewarded = true;
+        if (dismissed) settle('completed');
+        else timers.push(setTimeout(() => settle('completed'), noDismissMs));
+      };
       // All three listen before the ad loads. The dismissal settles a shown ad; without the reward yet it waits a moment
       // for one reported late.
       await Promise.all([
         listen(plugin, handles, 'onRewardedVideoAdReward', reward),
         listen(plugin, handles, 'onRewardedVideoAdDismissed', () => {
+          if (!shown || dismissed) return;
           dismissed = true;
-          if (rewarded) settle('completed'); else setTimeout(() => settle(rewarded ? 'completed' : 'cancelled'), LATE_REWARD_MS);
+          if (rewarded) settle('completed'); else timers.push(setTimeout(() => settle(rewarded ? 'completed' : 'cancelled'), lateMs));
         }),
-        listen(plugin, handles, 'onRewardedVideoAdFailedToShow', () => settle('error')),
+        listen(plugin, handles, 'onRewardedVideoAdFailedToShow', () => { if (shown) settle('error'); }),
       ]);
       const generation = session.generation();
       const loaded = await Promise.race([
@@ -237,6 +264,7 @@ export function createAdMobRewarded(plugin: AdMobPlugin, unitId: string, testing
       // The age answer changed while it loaded: not shown.
       if (generation !== session.generation() || !session.allowed()) { log(`rewarded ${placement}: dropped, eligibility changed`); return 'unavailable'; }
       log(`rewarded ${placement}: show`);
+      shown = true;
       // The show promise resolves on the reward and rejects when the ad cannot open; dismissal settles a shown ad.
       plugin.showRewardVideoAd().then(reward, () => settle('error'));
       const result = await done;

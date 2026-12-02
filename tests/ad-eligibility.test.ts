@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AGE_BANDS, ageOn, createAdGate, eligibility, readAge, type AgeRecord } from '../src/services/ad-eligibility.ts';
-import { createAdMobRewarded, createAdMobSession, type ConsentPlugin } from '../src/services/admob.ts';
+import { createAdMobRewarded, createAdMobSession, type ConsentPlugin, type ConsentState } from '../src/services/admob.ts';
 
 const day = new Date(2026, 10, 28); // 28 November 2026
 const band = (b: AgeRecord['band']): AgeRecord => ({ v: 2, band: b, at: 0 });
@@ -55,10 +55,12 @@ function stand(answer: { ads: boolean; treatment?: 'child' | 'adult' }) {
     cached: async () => yes, update: async () => { log.push('consent'); if (waiting) await waiting; return yes; }, showIfRequired: async () => yes, showPrivacyOptions: async () => yes, reset: async () => yes,
     region: async () => ({ sim: 'us', network: 'us' }),
     configure: async ({ treatment }) => { log.push(`configure ${treatment}`); return { ok: true, ...(held ?? { rating: treatment === 'child' ? 'G' : 'T', treatment: treatment === 'child' ? 'CHILD' : 'UNSPECIFIED' }) }; },
+    // AdConsentPlugin.initialize: the same setting and MobileAds.initialize in one native call.
+    initialize: async ({ treatment }) => { log.push(`initialize ${treatment}`); return { ok: true, ...(held ?? { rating: treatment === 'child' ? 'G' : 'T', treatment: treatment === 'child' ? 'CHILD' : 'UNSPECIFIED' }) }; },
   };
   const listeners = new Map<string, (() => void)[]>(), emit = (event: string) => setTimeout(() => (listeners.get(event) ?? []).forEach(fn => fn()), 1);
   const plugin = {
-    initialize: async (options?: object) => { log.push(`initialize ${JSON.stringify(options)}`); },
+    initialize: async (options?: object) => { log.push(`admob.initialize ${JSON.stringify(options)}`); },
     prepareRewardVideoAd: async () => { log.push('prepare rewarded'); }, showRewardVideoAd: async () => { log.push('show rewarded'); emit('onRewardedVideoAdReward'); emit('onRewardedVideoAdDismissed'); return {}; },
     addListener: (event: string, fn: () => void) => { listeners.set(event, [...(listeners.get(event) ?? []), fn]); return { remove() { listeners.set(event, (listeners.get(event) ?? []).filter(f => f !== fn)); } }; },
   };
@@ -91,13 +93,25 @@ test('session: ads no longer allowed while consent was answering: the SDK is nev
   assert.equal(s.session.allowed(), false);
 });
 
-test('session: a teen is set as a child with rating G before the SDK starts, and again after it; no old child tag', async () => {
+test('session: a teen is set as a child with rating G before the SDK starts, and the SDK starts with it in place (Codex review 12-01, #6)', async () => {
   const s = stand({ ads: true, treatment: 'child' });
   await s.session.start();
-  assert.deepEqual(s.log, ['consent', 'configure child', 'initialize {"initializeForTesting":true,"maxAdContentRating":"General"}', 'configure child']);
+  // The AdMob plugin's initialize (which replaces the setting with one without CHILD before starting the SDK) is never used.
+  assert.deepEqual(s.log, ['consent', 'configure child', 'initialize child']);
   const adult = stand({ ads: true, treatment: 'adult' });
   await adult.session.start();
-  assert.deepEqual(adult.log, ['consent', 'configure adult', 'initialize {"initializeForTesting":true,"maxAdContentRating":"Teen"}', 'configure adult']);
+  assert.deepEqual(adult.log, ['consent', 'configure adult', 'initialize adult']);
+  // What the SDK holds once started is read back too: anything else requests nothing.
+  const log: string[] = [];
+  const yes = { ok: true, status: 'NOT_REQUIRED', canRequestAds: true, privacyOptions: false };
+  const consent: ConsentPlugin = { cached: async () => yes, update: async () => yes, showIfRequired: async () => yes, showPrivacyOptions: async () => yes, reset: async () => yes,
+    configure: async () => ({ ok: true, rating: 'G', treatment: 'CHILD' }),
+    initialize: async () => { log.push('initialize'); return { ok: true, rating: 'G', treatment: 'UNSPECIFIED' }; } };
+  const plugin = { initialize: async () => { log.push('admob.initialize'); }, prepareRewardVideoAd: async () => { log.push('prepare'); }, showRewardVideoAd: async () => ({}), addListener: () => ({ remove() {} }) };
+  const session = createAdMobSession(plugin as never, consent, true, { gate: () => ({ ads: true, treatment: 'child', band: 'teen', analytics: false, reason: 'teen' }) });
+  await assert.rejects(session.start());
+  assert.equal(await createAdMobRewarded(plugin as never, 'unit', true, session).request('coins'), 'unavailable');
+  assert.deepEqual(log.filter(step => step !== 'initialize'), [], 'CHILD lost at the start: nothing loads, the AdMob plugin never starts it');
 });
 
 test('session: a setting the SDK does not hold as asked (read back) requests nothing', async () => {
@@ -136,12 +150,13 @@ test('session: under 18 the consent request is tagged under age, no form shows, 
     const consent: ConsentPlugin = {
       cached: async () => no, update: async options => { log.push(`update ${JSON.stringify(options ?? {})}`); return no; }, showIfRequired: async () => { log.push('form'); return no; }, showPrivacyOptions: async () => no, reset: async () => no,
       configure: async ({ treatment: t }) => { log.push(`configure ${t}`); return { ok: true, rating: t === 'child' ? 'G' : 'T', treatment: t === 'child' ? 'CHILD' : 'UNSPECIFIED' }; },
+      initialize: async ({ treatment: t }) => { log.push('initialize'); return { ok: true, rating: t === 'child' ? 'G' : 'T', treatment: t === 'child' ? 'CHILD' : 'UNSPECIFIED' }; },
     };
-    const plugin = { initialize: async () => { log.push('initialize'); }, prepareRewardVideoAd: async () => {}, showRewardVideoAd: async () => ({}), addListener: () => ({ remove() {} }) };
+    const plugin = { initialize: async () => { log.push('admob.initialize'); }, prepareRewardVideoAd: async () => {}, showRewardVideoAd: async () => ({}), addListener: () => ({ remove() {} }) };
     const session = createAdMobSession(plugin as never, consent, true, { gate: () => ({ ads: true, treatment, band: treatment === 'child' ? 'under13' : 'adult', analytics: treatment === 'adult', reason: treatment }) });
     if (treatment === 'child') {
       await session.start();
-      assert.deepEqual(log, ['update {"underAgeOfConsent":true}', 'configure child', 'initialize', 'configure child'], 'no form; started without consent');
+      assert.deepEqual(log, ['update {"underAgeOfConsent":true}', 'configure child', 'initialize'], 'no form; started without consent');
       assert.equal(session.allowed(), true);
       assert.equal(session.blocked(), false);
     } else {
@@ -150,4 +165,43 @@ test('session: under 18 the consent request is tagged under age, no form shows, 
       assert.equal(session.allowed(), false);
     }
   }
+});
+
+test('session: under 18, a consent update that failed with nothing stored allowing ads starts nothing; it retries and goes on once UMP answers (Codex review 12-01, #5)', async () => {
+  for (const band of ['under13', 'teen'] as const) {
+    const log: string[] = [];
+    const unknown = { ok: false, status: 'UNKNOWN', canRequestAds: false, privacyOptions: false };
+    let update: ConsentState | 'throw' = unknown, stored: ConsentState = { ...unknown, ok: true };
+    const consent: ConsentPlugin = {
+      cached: async () => stored, update: async () => { log.push('update'); if (update === 'throw') throw new Error('bridge'); return update; },
+      showIfRequired: async () => { log.push('form'); return stored; }, showPrivacyOptions: async () => stored, reset: async () => stored,
+      configure: async ({ treatment: t }) => { log.push(`configure ${t}`); return { ok: true, rating: t === 'child' ? 'G' : 'T', treatment: t === 'child' ? 'CHILD' : 'UNSPECIFIED' }; },
+      initialize: async ({ treatment: t }) => { log.push('initialize'); return { ok: true, rating: t === 'child' ? 'G' : 'T', treatment: t === 'child' ? 'CHILD' : 'UNSPECIFIED' }; },
+    };
+    const plugin = { initialize: async () => { log.push('admob.initialize'); }, prepareRewardVideoAd: async () => { log.push('prepare'); }, showRewardVideoAd: async () => ({}), addListener: () => ({ remove() {} }) };
+    const session = createAdMobSession(plugin as never, consent, true, { gate: () => ({ ads: true, treatment: 'child', band, analytics: false, reason: band }) });
+    await assert.rejects(session.start());
+    assert.equal(await createAdMobRewarded(plugin as never, 'unit', true, session).request('coins'), 'unavailable');
+    assert.ok(!log.some(step => /configure|initialize|prepare|form/.test(step)), `${band}: nothing set, started or loaded (${log.join(' | ')})`);
+    assert.equal(session.allowed(), false);
+    assert.equal(session.blocked(), false, 'not a refusal: retried');
+    // The bridge itself failing, and the SDK remembering nothing: the same.
+    update = 'throw';
+    await assert.rejects(session.start());
+    assert.ok(!log.some(step => /initialize/.test(step)));
+    // A failed update with a stored state that allows ads (an earlier launch): goes on.
+    stored = { ok: true, status: 'NOT_REQUIRED', canRequestAds: true, privacyOptions: false };
+    await session.start();
+    assert.ok(log.includes('initialize'), `${band}: started on the stored state`);
+    assert.equal(session.allowed(), true);
+  }
+  // A successful update goes on for under-18s even without consent (studio rule), as before.
+  const log: string[] = [];
+  const no = { ok: true, status: 'REQUIRED', canRequestAds: false, privacyOptions: true };
+  const consent: ConsentPlugin = { cached: async () => no, update: async () => no, showIfRequired: async () => no, showPrivacyOptions: async () => no, reset: async () => no,
+    configure: async () => { log.push('configure'); return { ok: true, rating: 'G', treatment: 'CHILD' }; },
+    initialize: async () => { log.push('initialize'); return { ok: true, rating: 'G', treatment: 'CHILD' }; } };
+  const session = createAdMobSession({ initialize: async () => { log.push('admob.initialize'); }, prepareRewardVideoAd: async () => {}, showRewardVideoAd: async () => ({}), addListener: () => ({ remove() {} }) } as never, consent, true, { gate: () => ({ ads: true, treatment: 'child', band: 'teen', analytics: false, reason: 'teen' }) });
+  await session.start();
+  assert.ok(log.includes('initialize'));
 });

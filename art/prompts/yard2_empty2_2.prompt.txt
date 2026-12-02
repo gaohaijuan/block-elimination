@@ -1,0 +1,7 @@
+Image 1 is the finished clay garden of our casual block puzzle game Block Spree (the base picture).
+
+Repaint image 1 as the bare plot before the player has bought anything: a floating island of the three garden terraces only. Remove completely: the whole outer wall ring with its pillars, planter tops and vines, the arched gate house at the bottom with its lantern and steps, and every bush, leaf and flower that grows around the outside of the wall. Also remove everything decorated inside: the pavilion and swing, the tea table and cube stools, the greenhouse, rose arch and tulip beds, the waterfall, water wheel, pond, koi and bridge, the striped awning bench, mailbox and flower box, the big tree with its ring bench, and the two lamp posts.
+
+Keep exactly in place: the three terraces with their low inner retaining walls, all the inner stairs between the terraces, and the stepping-stone path up the middle. Where the outer wall stood, the terraces simply end in a clean, rounded edge of thick warm clay earth (the island's side, like a slice of cake), with a soft shadow under the island. Leave tidy, pleasant empty ground that invites decorating: smooth cream paving on the top terrace, soft green lawn on the middle-left terrace, a dry empty basin of pale stones on the middle right, and warm peach paving in the entry court. No objects, no props, no plants beyond the lawn, no text.
+
+Same framing, island size and position, camera angle, lighting, soft matte 3D clay look and canvas size (portrait 1024 x 1536) as image 1, on the same plain peach background.

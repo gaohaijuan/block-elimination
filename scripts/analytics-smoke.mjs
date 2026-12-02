@@ -106,6 +106,7 @@ try {
   // with level_name and success; a rewarded video's ending (rewarded_ad_complete / rewarded_ad_skipped / ad_load_fail)
   // apart from the reward actually paid (reward_granted); a video not finished pays nothing; with No Ads the reward is
   // paid with no video at all (source ad_skip). Endless ends with post_score; the shop says where it was opened.
+  // Results are noted by hand here, so lastStatus is set too: the next frame's draw() must not note the same result again.
   page = await open();
   await answer(page, 'adult');
   await page.evaluate(() => { const g = window.__game; g.options.rewarded = { request: async () => window.__adAnswer ?? 'completed', dispose() {} }; });
@@ -115,7 +116,8 @@ try {
   let events = (await calls(page)).filter(c => c.startsWith('event '));
   assert.deepEqual(events, ['event level_start {"level":1,"level_name":"level_1"}'], `level_start: ${events.join(' | ')}`);
   await clear(page);
-  await page.evaluate(() => { const g = window.__game; g.state = { ...g.state, status: 'won' }; g.noteResultTasks(); g.state = { ...g.state, status: 'lost' }; g.noteResultTasks(); });
+  await page.evaluate(() => { const g = window.__game; g.state = { ...g.state, status: 'won' }; g.noteResultTasks(); g.state = { ...g.state, status: 'lost' }; g.noteResultTasks(); g.lastStatus = 'lost'; });
+  await page.waitForTimeout(150);
   events = (await calls(page)).filter(c => /^event level_end/.test(c)).map(c => JSON.parse(c.slice('event level_end '.length)));
   assert.deepEqual(events.map(e => [e.level, e.level_name, e.success, e.result]), [[1, 'level_1', 1, 'won'], [1, 'level_1', 0, 'lost']], JSON.stringify(events));
   const rewardEvents = async () => (await calls(page)).filter(c => /^event (rewarded_ad_complete|rewarded_ad_skipped|ad_load_fail|reward_granted) /.test(c));
@@ -136,7 +138,8 @@ try {
   await page.waitForTimeout(100);
   assert.deepEqual(await rewardEvents(), ['event ad_load_fail {"format":"rewarded","placement":"freeCoins","reason":"error"}'], 'no video to show: ad_load_fail, nothing paid');
   await clear(page);
-  await page.evaluate(() => { const g = window.__game; g.returnToEndless(); g.state = { ...g.state, status: 'lost', score: 420, lines: 7 }; g.noteResultTasks(); });
+  await page.evaluate(() => { const g = window.__game; g.returnToEndless(); g.state = { ...g.state, status: 'lost', score: 420, lines: 7 }; g.noteResultTasks(); g.lastStatus = 'lost'; });
+  await page.waitForTimeout(150);
   assert.deepEqual((await calls(page)).filter(c => c.startsWith('event post_score')), ['event post_score {"score":420,"level":"endless","lines":7}'], 'endless: post_score');
   await clear(page);
   await page.evaluate(() => { const g = window.__game; g.screen = 'home'; g.overlay = null; g.openPage('shop'); });

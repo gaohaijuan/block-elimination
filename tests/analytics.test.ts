@@ -19,7 +19,10 @@ test('the region comes from the TCF keys UMP writes; unknown until UMP answers o
   assert.deepEqual(consentRegion(null), { region: 'unknown', storage: false });
   assert.deepEqual(consentRegion({ ok: false, gdprApplies: -1 }), { region: 'unknown', storage: false }, 'failed update, nothing stored');
   assert.deepEqual(consentRegion({ ok: false, gdprApplies: 1, storageConsent: true }), { region: 'eea', storage: true }, 'failed update, stored EEA answer still counts');
-  assert.deepEqual(consentRegion({ ok: true, gdprApplies: -1 }), { region: 'other', storage: false }, 'UMP answered and wrote no GDPR flag');
+  assert.deepEqual(consentRegion({ ok: true, status: 'NOT_REQUIRED', gdprApplies: -1 }), { region: 'other', storage: false }, 'UMP answered no consent needed and wrote no GDPR flag');
+  // A form required (or answered) with the flag not written yet is not grounds for outside the EEA (Codex review 12-01, #7).
+  for (const status of ['REQUIRED', 'OBTAINED', 'UNKNOWN', undefined])
+    assert.deepEqual(consentRegion({ ok: true, status, gdprApplies: -1 }), { region: 'unknown', storage: false }, `ok, ${status}, no flag`);
   assert.deepEqual(EEA_NO, { region: 'eea', storage: false });
 });
 
@@ -102,4 +105,22 @@ test('the app ships with collection off, all four consent types denied and Analy
   const plugin = await readFile(new URL('../android/app/src/main/java/dev/blockspree/debug/AdConsentPlugin.java', import.meta.url), 'utf8');
   assert.match(plugin, /IABTCF_gdprApplies/); assert.match(plugin, /IABTCF_PurposeConsents/);
   assert.doesNotMatch(plugin, /IABTCF_TCString/, 'only the two flags, never the consent string');
+});
+
+test('UMP requires the form and has not written the GDPR flag yet: collection stays off until the form answers (Codex review 12-01, #7)', () => {
+  const calls: string[] = [];
+  const plugin: AnalyticsPlugin = {
+    setEnabled: async ({ enabled }) => { calls.push(`enabled ${enabled}`); },
+    setConsent: async ({ type, status }) => { calls.push(`consent ${type} ${status}`); },
+    logEvent: async ({ name }) => { calls.push(`event ${name}`); },
+  };
+  let state: { ok: boolean; status: string; gdprApplies: number; storageConsent: boolean } = { ok: true, status: 'REQUIRED', gdprApplies: -1, storageConsent: false };
+  const analytics = createAnalytics(plugin, () => analyticsPlan(true, true, consentRegion(state)));
+  analytics.log('level_start');
+  // The form answers: GDPR applies, storage refused.
+  state = { ok: true, status: 'OBTAINED', gdprApplies: 1, storageConsent: false };
+  analytics.sync(); analytics.log('level_end');
+  assert.ok(!calls.includes('consent ANALYTICS_STORAGE GRANTED'), calls.join(' | '));
+  assert.ok(!calls.includes('enabled true'), 'never switched on');
+  assert.ok(!calls.some(c => c.startsWith('event')), 'no event reached Firebase');
 });

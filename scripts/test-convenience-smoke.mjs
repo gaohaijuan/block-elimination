@@ -27,6 +27,8 @@ function driver(page) {
       message: g.acquireMessage, calls: window.__rewardCalls };
   });
   const click = async (method, index = 0) => {
+    // A won level's sheet buttons answer only once they have popped in (Codex review #14).
+    if (/modal/i.test(method)) await page.waitForFunction(() => { const g = window.__game; return !g.resultButtonReady || [0, 1, 2, 3, 4].every(i => g.resultButtonReady(i)); });
     const point = await page.evaluate(({ method, index }) => {
       const g = window.__game, canvas = document.querySelector('canvas').getBoundingClientRect();
       const value = typeof g[method] === 'function' ? g[method]() : g[method];

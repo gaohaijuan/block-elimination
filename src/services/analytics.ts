@@ -32,14 +32,17 @@ export const AD_CONSENT_TYPES = ['AD_STORAGE', 'AD_USER_DATA', 'AD_PERSONALIZATI
 
 /**
  * Where the player is for consent, from UMP's state (AdConsentPlugin reads the TCF keys UMP writes): `eea` when GDPR
- * applies (EEA, UK, Switzerland), `other` once UMP has answered without it, `unknown` before that (or when it never
- * answered and nothing is stored). `storage` is TCF purpose 1, "store and/or access information on a device".
+ * applies (EEA, UK, Switzerland); `other` only on clear grounds: the flag says it does not apply, or UMP answered that no
+ * consent is needed (NOT_REQUIRED) and wrote no flag (outside the EEA it writes none); `unknown` otherwise — before UMP
+ * answers, or while a form is required or showing and the flag is not written yet (Codex review 12-01, #7: an ok update
+ * with REQUIRED and no flag read as outside the EEA, so collection started before the form refused it). `storage` is TCF
+ * purpose 1, "store and/or access information on a device".
  */
 export type ConsentRegionState = { region: 'eea' | 'other' | 'unknown'; storage: boolean };
-export function consentRegion(state: { ok: boolean; gdprApplies?: number; storageConsent?: boolean } | null | undefined): ConsentRegionState {
+export function consentRegion(state: { ok: boolean; status?: string; gdprApplies?: number; storageConsent?: boolean } | null | undefined): ConsentRegionState {
   if (!state) return { region: 'unknown', storage: false };
   if (state.gdprApplies === 1) return { region: 'eea', storage: state.storageConsent === true };
-  if (state.gdprApplies === 0 || state.ok) return { region: 'other', storage: false };
+  if (state.gdprApplies === 0 || (state.ok && state.status === 'NOT_REQUIRED')) return { region: 'other', storage: false };
   return { region: 'unknown', storage: false };
 }
 

@@ -12,7 +12,7 @@ import type { AgeBand } from '../services/ad-eligibility';
 import { levelName, type AnalyticsGateway, type AnalyticsParams } from '../services/analytics';
 import { claimTask, recordTask, sanitizeTasks, taskOrder, tasksBadge, tasksFor, TASK_COINS, TASK_VIDEO_TIMES, type TaskKind } from '../services/tasks';
 import type { CloudState } from '../services/cloud-save';
-import { checkNoAds, closePurchase, coinBonus, COIN_PACKS, grantPurchase, hasPurchase, onSale, reopenPurchase, productDef, PRODUCTS, superPackLeft, type BillingGateway, type ProductId, type Purchase, type StorePrice } from '../services/purchases';
+import { checkNoAds, closePurchase, coinBonus, COIN_PACKS, grantPurchase, hasPurchase, onSale, reopenPurchase, restoreNoAds, productDef, PRODUCTS, superPackLeft, type BillingGateway, type ProductId, type Purchase, type StorePrice } from '../services/purchases';
 import type { AdDiagnostics, ConsentDebug } from '../services/admob';
 import { sanitizeRun, type SavedRun } from '../services/run';
 import { createUnavailableLeaderboard, type LeaderboardGateway, type LeaderboardResult, type LeaderboardScope } from '../services/leaderboard';
@@ -179,6 +179,8 @@ const ROLE_NAMES: Record<string, string> = { learn: '学习', easy: '简单', no
 const VERDICT_NAMES: Record<TunerVerdict, string> = { ok: '达标', easy: '偏易', hard: '偏难' };
 const LIVE_CHECK_RUNS: Record<BotKind, number> = { expert: 8, casual: 40 };
 const DOCK_KINDS: readonly InventoryKind[] = ['hint', 'rotate', 'refresh', 'bomb', 'bulldozer'];
+/** The order a won level's sheet buttons pop in, by button index (next, retry, map, double, …). */
+const WIN_BUTTON_ORDER = [0, 2, 3, 1, 4];
 const TOOL_NAMES: Record<InventoryKind, string> = { hint: N('提示'), rotate: N('旋转'), refresh: N('换块'), bomb: N('炸弹'), bulldozer: N('推土机') };
 const TOOL_DETAILS: Record<InventoryKind, string> = { hint: N('标出一块方块和它的可放位置'), rotate: N('试转候选方块，放入后消耗一次'), refresh: N('将剩余候选变成容易放入的单格'), bomb: N('清除一片 3×3 区域，腾出新空间'), bulldozer: N('清空底部三排，让棋盘重新舒展') };
 let appSequence = 0;
@@ -399,7 +401,9 @@ export class GameApp {
     this.leaderboard = options.leaderboard ?? createUnavailableLeaderboard();
     this.state = createGame('endless', !options.tutorialSeen);
     this.runPrefix = `${Date.now().toString(36)}-${this.state.seed.toString(36)}-${++appSequence}`;
-    if (this.state.tutorial) { try { options.onTutorialSeen?.(); } catch { /* Local storage must not block play. */ } if (!this.ageFirst) this.track('tutorial_begin'); }
+    // The tutorial counts as seen once its piece is placed (commit), not when it opens: a player who leaves at the age
+    // question gets it next time (Codex review 12-01, #15).
+    if (this.state.tutorial && !this.ageFirst) this.track('tutorial_begin');
     this.bestScore = Number.isFinite(options.initialBest) ? Math.max(0, Math.floor(options.initialBest!)) : 0;
     this.bestAtRun = this.bestScore;
     this.sound = new Sound(options.audioFactory ?? (() => null), options.audioLoad);
@@ -527,7 +531,12 @@ export class GameApp {
     this.invalidate();
     return true;
   }
-  pause() { this.sound.suspend(); this.updateLevelClock(); if (!this.disposed) this.saveRun(); this.paused = true; this.stopLevelClock(); this.pointerCancel(); if (this.frame !== null) this.options.cancelFrame(this.frame); this.frame = null; }
+  pause() {
+    this.sound.suspend();
+    // A bomb or bulldozer still animating: its whole effect lands now, with the item taken, before the save, so a cold
+    // start never finds the item gone and only the first columns swept (Codex review 12-01, #10).
+    if (this.pendingDestruction && !this.disposed) this.advanceDestruction(this.pendingDestruction.at + 60_000, true);
+    this.updateLevelClock(); if (!this.disposed) this.saveRun(); this.paused = true; this.stopLevelClock(); this.pointerCancel(); if (this.frame !== null) this.options.cancelFrame(this.frame); this.frame = null; }
   /**
    * Store app (Android Activity resumed / paused). Play's purchase screen is see-through, so the page never turns
    * hidden and resume() does not run when it closes; owned purchases are checked here instead.
@@ -1210,7 +1219,7 @@ export class GameApp {
     this.stopMeter(lines);
     const ending = this.state.status === 'won' ? tx('挑战成功！') : this.state.status !== 'lost' ? '' : this.levelDefinition ? tx('挑战结束，可以重试本关或选择其他玩法。') : tx('没有可放位置，可看广告复活或重新挑战。');
     this.announce(this.progressSummary() + ending);
-    if (wasTutorial) { this.notify(tx('学会啦！填满整行或整列，就会消除')); this.track('tutorial_complete'); }
+    if (wasTutorial) { try { this.options.onTutorialSeen?.(); } catch { /* Local storage must not block play. */ } this.notify(tx('学会啦！填满整行或整列，就会消除')); this.track('tutorial_complete'); }
     if (this.state.status !== 'playing') {
       this.resultAt = Date.now();
       if (this.state.status === 'won') {
@@ -1416,6 +1425,9 @@ export class GameApp {
       const next = consumeInventory(this.economy, 'refresh'); if (!next) return; this.saveEconomy(next); this.noteTask('booster');
     }
     this.state = effect!.state; this.powerUses[kind]++; this.rotationMode = false; this.rotationOriginals = null;
+    // Saved at once, like the extra slot: a revive paid for with a video (and a refresh's item) survives the app being
+    // closed before the next move (Codex review 12-01, #11).
+    this.saveRun();
     if (kind === 'revive') this.rewardGranted('revive');
     this.pointerCancel(); this.selected = -1; this.hint = null; this.overlay = null; this.powerMessage = ''; this.resultAt = 0; this.pop.at = 0;
     this.flash = effect!.cleared; this.flashAt = Date.now();
@@ -1441,7 +1453,8 @@ export class GameApp {
     this.invalidate();
   }
 
-  private advanceDestruction(now: number) {
+  /** `quiet`: finishing it at once on the way to the background (no sound, shake, vibration or particles). */
+  private advanceDestruction(now: number, quiet = false) {
     const pending = this.pendingDestruction;
     if (!pending) return;
     if (this.disposed || pending.version !== this.sessionVersion || this.state.mode !== pending.before.mode ||
@@ -1465,13 +1478,13 @@ export class GameApp {
       effect = pending.effect; cleared = effect.cleared;
     }
     if (effect) {
-      if (pending.kind === 'bomb' || cleared.length) { this.sound.boom(); this.shake = { at: now, power: pending.kind === 'bomb' ? 8 : 4 }; this.feedback(pending.kind === 'bomb' ? 'big' : 'clear'); }
+      if (!quiet && (pending.kind === 'bomb' || cleared.length)) { this.sound.boom(); this.shake = { at: now, power: pending.kind === 'bomb' ? 8 : 4 }; this.feedback(pending.kind === 'bomb' ? 'big' : 'clear'); }
       const remaining = this.state.level?.timeRemainingMs;
       this.state = effect.state;
       if (this.state.level && remaining !== undefined) this.state = { ...this.state, level: { ...this.state.level, timeRemainingMs: remaining } };
       pending.currentBoard = this.state.board;
       if (!pending.charged) { const next = consumeInventory(this.economy, pending.kind); if (next) this.saveEconomy(next); pending.charged = true; }
-      if (cleared.length) {
+      if (cleared.length && !quiet) {
         this.flash = cleared; this.flashAt = now; this.goalPulseAt = now;
         this.burst(cleared.map(cell => ({ ...cell, tone: Math.max(0, pending.before.board[cell.y][cell.x] - 1) })), 2);
         this.feedback('clear');
@@ -1481,7 +1494,8 @@ export class GameApp {
     this.pendingDestruction = null; this.rewardBusy = false; this.levelClockAt = null;
     this.resultAt = this.state.status === 'playing' ? 0 : now;
     this.notify(pending.kind === 'bomb' ? tx('炸弹已清除一片 3×3 区域') : tx('推土机已清除底部三排'));
-    if (this.state.status === 'won') { this.finishCampaignVictory(); this.feedback('win'); this.celebrate(); }
+    if (quiet) this.destructionFx = null;
+    if (this.state.status === 'won') { this.finishCampaignVictory(); if (!quiet) { this.feedback('win'); this.celebrate(); } }
   }
   /**
    * A lifted piece with its soft shadow as one baked image (a blurred shadow per tile per frame made drags stutter),
@@ -2934,7 +2948,7 @@ export class GameApp {
       { x: b.x + 30, y: b.y + b.h - 70, w: b.w - 60, h: 52 }];
   }
   private modalAction(index: number) {
-    if (this.rewardBusy || this.disposed) return;
+    if (this.rewardBusy || this.disposed || !this.resultButtonReady(index)) return;
     if (index === 2) { void this.leaveResult(() => this.openLevels()); return; }
     if (this.levelDefinition) {
       if (index === 3 || index === 4) { this.openPower(this.state.status === 'won' ? 'doubleCoins' : index === 3 ? 'bomb' : 'bulldozer'); return; }
@@ -3010,6 +3024,15 @@ export class GameApp {
   }
   /** Seconds since a win's sheet began to come in (WIN.sheetMs after the win). */
   private winSheetAge() { return (Date.now() - this.resultAt - WIN.sheetMs) / 1000; }
+  /**
+   * A won level's sheet button has popped in (drawLevelResultSheet): until then it is not on screen, so a tap or Enter on
+   * where it will be does nothing (Codex review 12-01, #14: Next tapped 1 ms after the win started level 2 and took a
+   * stamina during the fireworks). A loss's buttons are there at once.
+   */
+  private resultButtonReady(index: number) {
+    if (!this.levelDefinition || this.state.status !== 'won') return true;
+    return this.winSheetAge() >= WIN.buttonsAt + (WIN_BUTTON_ORDER[index] ?? 0) * WIN.buttonGap + WIN.buttonS;
+  }
   private drawLevelResultSheet(b: Rect, won: boolean, level: LevelDefinition, goals: ReturnType<typeof getLevelGoals>, buttons: Rect[], bottom: number) {
     const c = this.ctx, a = won ? this.winSheetAge() : 9;
     if (!this.pageArt.nine(c, 'panel_dialog', b.x, b.y, b.w, b.h)) this.panel(b, '#fbe7d4', 26, '#d9b59b');
@@ -3024,7 +3047,7 @@ export class GameApp {
     this.text(won ? tx('过关啦') : tx('挑战失败'), 195, ribbonY, 28, won ? C.cream : C.ink, 'center', 800, (ribbon.w || 300) * .62);
     c.restore();
     // A win's buttons pop in last, one after another (next, double, retry, map); a loss's are there.
-    const order = [0, 2, 3, 1, 4], buttonIn = (i: number) => won ? clamp01((a - WIN.buttonsAt - (order[i] ?? 0) * WIN.buttonGap) / WIN.buttonS) : 1;
+    const buttonIn = (i: number) => won ? clamp01((a - WIN.buttonsAt - (WIN_BUTTON_ORDER[i] ?? 0) * WIN.buttonGap) / WIN.buttonS) : 1;
     const enter = (i: number, r: Rect) => {
       const t = buttonIn(i);
       if (t >= 1) return true;
@@ -3130,6 +3153,18 @@ export class GameApp {
     this.meta = meta;
     try { this.options.onMetaChange?.(meta); } catch { /* Storage must not interrupt play. */ }
   }
+  /**
+   * A reward or a coin spend that changes both the wallet and the meta (a claimed task or check-in, free coins, a
+   * stamina refill, the starter pack): the wallet is stored first, and the meta (what was claimed or bought) only once it
+   * is, so a wallet that storage refuses leaves both as they were and the reward can be claimed again (Codex review
+   * 12-01, #12: a task stayed claimed on disk while its coins were lost).
+   */
+  private commitReward(meta: MetaState, economy: EconomyState) {
+    const before = this.economy;
+    if (!this.saveEconomy(economy)) { this.economy = before; this.notify(tx('暂时无法保存,请稍后再试')); this.feedback('tick'); return false; }
+    this.saveMeta(meta);
+    return true;
+  }
   private refreshMeta() {
     const next = regenStamina(this.meta, Date.now());
     if (next !== this.meta) this.saveMeta(next);
@@ -3223,9 +3258,13 @@ export class GameApp {
     const granted = grantPurchase(this.economy, purchase);
     if (!granted) {
       if (!hasPurchase(this.economy, purchase.token)) return false;
+      // Play lists No Ads as owned on an order the ledger knows (recorded before 1.0.3, or listed again after a revoke).
+      const back = def.id === 'no_ads' ? restoreNoAds(this.economy) : null;
+      if (back && !this.saveEconomy(back)) return false;
       // Granted before and still unfinished in Play: on record as open (saved) before it is finished, so a failed
-      // finish can never let it age out of the ledger (orders granted by 0.9.1 or earlier were never marked open).
-      const reopened = def.consumable || !purchase.acknowledged ? reopenPurchase(this.economy, purchase.token) : null;
+      // finish can never let it age out of the ledger (orders granted by 0.9.1 or earlier were never marked open), and
+      // with its product (granted before 1.0.3), so a restore of an older copy can still grant it (Codex review #4).
+      const reopened = reopenPurchase(this.economy, purchase.token, def.id, def.consumable || !purchase.acknowledged);
       if (reopened) { const before = this.economy; if (!this.saveEconomy(reopened)) { this.economy = before; return false; } }
       return true;
     }
@@ -3412,7 +3451,8 @@ export class GameApp {
       }
       const claimed = claimCheckin(this.meta, this.economy, Date.now(), id === 'claimDouble');
       if (!claimed) return;
-      this.saveMeta(claimed.meta); this.saveEconomy(claimed.economy); this.noteTask('checkin');
+      if (!this.commitReward(claimed.meta, claimed.economy)) return;
+      this.noteTask('checkin');
       if (id === 'claimDouble') this.rewardGranted('checkinDouble');
       this.sound.win(); this.feedback('win');
       this.notify(tx('签到成功:{0}', this.rewardText(CHECKIN_REWARDS[claimed.index], id === 'claimDouble' ? 2 : 1)));
@@ -3430,7 +3470,8 @@ export class GameApp {
     if (id === 'staminaBuy') {
       const done = refillStamina(this.meta, this.economy, now);
       if (!done) { this.notify(this.meta.stamina >= STAMINA_MAX ? tx('体力已经是满的') : tx('金币不足')); this.feedback('tick'); return; }
-      this.saveMeta(done.meta); this.saveEconomy(done.economy); this.sound.win(); this.notify(tx('体力已补满'));
+      if (!this.commitReward(done.meta, done.economy)) return;
+      this.sound.win(); this.notify(tx('体力已补满'));
       return;
     }
     if (id.startsWith('buy:')) {
@@ -3442,7 +3483,8 @@ export class GameApp {
     if (id === 'pack') {
       const done = buyPack(this.meta, this.economy, now);
       if (!done) { this.notify(this.meta.packBought ? tx('新手礼包已经买过了') : tx('金币不足')); this.feedback('tick'); return; }
-      this.saveMeta(done.meta); this.saveEconomy(done.economy); this.sound.win(); this.notify(tx('已购买新手礼包:{0}', this.rewardText(PACK_CONTENTS)));
+      if (!this.commitReward(done.meta, done.economy)) return;
+      this.sound.win(); this.notify(tx('已购买新手礼包:{0}', this.rewardText(PACK_CONTENTS)));
       return;
     }
     if (id === 'free') {
@@ -3452,25 +3494,29 @@ export class GameApp {
       this.rewardBusy = false;
       if (result !== 'completed') { this.notify(result === 'unavailable' ? tx('视频暂不可用') : tx('视频未看完,没有发放金币')); return; }
       const done = claimFreeCoins(this.meta, this.economy, Date.now());
-      if (done) { this.saveMeta(done.meta); this.saveEconomy(done.economy); this.rewardGranted('freeCoins'); this.sound.win(); this.notify(tx('金币 +{0}', FREE_COINS)); }
+      if (done && this.commitReward(done.meta, done.economy)) { this.rewardGranted('freeCoins'); this.sound.win(); this.notify(tx('金币 +{0}', FREE_COINS)); }
     }
   }
   /** A task row's buttons: claim its coins when done (×3 after a rewarded video), otherwise go where it can be played. */
   private async taskAction(index: number, triple = false) {
     const day = this.tasksToday(), def = tasksFor(day.date)[index];
     if (!def || day.claimed[index] || this.rewardBusy) return;
-    if (claimTask(day, index)) {
+    const started = claimTask(day, index);
+    if (started) {
       if (triple) {
         this.rewardBusy = true; this.invalidate();
         const result = await this.requestReward('taskTriple');
         this.rewardBusy = false; this.invalidate();
         if (result !== 'completed') { this.notify(result === 'unavailable' ? tx('视频暂不可用') : tx('视频未看完,没有发放奖励')); return; }
       }
-      // Asked again after the video: the task pays once, and only on the day it belongs to.
-      const claimed = claimTask(this.tasksToday(), index);
+      // Asked again after the video, of the task it was started for (its day and index): it pays once, also when the video
+      // ran past midnight (Codex review 12-01, #13: the new day's task of the same index was asked, not done, nothing paid).
+      // The stored day is that day until something today rewrites it; if it was, the video still pays what it started for.
+      const stored = this.meta.tasks.date === day.date ? this.meta.tasks : null;
+      const claimed = stored ? claimTask(stored, index) : started;
       if (!claimed) return;
       const times = triple ? TASK_VIDEO_TIMES : 1, paid = applyReward(this.meta, this.economy, { coins: claimed.coins }, Date.now(), times);
-      this.saveMeta({ ...paid.meta, tasks: claimed.day }); this.saveEconomy(paid.economy);
+      if (!this.commitReward({ ...paid.meta, tasks: stored ? claimed.day : this.meta.tasks }, paid.economy)) return;
       if (triple) this.rewardGranted('taskTriple');
       this.sound.win(); this.feedback('win'); this.notify(tx('金币 +{0}', claimed.coins * times)); return;
     }

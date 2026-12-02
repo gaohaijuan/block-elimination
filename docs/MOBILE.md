@@ -12,6 +12,7 @@
   - `tests/testing.test.ts` 检查开关逻辑和构建产物。
 - **激励视频**:`src/services/admob.ts`,通过原生桥调用 `@capacitor-community/admob`。只有“看完得奖励、再关闭”才算完成,中途关闭算取消,加载失败算不可用;测试在 `tests/admob.test.ts`。
   - **0.6.4 修复(红米 601:看完 +1 格广告不解锁)**:游戏不引入 `@capacitor/core`,用的是安卓生成的 `window.Capacitor.Plugins.AdMob`(JSExport),它的 `addListener` **直接返回 `{remove}`,不是 Promise**。旧代码 `addListener(...).then(...)` 在第一个监听后就抛错,只注册上“发奖励”,“关闭/展示失败”都没注册,请求立刻返回 error(日志:Reward 之后 Dismissed 报 "No listeners found")。插屏同样从没展示过。现在两种形态都 `await`,三个监听注册齐了才加载和展示;关闭时还没收到奖励就再等 0.4 秒接迟到的奖励;每次请求结束都移除自己的监听。+1 格解锁后立即存进进行中关卡(冷启仍开着)。
+  - **1.3.6(Codex 复审 12-01 待确认项)**:三个监听是全局的,现在只认本次广告**展示之后**的事件,上一个广告迟到的奖励/关闭不会算到正在加载的下一个头上;关闭后等迟到奖励放宽到 1.5 秒(实测有 700 毫秒才到的);收到奖励但一直没收到关闭,30 秒后按看完结算,监听移除,不会一直「忙」。
   - 回归:`tests/admob.test.ts`的仿插件(1.1.1 起没有插屏测试)改成安卓的同步 `{remove}` 形态(旧代码会失败),外加 Promise 形态;`npm run test:rewarded` 用真实网关 + 仿原生插件 + 真实点击跑 +1 格(看完解锁、冷启保留、只发一次;提前关闭/展示失败不发)、任务 3 倍、签到双倍、商城免费金币。
   - 调试包只用 Google 公开的**测试**广告:App ID `ca-app-pub-3940256099942544~3347511713`,激励视频位 `ca-app-pub-3940256099942544/5224354917`。正式 ID 填在 `store-release.json`,只进正式包(见下面「正式包」)。
 - **隐私同意(0.5.1 起)**:Google UMP 3.2.0(`play-services-ads` 24.7.0 解析到的版本),经应用自带的原生插件 `AdConsentPlugin.java`(`window.Capacitor.Plugins.AdConsent`)调用;AdMob 插件自带的同意接口在更新失败时拿不到 SDK 存的资格,所以不用。门控在 `createAdMobSession`(`src/services/admob.ts`),测试在 `tests/admob.test.ts`:
@@ -48,7 +49,7 @@
   - **谁被统计**(1.1.6 起,工作室规则 08 第 2 节,`src/services/analytics.ts` 的 `analyticsPlan`):只有答了 18 岁及以上、且设置里「数据统计」开着的玩家;没答、12 岁及以下、13–17 岁都不收集,事件直接丢弃不排队。地区按 UMP 写的 TCF 键(`AdConsentPlugin` 读 `IABTCF_gdprApplies` 和 `IABTCF_PurposeConsents` 第 1 位,只读这两个值,不碰同意串):
     - 欧洲经济区/英国/瑞士以外:游戏自己把 analytics_storage 设为同意,再打开收集;
     - 欧洲经济区/英国/瑞士:跟随 UMP。玩家拒绝“存储和访问设备信息”(TCF 第 1 项)就不开;同意了才打开收集,而且代码不自己授予 analytics_storage,由 AdMob 同意模式写进 Firebase(AdMob 账号已开同意模式);
-    - UMP 还没回过话、也没存过结果:不开。
+    - UMP 还没回过话、也没存过结果:不开。**判定欧洲以外要有明确依据**:`IABTCF_gdprApplies=0`,或 UMP 更新成功且状态 `NOT_REQUIRED`(欧洲以外它不写这个键);要求弹表单(`REQUIRED`)或其它状态而键还没写入,一律算未知、不开,等表单答完(1.2.6 起,Codex 复审 12-01 第 7 条:之前更新成功就当欧洲以外,表单拒绝前统计已开)。
   - Firebase 随应用启动(初始化 provider),早于 UMP。清单默认关收集、关 ADID,四项同意(analytics_storage、广告存储、广告用户数据、广告个性化)默认拒绝;开启前再把三项广告同意设为拒绝,统计永不用于广告。
   - **设置「数据统计」**(只对 18 岁及以上显示,默认开,存 `wood-blocks.analytics.v1`):关掉 = 关收集;在欧洲以外再撤回 analytics_storage。欧洲只关收集,同意本身留给 UMP 的「隐私选项」。统计冒烟第 7、8 段;单测 tests/analytics.test.ts。
   - 测试包「广告同意诊断」页的年龄行会显示统计状态(开/开(按同意)/关、地区、设置是否关),UMP 日志带 gdpr= 和 storage=。
@@ -68,7 +69,7 @@
 ## 云存档(0.7.4 起)
 用户 2026-11-27:卸载重装后数据全丢。现在进度存进玩家自己 Google 账号下的 Google Play 游戏「已存游戏」(Saved Games),卸载重装或换手机都能找回。我们不搭服务器,也不额外收集玩家数据。
 - **存什么**:6 份进度存档(最高分、教学标记、闯关、金币道具与购买记录、签到任务体力、进行中的关),和付费商品预览另存的是同一组(`src/services/cloud-save.ts` 的 `PROGRESS_SAVE_KEYS`)。声音、语言这类设置不存。
-- **进度值**:通关数优先,其次是星数,再次是最高分,合成一个数(`progressOf`)。两台手机各自上传造成冲突时,不按进度自动选,规则见下面「上传时机」(0.9.7 起;之前用 `RESOLUTION_POLICY_HIGHEST_PROGRESS`)。
+- **进度值**:通关数优先,其次是星数,再次是最高分,最后是进行中关卡已走的步数,合成一个数(`progressOf`;步数 1.2.7 起)。在玩的棋盘也算存档内容:没通关、钱包是初始值但已在第一关放过块,不算新装,会上传;同样通关数下云端有别的手机的在玩棋盘(另一局 runId,或本机没有),上传会丢掉它,就弹框让玩家选(`runConflict`,Codex 复审 12-01 第 8 条:之前没在玩的 A 直接覆盖了 B 第二关的棋盘)。两台手机各自上传造成冲突时,不按进度自动选,规则见下面「上传时机」(0.9.7 起;之前用 `RESOLUTION_POLICY_HIGHEST_PROGRESS`)。
 - **启动时对比本机和云端**(`decide`):
   - 本机是新装、什么都没有,云端有进度:直接恢复(写回存档后重新载入),提示「已从云存档恢复进度」。「什么都没有」= 没通关、没星、没最高分、0 金币、道具不多于新装、没有任何订单记录(Play 交回的去广告那一笔除外)、没买超值礼包(0.9.8 起加了道具和订单两条;之前买 600 金币全花成提示的本机会被当成新装直接覆盖);
   - 云端进度更多:主页弹出询问,盖在签到等自动弹出的页面上面;选「恢复云存档」就换成云端的,选「保留本机进度」就用本机的覆盖云端;
@@ -80,7 +81,8 @@
   - 每次同步都先读云端:云端还是这台手机上次读到或写入的那份,才写;不是(别的手机写过、上次写失败或遇到冲突、上次没读到)就重新比较(恢复/询问/上传)再说(0.9.5 起;0.9.1 只在启动时比较一次,两台都比较过之后,后同步的一台仍会盖掉另一台新到的金币和订单);
   - 每次写成功后 15 秒再读一次云端(`CONFIRM_MS`,1.0.4 起):还是自己写的那份就什么都不做;不是(另一台几乎同时也提交了,云端只留了它的)就重新比较,该问就问,不用等这台下次存档。复查**只读**:比较结果是上传或恢复时什么都不做,留给下一次普通同步;复查也不会再安排复查(1.0.7 起;1.0.4–1.0.6 复查走到上传分支会再写一次,读到旧缓存时每 15 秒写一次);
   - 原生写入带上「上次看到的那份」(`expected`),快照里已经不是那份就拒绝写(`changed`),下次同步重新比较(0.9.5 起);
-  - 冲突不再交给 Play 按进度自动选(0.9.7 起改 `RESOLUTION_POLICY_MANUAL`):读到两份时保留**另一台手机**写的那份(本机那份本来就在本机存档里),等 Play 确认解决完才返回 `conflict`(1.0.1 起;解决失败或期间又来一份冲突就报读取失败,什么都不写,下次同步重读),游戏拿它和本机比较,钱包有差异就弹框显示两边;写入时遇到冲突只报 `conflict`,留给下次读取处理;
+  - 恢复后不再反复询问(1.2.8 起,Codex 复审 12-01 第 9 条):恢复时记下这次用的云端那份原文(本机 `wood-blocks.cloud-restored-from`),重载后第一次同步若云端还是那份,就把恢复结果(含按 `withLedger` 补回的本机实付订单)按 `expected` 条件写上去,不再弹框;云端已被别的手机更新,就按新差异比较、询问。第一次读到云端后清掉这个记录。
+  - 冲突不再交给 Play 按进度自动选(0.9.7 起改 `RESOLUTION_POLICY_MANUAL`)。1.2.2 起原生层不自己选:读到两份时原样交回两份(`data`/`other`/`conflictId`,冲突先不解决),由游戏 `settleConflict` 定留哪份——有一份是本机写的就留另一台的(本机那份本来就在本机存档里);两份都不是本机的(第三台手机,或重装后安装名变了)就留进度高的(同进度留新的),并把另一份独有的已付款订单按 `withLedger` 补发到留下那份上,然后调 `resolve` 让 Play 落定,落定成功才拿它和本机比较,钱包有差异就弹框显示两边(Codex 复审 12-01 第 3 条:之前原生按进度留 A,B 的 600 币已消费订单被丢,第三台恢复成 50 币零订单)。落定失败、冲突已不是那一个(`stale`)或期间又来一份冲突,都报读取失败,什么都不写,下次同步重读;写入时遇到冲突只报 `conflict`,留给下次读取处理;
   - 仍然存在的边界(应用层关不掉):Snapshots API 没有「条件提交」,两台手机从同一份打开、都通过比对后都能提交。后提交的那份留在云端,先提交那台的钱包仍在它自己的存档里,它下次同步读到不是自己见过的那份,就重新比较并弹框,不会悄悄丢;真实 Play 后端对这种并发提交记冲突还是直接覆盖,需两台真机联调确认。唯一会真丢的情况:两台几乎同时同步(各自读完到提交之间,约一两秒),被盖掉的那台在写后 15 秒的复查读之前就被卸载或清了数据(1.0.4 以前要等它下次同步:打开游戏、存档变化 20 秒后、切后台),或者复查读时 Play 本地缓存还没拿到另一台的提交(真机待测)(单测「two phones commit over the same copy at once」按最坏情况模拟:两次提交都报成功、云端只留后一份);
   - 云端进度比本机多时绝不自动覆盖云端,除非玩家选了「保留本机进度」;
   - 询问框没回答之前不上传;
@@ -143,7 +145,7 @@ cd android && ./gradlew assembleDebug   # → android/app/build/outputs/apk/debu
 `versionName` 跟 `package.json` 一致,`versionCode` = 主×10000 + 次×100 + 修订。
 
 ## win-orca 重活排队(buildlock,大总管 2026-11-30)
-- win-orca 上的重活(网页构建打包、Capacitor/Gradle、签名、安卓模拟器测试)同一时间只许一个项目做。开始前 `powershell -NoProfile -ExecutionPolicy Bypass -File E:\work\_tools\buildlock.ps1 acquire block-spree`(有人用会每 30 秒等一次),做完不论成败马上 `... release block-spree`,查看 `... status`;锁超过 2 小时算失效,一次重活别超过 2 小时。进程设 BelowNormal,在 Windows 上跑 Gradle 要加 `--max-workers=4`。
+- win-orca 上的重活(网页构建打包、Capacitor/Gradle、签名、安卓模拟器测试)同一时间只许一个项目做。开始前 `powershell -NoProfile -ExecutionPolicy Bypass -File C:\work\_tools\buildlock.ps1 acquire block-spree`(有人用会每 30 秒等一次),做完不论成败马上 `... release block-spree`,查看 `... status`;锁超过 2 小时算失效,一次重活别超过 2 小时。进程设 BelowNormal,在 Windows 上跑 Gradle 要加 `--max-workers=4`。
 - 方块消除的网页构建、Gradle、单测冒烟都在 252(Linux)上跑,不占 win-orca,不用排队。**在 win-orca 上的只有签名**:`scripts/windows/sign-release.ps1 -Version <x.y.z> -Code <versionCode> -Expect <未签名 AAB SHA-256 前 16 位>`,脚本里 acquire/release 用 try/finally 包住、BelowNormal。
 - 只读查看、改代码、252 上的测试不用排队。
 - 252 里的重活限量(nice 19、并行 4、夜里跑)和 win-orca 签名排队:**2026-11-30 夜主人解除**(251 已关,资源够用),按正常速度跑;签名脚本里的锁保留无妨。照旧:不在主人桌面弹窗口;用完的浏览器、模拟器、后台进程关掉;真玩在红米上抽样。
@@ -154,9 +156,14 @@ cd android && ./gradlew assembleDebug   # → android/app/build/outputs/apk/debu
 - 跑完立刻关浏览器、dev server、子进程,不留常驻。卡了先看 /home/dev/memlog/。
 - 默认并发:tuner `--parallel` 不超过 4(tools/tuner.json `parallel: 4`,别再传 16);出关/体检脚本(author-campaign --redo、audit-campaign、author-variants)最多 4 个子进程(环境变量 HEAVY_PARALLEL 可调小);Playwright 冒烟一律单浏览器单页面顺序跑(workers=1)。
 
+## Windows 路径(大总管 2026-12-01:E 盘清空,项目只放 C 盘)
+- 上传密钥:`C:\Vault\TengdaGames-PlayUpload\com.tengdagames.blockspree`(E:\Vault 的整份副本;密码文件 passphrase.dpapi 照用)。`scripts/windows/sign-release.ps1` 已改用它。
+- 安卓 SDK:`C:\Android\sdk`(红米用 `C:\Android\sdk\platform-tools\adb.exe`)。方块消除的 Gradle 构建在 252 上跑(`android/local.properties` 的 sdk.dir 指 252 本机 /home/dev/toolchains/android-sdk),不用 Windows 的 SDK。
+- 签名用的 JDK 在 `C:\work\android\jdk\jdk-17.0.21+9`;构建锁 `C:\work\_tools\buildlock.ps1`(C:\work 现在链到 E:\work,搬完改成真文件夹,路径不变)。
+
 ## 桌面试玩快捷方式(Windows)
 - 只有玩家看得见的改动(内容版、界面改动)出包时才更新桌面试玩;只放文件、不开窗口(大总管 2026-11-30)。
-- 快捷方式「方块消除 <版本>」是 Edge 应用模式打开 `C:\work\block-builds\<版本>\index.html`;**图标一律用 X1**(11-30 夜起;M1 备份 blockspree_m1.ico):`E:\work\block-builds\blockspree.ico`(由 `E:\work\block-spree-store-upload\icon_512_x1.png` 生成,16/24/32/48/64/128/256)。
+- 快捷方式「方块消除 <版本>」是 Edge 应用模式打开 `C:\work\block-builds\<版本>\index.html`;**图标一律用 S2**(1.1.9 起,用户 12-01;X1 备份 blockspree_x1.ico、M1 备份 blockspree_m1.ico):`C:\work\block-builds\blockspree.ico`(由 store/icon/icon_1024.png 生成,16/24/32/48/64/128/256)。
 - 换版本用 `scripts/windows/desktop-shortcut.ps1 -Old <旧> -New <新>`:改参数、设图标、改名、`ie4uinit -show` 刷新,核对其它快捷方式没动。
 - 没有 Windows exe;以后若出 exe,内嵌图标也用这个 ico。
 

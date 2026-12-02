@@ -1,0 +1,5 @@
+Image 1 is the finished clay garden of our casual block puzzle game Block Spree (the base picture). Image 2 is another design of a garden in the same style.
+
+Repaint image 1 with exactly ONE change: replace the tea corner on the top terrace to the right of the pavilion (about 58%-85% of the width, 12%-25% of the height) with the round table under a big rainbow parasol with cube stools from image 2 (upper right of image 2). Rebuild it to fit exactly the same footprint, terrace shape, ground level, size and camera angle as the part it replaces in image 1, so it sits naturally in image 1's garden.
+
+Everything else in image 1 must stay exactly as it is: the same layout, outer wall, terraces, stairs, paths, all other areas and objects, colours, lighting, framing and canvas size (portrait 1024 x 1536). Keep the soft matte 3D clay look of image 1, with the five block colours (red, yellow, green, blue, purple) as accents. No text, letters or numbers anywhere.

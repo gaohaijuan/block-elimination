@@ -49,9 +49,11 @@ try {
       },
       async owned() { log.push('owned'); return open.map(p => ({ ...p })); },
       async finish(p) {
+        if (p.productId === 'no_ads' && p.acknowledged) return; // As the real gateway: nothing left to acknowledge.
         log.push(`finish ${p.productId}`);
         if (window.__billing.finishFails > 0) { window.__billing.finishFails--; throw new Error('consume failed'); }
-        const i = open.findIndex(o => o.token === p.token); if (i >= 0) open.splice(i, 1);
+        // As Play: a consumed order leaves the owned list; an acknowledged one-time product (No Ads) stays owned.
+        const i = open.findIndex(o => o.token === p.token); if (i >= 0) { if (p.productId === 'no_ads') open[i].acknowledged = true; else open.splice(i, 1); }
       },
     };
   });
@@ -178,8 +180,8 @@ try {
   await page.waitForTimeout(150);
   assert.equal(await coins(), brokenBefore, 'restore while storage is broken grants nothing');
   assert.equal(await finishes(), finishedBefore, 'and finishes nothing');
-  assert.equal(await page.evaluate(() => window.__billing.open.length), 1, 'the order still open in Play');
-  const token = await page.evaluate(() => window.__billing.open[0].token);
+  assert.equal(await page.evaluate(() => window.__billing.open.filter(p => p.productId !== 'no_ads').length), 1, 'the order still open in Play');
+  const token = await page.evaluate(() => window.__billing.open.find(p => p.productId !== 'no_ads').token);
   await page.evaluate(() => { window.__storage.broken = false; });
   await tap('restore');
   await page.waitForFunction(n => window.__billing.log.filter(x => x.startsWith('finish ')).length > n, finishedBefore);
@@ -206,12 +208,15 @@ try {
   await page.waitForTimeout(80);
   assert.equal(await coins(), legacyCoins, 'not paid again');
   assert.deepEqual((await saved()).purchases.open, ['granted-by-0.8.8'], 'on disk as open while its finish failed');
-  assert.equal(await page.evaluate(() => window.__billing.open.length), 1, 'still unfinished in Play');
+  // …with its product, saved before finishing: a restore of a copy from before it can grant it again (Codex review #4).
+  assert.equal((await saved()).purchases.products?.['granted-by-0.8.8'], 'coins_600', 'its product on record');
+  assert.equal(await page.evaluate(() => window.__billing.open.filter(p => p.productId !== 'no_ads').length), 1, 'still unfinished in Play');
   await tap('restore');
-  await page.waitForFunction(() => window.__billing.open.length === 0);
+  await page.waitForFunction(() => window.__billing.open.filter(p => p.productId !== 'no_ads').length === 0);
   await page.waitForTimeout(80);
   assert.equal(await coins(), legacyCoins, 'still not paid again');
   assert.equal((await saved()).purchases.open, undefined, 'closed once finished');
+  assert.equal((await saved()).purchases.products?.['granted-by-0.8.8'], 'coins_600', 'still named once finished');
 
   // 7. Settings also offers Restore purchases when the store is real.
   await tap('close');

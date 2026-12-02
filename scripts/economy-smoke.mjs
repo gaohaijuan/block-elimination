@@ -24,6 +24,8 @@ function driver(page) {
       saved: localStorage.getItem('wood-blocks.economy.v1') };
   });
   const click = async (method, index = 0) => {
+    // A won level's sheet buttons answer only once they have popped in (Codex review #14).
+    if (/modal/i.test(method)) await page.waitForFunction(() => { const g = window.__game; return !g.resultButtonReady || [0, 1, 2, 3, 4].every(i => g.resultButtonReady(i)); });
     const point = await page.evaluate(({ method, index }) => {
       const g = window.__game, canvas = document.querySelector('canvas').getBoundingClientRect();
       const result = typeof g[method] === 'function' ? g[method]() : g[method], r = Array.isArray(result) ? result[index] : result;
@@ -80,6 +82,15 @@ try {
   assert.deepEqual((await d.read()).economy.inventory, { hint: 3, rotate: 3, refresh: 3, bomb: 0, bulldozer: 0 });
   assert.equal((await d.read()).economy.coins, 0);
   await d.choose(0); await d.play(LEVELS[0]);
+  // Next tapped (and Enter pressed) right after the win, where the button will be once the sheet is in: nothing happens
+  // during the fireworks (Codex review 12-01, #14: it started level 2 and took a stamina).
+  const early = await page.evaluate(() => {
+    const g = window.__game, r = g.modalButtons()[0], canvas = document.querySelector('canvas').getBoundingClientRect();
+    return { x: canvas.left + g.offsetX + (r.x + r.w / 2) * g.scale, y: canvas.top + g.offsetY + (r.y + r.h / 2) * g.scale, level: g.state.level.id };
+  });
+  await page.mouse.click(early.x, early.y); await page.keyboard.press('Enter');
+  assert.equal((await d.read()).state.status, 'won', 'still on the win: Next is not there yet');
+  assert.equal(await page.evaluate(() => window.__game.state.level.id), early.level);
   let snapshot = await d.read();
   assert.equal(snapshot.settlement.stars, 3);
   assert.equal(snapshot.economy.coins, 40);

@@ -276,6 +276,7 @@ const catalog: readonly string[] = [
   "Not available right now. Try again later",
   "Payment pending: you'll get it once it completes",
   "Couldn't save just now: your purchase will arrive shortly",
+  "Couldn't save just now: please try again later",
   "Restoring purchases…",
   "Free · 2× reward",
   "Free · +1 life",

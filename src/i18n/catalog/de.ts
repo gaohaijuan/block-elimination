@@ -276,6 +276,7 @@ const catalog: readonly string[] = [
   "Gerade nicht verfügbar. Später erneut versuchen",
   "Zahlung ausstehend: kommt automatisch nach Abschluss",
   "Speichern gerade nicht möglich: dein Kauf kommt in Kürze",
+  "Speichern gerade nicht möglich: versuch es später noch einmal",
   "Käufe werden wiederhergestellt…",
   "Gratis · 2× Belohnung",
   "Gratis · +1 Leben",

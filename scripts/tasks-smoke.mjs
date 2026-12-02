@@ -53,6 +53,9 @@ async function open(date) {
   };
   /** Taps a rectangle the game lays out (result buttons, dock, lesson), like the other smokes. */
   const press = async (method, index = 0) => {
+    // A won level's sheet buttons answer only once they have popped in (Codex review #14).
+    // The clock here is fixed: it is moved on 3 s when they are not in yet.
+    if (/modal/i.test(method) && !(await page.evaluate(() => { const g = window.__game; return [0, 1, 2, 3, 4].every(i => g.resultButtonReady(i)); }))) await page.clock.setFixedTime(new Date(await page.evaluate(() => Date.now()) + 3000));
     const r = await page.evaluate(([m, i]) => { const v = window.__game[m](); return Array.isArray(v) ? v[i] : v; }, [method, index]);
     assert.ok(r, `${method}[${index}]`);
     const p = await at(r.x + r.w / 2, r.y + r.h / 2);
@@ -174,6 +177,19 @@ try {
   assert.equal(await coins(), before, 'no video: nothing paid');
   assert.match(await a.g(() => window.__game.toast.text), /视频暂不可用/);
   assert.deepEqual(await a.g(() => window.__ads), ['taskTriple', 'taskTriple', 'taskTriple']);
+  // Storage refuses the wallet: the claim is not stored either, so the coins can be claimed again once it works (Codex
+  // review 12-01, #12: the task was stored as claimed and its 60 coins lost).
+  await a.g(() => {
+    window.__adAnswer = 'completed';
+    const real = Storage.prototype.setItem; window.__realSetItem = real;
+    Storage.prototype.setItem = function (key, value) { if (key === 'wood-blocks.economy.v1') throw new DOMException('full', 'QuotaExceededError'); return real.call(this, key, value); };
+  });
+  await a.tap('taskTriple:1'); await a.page.waitForTimeout(100);
+  await a.g(() => { Storage.prototype.setItem = window.__realSetItem; });
+  assert.equal(await coins(), before, 'nothing paid that could not be stored');
+  assert.match(await a.g(() => window.__game.toast.text), /暂时无法保存/);
+  assert.equal((await a.day()).claimed[1], false, 'not claimed in memory');
+  assert.equal(JSON.parse(await a.g(() => localStorage.getItem('wood-blocks.meta.v1'))).tasks.claimed[1], false, 'nor on disk');
   await a.tap('task:1');
   assert.equal(await coins(), before + 20, 'plain Claim pays 20');
   assert.equal(await claimAll(a), 60, 'the other three, 20 each');
@@ -239,6 +255,25 @@ try {
   assert.deepEqual(await c.g(() => window.__ads), [], 'no ad requested');
   report.push('12-08 Daily Bonus claimed from its Go button; task claimed ×3 free with No Ads');
   await c.page.close();
+
+  // A ×3 video started at 23:59:58 and finished after midnight pays the task it was started for, once (Codex review
+  // 12-01, #13: it looked up the new day's task of the same index, not done, and paid nothing).
+  const m = await open('2026-12-08');
+  await m.tap('tasks'); await m.tap('task:0'); await m.tap('claim'); await m.tap('close'); await m.tap('tasks');
+  await m.page.clock.setFixedTime(new Date('2026-12-08T23:59:58'));
+  await m.g(() => { window.__finish = null; window.__game.options.rewarded = { request: () => new Promise(resolve => { window.__finish = resolve; }), dispose() {} }; });
+  const beforeMidnight = await m.g(() => window.__game.economy.coins);
+  await m.tap('taskTriple:0');
+  await m.page.waitForFunction(() => !!window.__finish);
+  await m.page.clock.setFixedTime(new Date('2026-12-09T00:00:03'));
+  await m.g(() => window.__finish('completed')); await m.page.waitForTimeout(100);
+  assert.equal(await m.g(() => window.__game.economy.coins), beforeMidnight + 60, 'the watched video pays the task it was started for');
+  const stored = JSON.parse(await m.g(() => localStorage.getItem('wood-blocks.meta.v1'))).tasks;
+  assert.equal(stored.date, '2026-12-08'); assert.equal(stored.claimed[0], true, 'that task claimed, once');
+  const today = await m.g(() => window.__game.tasksToday());
+  assert.equal(today.date, '2026-12-09'); assert.ok(today.claimed.every(c => !c), 'the new day starts fresh');
+  report.push('12-08 23:59:58 ×3 video finished after midnight paid its own task');
+  await m.page.close();
 
   const covered = new Set(['2027-05-07', '2027-01-10', '2026-12-08'].flatMap(d => tasksFor(d).map(x => x.kind)));
   assert.deepEqual([...covered].sort(), Object.keys(TASK_POOL).sort(), 'all eleven task kinds covered');
