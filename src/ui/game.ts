@@ -394,7 +394,9 @@ export class GameApp {
     this.leaderboard = options.leaderboard ?? createUnavailableLeaderboard();
     this.state = createGame('endless', !options.tutorialSeen);
     this.runPrefix = `${Date.now().toString(36)}-${this.state.seed.toString(36)}-${++appSequence}`;
-    if (this.state.tutorial) { try { options.onTutorialSeen?.(); } catch { /* Local storage must not block play. */ } if (!this.ageFirst) this.track('tutorial_begin'); }
+    // The tutorial counts as seen once its piece is placed (commit), not when it opens: a player who leaves at the age
+    // question gets it next time (Codex review 12-01, #15).
+    if (this.state.tutorial && !this.ageFirst) this.track('tutorial_begin');
     this.bestScore = Number.isFinite(options.initialBest) ? Math.max(0, Math.floor(options.initialBest!)) : 0;
     this.bestAtRun = this.bestScore;
     this.sound = new Sound(options.audioFactory ?? (() => null), options.audioLoad);
@@ -1209,7 +1211,7 @@ export class GameApp {
     this.stopMeter(lines);
     const ending = this.state.status === 'won' ? tx('挑战成功！') : this.state.status !== 'lost' ? '' : this.levelDefinition ? tx('挑战结束，可以重试本关或选择其他玩法。') : tx('没有可放位置，可看广告复活或重新挑战。');
     this.announce(this.progressSummary() + ending);
-    if (wasTutorial) { this.notify(tx('学会啦！填满整行或整列，就会消除')); this.track('tutorial_complete'); }
+    if (wasTutorial) { try { this.options.onTutorialSeen?.(); } catch { /* Local storage must not block play. */ } this.notify(tx('学会啦！填满整行或整列，就会消除')); this.track('tutorial_complete'); }
     if (this.state.status !== 'playing') {
       this.resultAt = Date.now();
       if (this.state.status === 'won') {

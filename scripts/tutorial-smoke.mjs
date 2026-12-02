@@ -113,6 +113,7 @@ try {
   await drag(1);
   snapshot = await read();
   assert.equal(snapshot.tutorial, false);
+  assert.equal(await page.evaluate(() => localStorage.getItem('wood-blocks.tutorial-seen.v1')), 'true', 'seen once its piece is placed (Codex review #15)');
   assert.equal(snapshot.score, 50);
   assert.equal(snapshot.timer, null, 'finishing the first step releases the idle timer');
   assert.equal(snapshot.visible, false);

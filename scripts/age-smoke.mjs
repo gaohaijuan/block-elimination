@@ -23,17 +23,17 @@ const errors = [];
 let browser;
 
 /** A phone holding `local` saves, with the stand-in ad plugins wired to the real session. */
-async function open({ local = {} } = {}) {
+async function open({ local = {}, tutorialSeen = true } = {}) {
   const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 390, height: 844 } });
   page.on('pageerror', error => errors.push(error.message));
-  await page.addInitScript(local => {
+  await page.addInitScript(([local, tutorialSeen]) => {
     if (!sessionStorage.getItem('age-test')) {
       sessionStorage.setItem('age-test', '1');
       localStorage.clear();
       for (const [key, value] of Object.entries(local)) localStorage.setItem(key, value);
-      localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true');
+      if (tutorialSeen) localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true');
     }
-  }, local);
+  }, [local, tutorialSeen]);
   await page.goto(base);
   await page.waitForFunction(() => window.__game && !window.__game.booting && window.__adGate);
   await page.evaluate(() => {
@@ -77,6 +77,17 @@ const BANDS = ['age:under13', 'age:teen', 'age:adult'];
 
 try {
   browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
+
+  // A new install that leaves at the age question, before playing the tutorial, gets the tutorial next time (Codex review
+  // 12-01, #15: the flag was stored when the tutorial opened, so it was skipped for good).
+  {
+    const page = await open({ tutorialSeen: false });
+    assert.equal(await page.evaluate(() => window.__game.state.tutorial), true, 'a new install starts in the tutorial');
+    assert.equal(await page.evaluate(() => localStorage.getItem('wood-blocks.tutorial-seen.v1')), null, 'not seen before its piece is placed');
+    await page.reload(); await page.waitForFunction(() => window.__game && !window.__game.booting);
+    assert.equal(await page.evaluate(() => window.__game.state.tutorial), true, 'still the tutorial after leaving at the age question');
+    await page.close();
+  }
 
   // 1. A new install is asked first: three equal buttons, none picked, no skip; back does nothing; nothing ad-related
   // happens before an answer.
