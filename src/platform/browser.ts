@@ -72,7 +72,8 @@ declare const __AD_TESTING__: boolean | undefined;
 const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
 const SOUND_KEY = 'wood-blocks.sound.v1';
 function readMeta() { try { return localStorage.getItem(META_KEY); } catch { return null; } }
-function writeMeta(meta: unknown) { putSave(META_KEY, JSON.stringify(meta)); }
+/** Throws when it cannot be stored (the game's storeMeta needs to know, docs/YARD.md §8.3); saveMeta ignores it. */
+function writeMeta(meta: unknown) { if (!putSave(META_KEY, JSON.stringify(meta))) throw new Error('storage'); }
 const TUNER_KEY = 'wood-blocks.tuner.v1';
 function readTuner() { try { return localStorage.getItem(TUNER_KEY); } catch { return null; } }
 function writeTuner(state: unknown) { try { localStorage.setItem(TUNER_KEY, JSON.stringify(state)); } catch { /* private mode */ } }

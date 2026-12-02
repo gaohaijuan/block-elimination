@@ -3153,6 +3153,11 @@ export class GameApp {
     this.meta = meta;
     try { this.options.onMetaChange?.(meta); } catch { /* Storage must not interrupt play. */ }
   }
+  /** Stores the meta and says whether it could be (for writes that must not half happen). */
+  private storeMeta(meta: MetaState) {
+    this.meta = meta;
+    try { this.options.onMetaChange?.(meta); return true; } catch { return false; }
+  }
   /**
    * A reward or a coin spend that changes both the wallet and the meta (a claimed task or check-in, free coins, a
    * stamina refill, the starter pack): the wallet is stored first, and the meta (what was claimed or bought) only once it
@@ -3984,11 +3989,15 @@ export class GameApp {
     if (page.state !== before.state || page.coins !== before.coins || result?.kind === 'reward') {
       let economy: EconomyState = { ...this.economy, coins: page.coins, yard: page.state }, meta = this.meta;
       if (result?.kind === 'reward') ({ economy, meta } = applyReward(meta, economy, result.reward, Date.now()));
-      if (!this.saveEconomy(economy)) {
+      // A reward's stamina is in the meta, while the wallet marks the reward as given: the meta is stored first and the
+      // purchase stops if it cannot be; a wallet that then cannot be stored takes the stamina back (Codex QA 12-02:
+      // a failed meta write after the wallet lost the stamina for good).
+      const oldMeta = this.meta, undo = () => {
         this.economy = sanitizeEconomy({ ...this.economy, coins: before.coins, yard: before.state });
-        page.bind(before.state, before.coins); this.notify(tx('保存失败，请稍后再试')); this.invalidate(); return;
-      }
-      if (meta !== this.meta) this.saveMeta(meta);
+        page.bind(before.state, before.coins); page.undo(); this.notify(tx('保存失败，请稍后再试')); this.invalidate();
+      };
+      if (meta !== oldMeta && !this.storeMeta(meta)) { this.meta = oldMeta; undo(); return; }
+      if (!this.saveEconomy(economy)) { if (meta !== oldMeta) { this.storeMeta(oldMeta); this.meta = oldMeta; } undo(); return; }
       // Coins going back out (docs/YARD.md §5 统计): what was bought and for how much.
       if (page.coins < before.coins) this.track('spend_virtual_currency', { virtual_currency_name: 'coins', value: before.coins - page.coins, item_name: page.state.owned.find(piece => !before.state.owned.includes(piece)) ?? '' });
     }

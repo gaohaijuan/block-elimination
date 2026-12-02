@@ -128,6 +128,8 @@ export class YardPage {
     return null;
   }
 
+  /** The last tap could not be saved: what it showed (the piece going in, its reward, the ribbon) goes away. */
+  undo() { this.pop = null; this.burst = null; this.reward = null; this.done = null; this.confetti = null; }
   private landed(item: YardItem, from: YardStyle | undefined, now: number) { this.pop = { item, at: now, from }; this.burst = null; }
   private closeDrawer() { this.item = null; this.preview = null; }
 

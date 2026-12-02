@@ -61,7 +61,7 @@ try {
   await shot(page, 'y0-home');
   await tap(page, 'yard');
   assert.equal(await page.evaluate(() => window.__game.overlay), 'yard');
-  let y = await yard(page);
+  let y = await yard(page), s;
   assert.equal(y.coins, 2000); assert.deepEqual(y.placed, { rest: 'a' }); assert.equal(y.item, null);
   // "+" on the six items not in; the rest corner in is tapped to change it.
   for (const item of ['tree', 'tea', 'flower', 'water', 'wall', 'pavilion']) assert.ok(await has(page, `yard:item:${item}`), item);
@@ -83,10 +83,22 @@ try {
   assert.equal((await yard(page)).preview, 'b');
   assert.ok(await has(page, 'yard:buy'));
   await shot(page, 'y2-drawer');
+  // The meta (where the tea corner's stamina goes) cannot be written: nothing is bought, no coins go, the reward is
+  // not marked as given and its card does not show (Codex QA 12-02: the stamina was lost for good).
+  await page.evaluate(() => { const set = Storage.prototype.setItem; window.__setItem = set;
+    Storage.prototype.setItem = function (key, value) { if (key === 'wood-blocks.meta.v1') throw new Error('quota'); return set.call(this, key, value); }; });
+  await tap(page, 'yard:buy');
+  y = await yard(page);
+  assert.equal(y.coins, 2000); assert.equal(y.placed.tea, undefined); assert.deepEqual(y.claimed, ['rest'], 'the tea reward not marked as given');
+  s = await saved();
+  assert.equal(s.coins, 2000, 'no coins gone'); assert.equal(s.yard.placed.tea, undefined, 'nothing bought');
+  assert.equal(await page.evaluate(() => window.__game.meta.stamina), stamina0, 'no stamina either');
+  assert.ok(await page.evaluate(() => !window.__game.yardPage.reward), 'no reward card');
+  await page.evaluate(() => { Storage.prototype.setItem = window.__setItem; });
   await tap(page, 'yard:buy');
   y = await yard(page);
   assert.equal(y.coins, 2000 - 1600); assert.equal(y.placed.tea, 'b'); assert.ok(y.owned.includes('tea.b')); assert.ok(y.claimed.includes('tea'));
-  let s = await saved();
+  s = await saved();
   assert.equal(s.coins, 400, 'the coins are saved'); assert.equal(s.yard.placed.tea, 'b', 'with the piece, in the same save');
   assert.equal(await page.evaluate(() => window.__game.meta.stamina), stamina0 + 5, 'the tea corner\'s reward: stamina +5 (rewards may go past full)');
   const ev = await page.evaluate(() => window.__ev);
