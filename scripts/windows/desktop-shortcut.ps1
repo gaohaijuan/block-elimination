@@ -2,8 +2,8 @@
 # Points the existing shortcut 「方块消除 <Old>」 at the new build, renames it to 「方块消除 <New>」 and always uses the
 # App icon C:\work\block-builds\blockspree.ico (icon A since 1.4.5, owner 2026-12-02). Touches no other shortcut and opens no window.
 # Usage: powershell -File desktop-shortcut.ps1 -Old 0.8.4 -New 1.2.0
-# The launcher's window size (-Width 1000 -Height 2167 in block-preview.vbs: a phone-shaped window as tall as the screen;
-# game-window.ps1 sizes in physical pixels, so 430 x 932 was under half the height of the owner's 4K screen at 200%).
+# Window size: the launcher passes none, so the shared game-window.ps1 uses the studio size 340 x 736 logical px (about 70%
+# of the screen height; 12-03 studio rule: no --force-device-scale-factor, no per-project sizes).
 # Saved as UTF-8 with a BOM: Windows PowerShell 5 reads a file without one as ANSI and garbles the Chinese names.
 param([Parameter(Mandatory)][string]$Old, [Parameter(Mandatory)][string]$New)
 $ErrorActionPreference = 'Stop'

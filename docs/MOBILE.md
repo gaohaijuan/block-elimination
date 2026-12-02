@@ -165,7 +165,7 @@ cd android && ./gradlew assembleDebug   # → android/app/build/outputs/apk/debu
 - 只有玩家看得见的改动(内容版、界面改动)出包时才更新桌面试玩;只放文件、不开窗口(大总管 2026-11-30)。
 - 快捷方式「方块消除 <版本>」是 Edge 应用模式打开 `C:\work\block-builds\<版本>\index.html`;**图标一律用 A**(1.4.5 起,主人 12-02;S2 备份 blockspree_s2.ico、X1 备份 blockspree_x1.ico、M1 备份 blockspree_m1.ico):`C:\work\block-builds\blockspree.ico`(由 store/icon/icon_1024.png 生成,PNG 条目的 ICO,16/24/32/48/64/128/256)。
 - 换版本用 `scripts/windows/desktop-shortcut.ps1 -Old <旧> -New <新>`:改参数、设图标、改名、`ie4uinit -show` 刷新,核对其它快捷方式没动。
-- 12-02 起快捷方式改由窗口启动器打开:`wscript C:\work\game-preview-window\block-preview.vbs` → `game-window.ps1`(按屏幕工作区把 Edge 应用窗口居中摆好)。版本号写在 .vbs 的网址里,desktop-shortcut.ps1 会一起改。窗口尺寸按物理像素算,主人屏幕 4K、缩放 200%:原来 `-Width 430 -Height 932` 不到半屏高(主人 12-03「启动起来怎么是个小窗口」),改成 `-Width 1000 -Height 2167`,实测 945×2048、几乎满屏高、居中。game-window.ps1 是公共脚本，不改。
+- 12-02 起快捷方式改由窗口启动器打开:`wscript C:\work\game-preview-window\block-preview.vbs` → 公用脚本 `game-window.ps1`(按屏幕缩放算尺寸、居中)。版本号写在 .vbs 的网址里,desktop-shortcut.ps1 会一起改。**窗口尺寸全工作室统一 340×736 逻辑像素**(约屏幕高 70%,主人 4K/200% 上实测 680×1472 物理像素;12-03 主人要求统一，取代原来忽大忽小的 430×932 / 强制缩放 1):.vbs 不传 -Width/-Height,不加 --force-device-scale-factor;测试脚本开 Edge 应用窗口同样用 --window-size=340,736。
 - 没有 Windows exe;以后若出 exe,内嵌图标也用这个 ico。
 
 ## 测试
