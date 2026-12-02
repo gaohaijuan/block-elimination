@@ -1,69 +1,77 @@
-# 过审后第一个更新：交给大总管的材料
+# 过审后第一个更新(完善版 1.4.2):送审材料与清单
 
-> 2026-11-30 编写。正式版 801 (0.8.1) 过审后，第一个更新由大总管在 Play 后台改；本项目负责出包、出图、文案、隐私政策。
-> 目标受众、数据安全、隐私政策和新包在同一次送审里一起改（工作室基准 11 第 4.4 节）。
-> 当前版本 **1.1.9（versionCode 10109）**：1.1.8 的内容（游戏内隐私政策链接改到公司官网 www.tengdagames.com）+ 应用图标换回 S2（用户 12-01）。1.1.8、1.1.7 作废，不送。送审前如果又修了问题，版本号会往上走，以出包时报给项目窗口的为准。
+> 2026-12-02 改写。主人 12-02 定:801 过审后的**第一个更新直接送「完善版」**,不再先送 1.1.9、再送 1.2.0、1.3.0。完善版 = 1.1.x 起攒的全部修复 + Codex 复审 16 条修复 + 小院重做 + 101–200 关重排 + 定时炸弹与 201–230 关(timer-130 分支 → polish)。
+> Play 后台和官网隐私页的操作归主人(12-02 起不再经大总管/主聊天);本项目负责出包签名、文案、隐私稿、数据安全底稿、宣传图。目标受众、数据安全、隐私政策和新包在同一次送审里一起改。
+> 当前版本 **1.4.2(versionCode 10402)**。送审前再修问题版本号会往上走,以出包时的为准。1.1.9 签好的包(C:\work\block-signed\1.1.9)和 update-2、update-130 两份材料都作废,内容已并进本文。
 
 | 材料 | 位置 | 状态 |
 |---|---|---|
-| AAB、SHA-256、versionCode | `C:\work\block-signed\1.1.9\BlockSpree-1.1.9-10109-release-signed.aab`，SHA-256 120f5b61c2b7c056…8fca4df7，versionCode 10109 | 好了（12-01 签名，C:\Vault 上传密钥，证书一致）。商店 512 图标同时换 `C:\work\block-spree-store-upload\icon_512_s2.png`。1.1.8、1.1.7 作废 |
-| 版本说明（中英） | 本文第 1 节 | 好了 |
-| 隐私政策新稿 | `store/privacy/next/privacy-{en,zh}.html` | 写好未上线，送审当天部署，地址不变（第 2 节） |
-| 数据安全 | `data-safety.csv` + 第 3 节 | 好了 |
-| 申报依据表 | `declaration-basis.md` | 好了；包体那一节出包后补 |
+| AAB、SHA-256、versionCode | `C:\work\block-signed\1.4.2\`(出包签名后补) | **待出包**(测试全过、红米抽样后签名) |
+| 版本说明(中英) | 本文第 1 节 | 好了 |
+| 隐私政策新稿 | `store/privacy/next/privacy-{en,zh}.html`(1.4.2 稿:年龄段、儿童、只剩激励视频、统计、**崩溃上报**、小院统计、退款收回去广告) | 写好未上线,送审当天部署到官网,地址不变(第 2 节) |
+| 数据安全 | `data-safety.csv` + 第 3 节 | 好了(比现在后台**新增「崩溃日志」**一类) |
+| 申报依据表 | `declaration-basis.md` | 包体那一节出包后补 |
 | no_ads 新说明 | 第 4 节 | 好了 |
 | 审核说明新原文 | 第 5 节 | 好了 |
-| 文案差异对照 | 第 6 节 | 英文好了；中文要在后台复制现有文案再对 |
-| 图标、置顶大图、15 种语言宣传图、商店文案 | `C:\work\block-spree-store-upload\` | 好了（大总管 11-30 批准） |
+| 商店文案 15 种语言 | `store/listing.json`(简短说明 230 关、完整说明加定时炸弹和小院) | 好了;第 6 节对照 |
+| 图标 S2、置顶大图 | `C:\work\block-spree-store-upload\icon_512_s2.png`、`feature_graphic_1024x500.png` | 好了 |
+| 宣传图 15 种语言 × 5 | `C:\work\block-spree-store-upload\update-130\screenshots-v3\<语言>\P1–P5`(连消/拖块/定时炸弹/地图 230/推土机) | 好了;小院那张(P6)下一版再做 |
 
-## 1. 版本说明（“此版本中的新功能”，≤500 字符）
+## 1. 版本说明(“此版本中的新功能”,≤500 字符)
 
 en-US
 ```
+• New: Time Bombs and 30 new levels (230 in all)
+• New: decorate your own yard with the coins you earn
 • A fresh new app icon
-• Rewarded videos only: no more ads popping up between levels
+• Rewarded videos only: no more ads between levels
 • A quick age question before the tutorial keeps ads suitable for everyone
-• A bigger level-complete celebration with new sounds and vibration
-• Safer cloud saves when you play on more than one phone
-• A Usage statistics switch in Settings
-• Lots of small fixes
+• Bigger level-complete celebration, safer cloud saves, a Usage statistics switch
+• Crash reports help us fix problems faster
+• Lots of fixes
 ```
 
 zh-CN
 ```
+• 新玩法:定时炸弹,新增 30 关(共 230 关)
+• 新功能:用赚来的金币装修你的小院
 • 全新应用图标
-• 只保留自愿观看的激励视频，关卡之间不再弹出广告
-• 教程前一个简单的年龄问题，让广告适合每一位玩家
-• 过关庆祝更热闹，新音效和振动
-• 多台手机游玩时，云存档更安全
-• 设置里新增“数据统计”开关
-• 大量小修复
+• 只保留自愿观看的激励视频,关卡之间不再弹广告
+• 教程前一个简单的年龄问题,让广告适合每一位玩家
+• 过关庆祝更热闹、云存档更安全、设置里可开关“数据统计”
+• 崩溃自动上报,方便我们更快修好
+• 大量修复
 ```
 
-其余 13 种语言用英文即可（Play 会对没有本地版本说明的语言显示默认语言）。
+其余 13 种语言用英文即可(Play 会对没有本地版本说明的语言显示默认语言)。
 
 ## 2. 隐私政策
-- 新地址（路径不变，只换域名）：`https://www.tengdagames.com/games/block-spree/privacy/en/` 和 `/zh/`。1.1.8 起游戏设置页链到这里。旧站 `tengda-games-studio.pages.dev` 保留不删，在审的 801 和 Play 后台现在的隐私政策网址仍指向旧站；后台网址由项目窗口在过审后改成新地址。
+- 新地址（路径不变，只换域名）：`https://www.tengdagames.com/games/block-spree/privacy/en/` 和 `/zh/`。1.1.8 起游戏设置页链到这里。旧站 `tengda-games-studio.pages.dev` 保留不删，在审的 801 和 Play 后台现在的隐私政策网址仍指向旧站；后台隐私政策网址在这次送审时一起改成新地址(主人操作)。
 - 新稿和现行版的差别：
-  - 标题改成 Block Spree: Puzzle Game；适用版本 1.1.9（10109）起；生效日期送审当天填（稿里是 `EFFECTIVE_DATE` 占位）。
+  - 标题改成 Block Spree: Puzzle Game;适用版本 1.4.2(10402)起;生效日期送审当天填(稿里是 `EFFECTIVE_DATE` 占位)。
+  - 新增“崩溃上报(Firebase Crashlytics)”一节:和统计同一批玩家、同开同关,答年龄前只存本机,未满 18 或关统计就删,保存 90 天。
+  - 统计事件加小院花费的金币和选的装饰;购买一节加“Play 不再列出去广告(如退款)时,隔至少一小时再查一次后收回”。
   - “出生年月和国家”整节换成“年龄段”：三档、教程前问、必须回答、只存本机；不再读 SIM 卡和网络国家。
   - 新增“儿童”一节：面向包括儿童在内的所有年龄；不向儿童要联系方式；没有聊天和分享；激励视频要玩家自己点；价格是真钱；可删除儿童误发的邮件。
   - 广告：只有激励视频，删掉插屏；未满 18 岁按儿童请求处理（不个性化、不用广告 ID、未达同意年龄标记、内容等级 G）；成人内容等级 T。
   - 统计：只对 18 岁及以上收集；欧洲经济区/英国/瑞士要在 Google 隐私表单里同意才收集；设置里有“数据统计”开关可关（1.1.6）；事件列表去掉插屏，加上教程开始、领取奖励。
   - 购买：在售 6 件；停售的两档金币包，以前下的单照常到账。
-- **为什么现在不上线**：在审的 801 还有插屏、还问出生年月、还按 SIM 判断国家，现在换上新政策，线上包就和政策对不上。送审前一小时由我部署到公司官网的新路径（等项目窗口通知；部署前先核对官网其它页面和线上一致），部署好告诉项目窗口，再提交。
+- **为什么现在不上线**：在审的 801 还有插屏、还问出生年月、还按 SIM 判断国家，现在换上新政策，线上包就和政策对不上。送审前一小时部署到公司官网的新路径(官网源码 /home/dev/tengda-website,由主人或主人指定的人部署;部署前先核对官网其它页面和线上一致),部署好再提交。
 
 ## 3. 数据安全
-**结论：七种数据类型和现在后台里填的一样，不用增删。**这次变的只是谁会被收集：
-- 未满 18 岁：AdMob 按儿童请求处理，不取广告 ID；Firebase 统计不开。
-- 18 岁及以上：和现在一样。
+**结论:比现在后台多一类「应用信息和性能 → 崩溃日志」(收集=是、分享=否、可选、用途=应用功能+分析,来源 Firebase Crashlytics,只对 18 岁及以上且「数据统计」开着的玩家),其余六类保留,只补来源说明。**逐项见 `data-safety.csv`:
+- 诊断信息:来源加 Crashlytics(可用内存/存储、是否 root)。
+- 设备或其他 ID:18 岁及以上来源加 Crashlytics 安装 UUID;仍不取广告 ID(未满 18 不变)。
+- 应用互动:来源说明加小院事件(花费的金币、选的装饰)。
+- 购买记录:不新增收集;退款后游戏按 Play 已购列表收回去广告。
+- 未满 18 岁:AdMob 按儿童请求处理,不取广告 ID;Firebase 统计和崩溃上报都不开(tests/age-matrix.test.ts 逐格验证;红米抽样时抓一次网络日志,确认答「12 岁及以下」后没有 Firebase 请求,写进申报依据表)。
 
-表单是对整个应用填的，不分年龄，所以七种类型都要保留。1.1.6 起统计可在设置里关掉，欧洲还要先同意；但同几种数据 AdMob 也在收，所以“必需”不改成“可选”。后台“广告 ID”声明也照旧选“是”，因为成人还在用。逐项见 `data-safety.csv`。
+表单是对整个应用填的,不分年龄,所以七种类型都要保留。同几种数据 AdMob 也在收,所以“必需”不改成“可选”(崩溃日志只有 Crashlytics 收,填可选)。后台“广告 ID”声明照旧选“是”(成人还在用)。
 
-送审时请顺手核对三点：
-1. 总问题“是否收集或分享用户数据”：是。
-2. “传输是否加密”：是。
-3. “是否提供删除数据的方式”：否。游戏没有账号，卸载即删；隐私政策里留了邮箱处理请求。
+送审时请顺手核对三点:
+1. 总问题“是否收集或分享用户数据”:是。
+2. “传输是否加密”:是。
+3. “是否提供删除数据的方式”:否。游戏没有账号,卸载即删;隐私政策里留了邮箱处理请求。
 
 ## 4. no_ads 商品的新说明
 - 名称：No Ads（不变）。
@@ -102,11 +110,11 @@ player chooses to watch.
 | 字段 | 后台现有 en-US | 后台现有 zh-CN | listing.json（要填的） |
 |---|---|---|---|
 | 应用名称 | Block Spree: Block Puzzle | 方块消除 | Block Spree: Puzzle Game / Block Spree：方块消除 |
-| 简短说明 | Drag blocks into place, clear rows and columns, and take on 200 puzzles. | 拖动方块，填满一行或一列就能消除。挑战 200 个关卡，或在无尽模式里刷新自己的纪录。 | Drag blocks, fill rows and columns, and clear 200 relaxing puzzle levels. / 拖动方块，填满整行整列即可消除，200 个轻松解压的关卡等你来玩。 |
+| 简短说明(listing.json 已改 230 关) | Drag blocks into place, clear rows and columns, and take on 200 puzzles. | 拖动方块，填满一行或一列就能消除。挑战 200 个关卡，或在无尽模式里刷新自己的纪录。 | Drag blocks, fill rows and columns, and clear 200 relaxing puzzle levels. / 拖动方块，填满整行整列即可消除，200 个轻松解压的关卡等你来玩。 |
 | 完整说明 | 四段叙述：长条放哪的两种选择 → 200 关各有目标、提示和旋转 → 无尽模式 → 离线；含广告和可选内购 | 同英文的中文版 | 分条列表：200 关和新元素、不限时、无尽模式、五种道具、连消、签到/任务/三星宝箱、黏土画风、离线、15 种语言；激励视频自愿，去广告一次性购买 |
 
 **结论：可以直接用 listing.json 覆盖，不用保留后台写法。**
 - 另外 13 种语言都是从 listing.json 翻译的，en 和 zh 也用它，15 种语言说的才是同一件事。
-- 后台两段说法都没错，但没讲到木箱、薄冰、炸弹、星星方块和五种道具，也没讲签到、任务、三星宝箱。listing.json 写全了，每条我都对过代码：200 关都不限时，五种道具都在。
+- 后台两段说法都没讲到木箱、铁块、炸弹、星星方块、五种道具、定时炸弹和小院，也没讲签到、任务、三星宝箱；关卡数也已从 200 变成 230。listing.json 写全了，每条我都对过代码：200 关都不限时，五种道具都在。
 - 后台结尾那句 “The game includes ads and optional in-app purchases / 游戏内含广告和可选内购”，listing.json 用最后一段代替了：激励视频自愿，去广告一次性购买。商店页本身会显示“含广告”和“应用内购买”标签，不用再写一遍。
 - 两种语言的标题都改：英文 Block Spree: Puzzle Game，中文 Block Spree：方块消除（后台现在只有“方块消除”四个字）。
