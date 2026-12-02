@@ -276,6 +276,7 @@ const catalog: readonly string[] = [
   "No disponible ahora. Inténtalo más tarde",
   "Pago pendiente: lo recibirás al completarse",
   "No se pudo guardar ahora: tu compra llegará en breve",
+  "No se pudo guardar ahora: inténtalo de nuevo más tarde",
   "Restaurando compras…",
   "Gratis · Premio ×2",
   "Gratis · +1 vida",

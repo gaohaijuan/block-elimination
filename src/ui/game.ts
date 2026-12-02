@@ -3112,6 +3112,18 @@ export class GameApp {
     this.meta = meta;
     try { this.options.onMetaChange?.(meta); } catch { /* Storage must not interrupt play. */ }
   }
+  /**
+   * A reward or a coin spend that changes both the wallet and the meta (a claimed task or check-in, free coins, a
+   * stamina refill, the starter pack): the wallet is stored first, and the meta (what was claimed or bought) only once it
+   * is, so a wallet that storage refuses leaves both as they were and the reward can be claimed again (Codex review
+   * 12-01, #12: a task stayed claimed on disk while its coins were lost).
+   */
+  private commitReward(meta: MetaState, economy: EconomyState) {
+    const before = this.economy;
+    if (!this.saveEconomy(economy)) { this.economy = before; this.notify(tx('暂时无法保存,请稍后再试')); this.feedback('tick'); return false; }
+    this.saveMeta(meta);
+    return true;
+  }
   private refreshMeta() {
     const next = regenStamina(this.meta, Date.now());
     if (next !== this.meta) this.saveMeta(next);
@@ -3385,7 +3397,8 @@ export class GameApp {
       }
       const claimed = claimCheckin(this.meta, this.economy, Date.now(), id === 'claimDouble');
       if (!claimed) return;
-      this.saveMeta(claimed.meta); this.saveEconomy(claimed.economy); this.noteTask('checkin');
+      if (!this.commitReward(claimed.meta, claimed.economy)) return;
+      this.noteTask('checkin');
       if (id === 'claimDouble') this.rewardGranted('checkinDouble');
       this.sound.win(); this.feedback('win');
       this.notify(tx('签到成功:{0}', this.rewardText(CHECKIN_REWARDS[claimed.index], id === 'claimDouble' ? 2 : 1)));
@@ -3403,7 +3416,8 @@ export class GameApp {
     if (id === 'staminaBuy') {
       const done = refillStamina(this.meta, this.economy, now);
       if (!done) { this.notify(this.meta.stamina >= STAMINA_MAX ? tx('体力已经是满的') : tx('金币不足')); this.feedback('tick'); return; }
-      this.saveMeta(done.meta); this.saveEconomy(done.economy); this.sound.win(); this.notify(tx('体力已补满'));
+      if (!this.commitReward(done.meta, done.economy)) return;
+      this.sound.win(); this.notify(tx('体力已补满'));
       return;
     }
     if (id.startsWith('buy:')) {
@@ -3415,7 +3429,8 @@ export class GameApp {
     if (id === 'pack') {
       const done = buyPack(this.meta, this.economy, now);
       if (!done) { this.notify(this.meta.packBought ? tx('新手礼包已经买过了') : tx('金币不足')); this.feedback('tick'); return; }
-      this.saveMeta(done.meta); this.saveEconomy(done.economy); this.sound.win(); this.notify(tx('已购买新手礼包:{0}', this.rewardText(PACK_CONTENTS)));
+      if (!this.commitReward(done.meta, done.economy)) return;
+      this.sound.win(); this.notify(tx('已购买新手礼包:{0}', this.rewardText(PACK_CONTENTS)));
       return;
     }
     if (id === 'free') {
@@ -3425,7 +3440,7 @@ export class GameApp {
       this.rewardBusy = false;
       if (result !== 'completed') { this.notify(result === 'unavailable' ? tx('视频暂不可用') : tx('视频未看完,没有发放金币')); return; }
       const done = claimFreeCoins(this.meta, this.economy, Date.now());
-      if (done) { this.saveMeta(done.meta); this.saveEconomy(done.economy); this.rewardGranted('freeCoins'); this.sound.win(); this.notify(tx('金币 +{0}', FREE_COINS)); }
+      if (done && this.commitReward(done.meta, done.economy)) { this.rewardGranted('freeCoins'); this.sound.win(); this.notify(tx('金币 +{0}', FREE_COINS)); }
     }
   }
   /** A task row's buttons: claim its coins when done (×3 after a rewarded video), otherwise go where it can be played. */
@@ -3443,7 +3458,7 @@ export class GameApp {
       const claimed = claimTask(this.tasksToday(), index);
       if (!claimed) return;
       const times = triple ? TASK_VIDEO_TIMES : 1, paid = applyReward(this.meta, this.economy, { coins: claimed.coins }, Date.now(), times);
-      this.saveMeta({ ...paid.meta, tasks: claimed.day }); this.saveEconomy(paid.economy);
+      if (!this.commitReward({ ...paid.meta, tasks: claimed.day }, paid.economy)) return;
       if (triple) this.rewardGranted('taskTriple');
       this.sound.win(); this.feedback('win'); this.notify(tx('金币 +{0}', claimed.coins * times)); return;
     }

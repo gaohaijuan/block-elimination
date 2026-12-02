@@ -276,6 +276,7 @@ const catalog: readonly string[] = [
   "Şu an alınamıyor. Daha sonra dene",
   "Ödeme bekliyor: tamamlanınca gelecek",
   "Şu an kaydedilemedi: satın alımın birazdan gelecek",
+  "Şu an kaydedilemedi: daha sonra tekrar dene",
   "Satın alımlar geri yükleniyor…",
   "Ücretsiz · 2× ödül",
   "Ücretsiz · +1 can",

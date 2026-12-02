@@ -174,6 +174,19 @@ try {
   assert.equal(await coins(), before, 'no video: nothing paid');
   assert.match(await a.g(() => window.__game.toast.text), /视频暂不可用/);
   assert.deepEqual(await a.g(() => window.__ads), ['taskTriple', 'taskTriple', 'taskTriple']);
+  // Storage refuses the wallet: the claim is not stored either, so the coins can be claimed again once it works (Codex
+  // review 12-01, #12: the task was stored as claimed and its 60 coins lost).
+  await a.g(() => {
+    window.__adAnswer = 'completed';
+    const real = Storage.prototype.setItem; window.__realSetItem = real;
+    Storage.prototype.setItem = function (key, value) { if (key === 'wood-blocks.economy.v1') throw new DOMException('full', 'QuotaExceededError'); return real.call(this, key, value); };
+  });
+  await a.tap('taskTriple:1'); await a.page.waitForTimeout(100);
+  await a.g(() => { Storage.prototype.setItem = window.__realSetItem; });
+  assert.equal(await coins(), before, 'nothing paid that could not be stored');
+  assert.match(await a.g(() => window.__game.toast.text), /暂时无法保存/);
+  assert.equal((await a.day()).claimed[1], false, 'not claimed in memory');
+  assert.equal(JSON.parse(await a.g(() => localStorage.getItem('wood-blocks.meta.v1'))).tasks.claimed[1], false, 'nor on disk');
   await a.tap('task:1');
   assert.equal(await coins(), before + 20, 'plain Claim pays 20');
   assert.equal(await claimAll(a), 60, 'the other three, 20 each');
