@@ -1409,6 +1409,9 @@ export class GameApp {
       const next = consumeInventory(this.economy, 'refresh'); if (!next) return; this.saveEconomy(next); this.noteTask('booster');
     }
     this.state = effect!.state; this.powerUses[kind]++; this.rotationMode = false; this.rotationOriginals = null;
+    // Saved at once, like the extra slot: a revive paid for with a video (and a refresh's item) survives the app being
+    // closed before the next move (Codex review 12-01, #11).
+    this.saveRun();
     if (kind === 'revive') this.rewardGranted('revive');
     this.pointerCancel(); this.selected = -1; this.hint = null; this.overlay = null; this.powerMessage = ''; this.resultAt = 0; this.pop.at = 0;
     this.flash = effect!.cleared; this.flashAt = Date.now();
