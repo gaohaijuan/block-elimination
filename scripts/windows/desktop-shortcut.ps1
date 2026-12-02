@@ -1,11 +1,12 @@
-# Desktop trial shortcut for 方块消除 (run on Windows when a package carries player-visible changes).
+﻿# Desktop trial shortcut for 方块消除 (run on Windows when a package carries player-visible changes).
 # Points the existing shortcut 「方块消除 <Old>」 at the new build, renames it to 「方块消除 <New>」 and always uses the
-# App icon C:\work\block-builds\blockspree.ico (S2 since 1.1.9, user 2026-12-01). Touches no other shortcut and opens no window.
+# App icon C:\work\block-builds\blockspree.ico (icon A since 1.4.5, owner 2026-12-02). Touches no other shortcut and opens no window.
 # Usage: powershell -File desktop-shortcut.ps1 -Old 0.8.4 -New 1.2.0
+# Saved as UTF-8 with a BOM: Windows PowerShell 5 reads a file without one as ANSI and garbles the Chinese names.
 param([Parameter(Mandatory)][string]$Old, [Parameter(Mandatory)][string]$New)
 $ErrorActionPreference = 'Stop'
 $icon = 'C:\work\block-builds\blockspree.ico'
-if (-not (Test-Path $icon)) { throw "icon missing: $icon (make it from C:\work\block-spree-store-upload\icon_512_s2.png, sizes 16-256)" }
+if (-not (Test-Path $icon)) { throw "icon missing: $icon (make it from store/icon/icon_1024.png, sizes 16-256)" }
 $desktop = [Environment]::GetFolderPath('Desktop')
 $oldLink = Join-Path $desktop "方块消除 $Old.lnk"; $newLink = Join-Path $desktop "方块消除 $New.lnk"
 if (-not (Test-Path $oldLink)) { throw "old shortcut missing: $oldLink" }
