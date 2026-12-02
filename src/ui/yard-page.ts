@@ -101,7 +101,9 @@ export class YardPage {
     if (id.startsWith('item:')) {
       const item = id.slice(5) as YardItem;
       if (!YARD_ITEMS.some(d => d.id === item)) return null;
-      this.item = item; this.preview = this.state.placed[item] ?? null;
+      // The style in use, or for an item not in yet its first style, previewed at once with its buy button (Codex QA
+      // 12-02: with nothing chosen the grey button read 「已拥有」).
+      this.item = item; this.preview = this.state.placed[item] ?? itemDef(item).styles[0];
       return { kind: 'sound', sound: 'button' };
     }
     if (id.startsWith('style:') && this.item) {

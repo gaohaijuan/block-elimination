@@ -74,7 +74,8 @@ try {
   const whole = await page.evaluate(() => window.__game.yardPage.cam.k), stamina0 = await page.evaluate(() => window.__game.meta.stamina);
   await tap(page, 'yard:item:tea');
   y = await yard(page);
-  assert.equal(y.item, 'tea'); assert.equal(y.preview, null);
+  assert.equal(y.item, 'tea'); assert.equal(y.preview, 'a', 'an item not in yet: its first style previewed at once');
+  assert.ok(await has(page, 'yard:buy'), 'with its buy button');
   for (const style of ['a', 'b', 'c']) assert.ok(await has(page, `yard:style:${style}`));
   await settle(page);
   const close = await page.evaluate(() => window.__game.yardPage.cam.k);
