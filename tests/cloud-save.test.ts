@@ -1,9 +1,11 @@
 import test from 'node:test';
+import { createLevel, placePiece } from '../src/core/game.ts';
+import { LEVELS } from '../src/core/levels.ts';
 import assert from 'node:assert/strict';
 import { CAMPAIGN_STORAGE_KEY, sanitizeCampaign } from '../src/services/campaign.ts';
 import { ECONOMY_STORAGE_KEY, sanitizeEconomy } from '../src/services/economy.ts';
 import { closePurchase, grantPurchase, reopenPurchase } from '../src/services/purchases.ts';
-import { BEST_SCORE_KEY, createCloudSync, decide, isFresh, progressOf, readCopy, settleConflict, withLedger, type CloudCopy, type CloudPlugin, type Saves } from '../src/services/cloud-save.ts';
+import { BEST_SCORE_KEY, RUN_KEY, createCloudSync, decide, isFresh, progressOf, readCopy, runConflict, settleConflict, withLedger, type CloudCopy, type CloudPlugin, type Saves } from '../src/services/cloud-save.ts';
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `level-${String(i + 1).padStart(2, '0')}`);
 const saves = (levels: number, coins = 0, best = 0): Saves => ({
@@ -552,4 +554,36 @@ test('801 granted an order, a later version consumed it, then a backup from befo
   const named = reopenPurchase(noAds, 'na', 'no_ads', false)!;
   assert.equal(named.purchases.open, undefined);
   assert.equal(named.purchases.products?.['na'], 'no_ads');
+});
+
+test('a level under way counts: another phone\'s board is never written over unasked, and a first board is worth uploading (Codex review 12-01, #8)', () => {
+  /** A run of `levelIndex` with `moves` pieces placed. */
+  const runAt = (levelIndex: number, moves: number, runId: string) => {
+    let state = createLevel(LEVELS[levelIndex].id);
+    for (let i = 0; i < moves; i++) {
+      let placed: ReturnType<typeof placePiece> = null;
+      for (let p = 0; p < state.pieces.length && !placed; p++) for (let y = 0; y < 8 && !placed; y++) for (let x = 0; x < 8 && !placed; x++) placed = placePiece(state, p, x, y);
+      assert.ok(placed); state = placed!.state;
+    }
+    return JSON.stringify({ v: 1, state, uses: { refresh: 0, rotate: 0, revive: 0 }, grants: { refresh: 3, rotate: 3 }, runId });
+  };
+  // Both phones cleared level 1 with 50 coins; B placed a piece on level 2 and synced; A has no board.
+  const a = withWallet(1, 50), b: Saves = { ...withWallet(1, 50), [RUN_KEY]: runAt(1, 1, 'run-B') };
+  assert.ok(progressOf(b) > progressOf(a), 'the board under way is further');
+  const cloudB = { v: 1 as const, at: 2, dev: 'B', saves: b };
+  assert.equal(decide(a, cloudB, 'A'), 'offer', 'A asks instead of writing over B\'s level 2');
+  // A on another board of the same level (another run), even with more moves: asked too.
+  const a2: Saves = { ...a, [RUN_KEY]: runAt(1, 2, 'run-A') };
+  assert.equal(runConflict(a2, cloudB, 'A'), true);
+  assert.equal(decide(a2, cloudB, 'A'), 'offer');
+  // The same run further along here (B's board restored on A, then played on): uploaded.
+  const same: Saves = { ...a, [RUN_KEY]: runAt(1, 2, 'run-B') };
+  assert.equal(decide(same, cloudB, 'A'), 'upload');
+  // A board from fewer levels cleared is an old one; this phone's own copy is its history.
+  assert.equal(decide(withWallet(2, 50), cloudB, 'A'), 'upload');
+  assert.equal(decide(a2, { ...cloudB, dev: 'A' }, 'A'), 'upload');
+  // Nothing cleared, the starting wallet, one piece placed on level 1: not a new install; uploaded to an empty cloud.
+  const first: Saves = { [ECONOMY_STORAGE_KEY]: JSON.stringify(sanitizeEconomy(null)), [RUN_KEY]: runAt(0, 1, 'run-1') };
+  assert.equal(isFresh(first), false);
+  assert.equal(decide(first, null), 'upload');
 });

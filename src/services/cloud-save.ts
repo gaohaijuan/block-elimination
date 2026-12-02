@@ -7,6 +7,7 @@
 import { CAMPAIGN_STORAGE_KEY, sanitizeCampaign } from './campaign.ts';
 import { ECONOMY_STORAGE_KEY, ledgerProducts, mayHaveTrimmed, sanitizeEconomy, trimLedger } from './economy.ts';
 import { closePurchase, grantPurchase } from './purchases.ts';
+import { sanitizeRun } from './run.ts';
 
 /** The saves that are the player's progress (the free preview sets the same ones aside). Settings are not among them. */
 export const BEST_SCORE_KEY = 'wood-blocks.best.v1';
@@ -23,13 +24,21 @@ export type CloudCopy = { v: 1; at: number; dev?: string; ledger?: 2; saves: Sav
 
 const parse = (raw: string | null | undefined) => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
 
-/** Levels cleared, then stars, then best score, as one number (Play Games keeps the higher saved game between phones). */
+/** The level under way in a save (src/services/run.ts), or null. */
+const runOf = (saves: Saves) => sanitizeRun(saves[RUN_KEY] ?? null);
+const levelsOf = (saves: Saves) => sanitizeCampaign(saves[CAMPAIGN_STORAGE_KEY] ?? null).completed.length;
+/**
+ * Levels cleared, then stars, then best score, then the moves of the level under way, as one number (Play Games keeps
+ * it as the saved game's progress). The level under way counts (Codex review 12-01, #8: a phone with no board wrote over
+ * another phone's level 2 in progress without asking).
+ */
 export function progressOf(saves: Saves): number {
-  const completed = sanitizeCampaign(saves[CAMPAIGN_STORAGE_KEY] ?? null).completed.length;
+  const completed = levelsOf(saves);
   const economy = sanitizeEconomy(saves[ECONOMY_STORAGE_KEY] ?? null);
   const stars = Object.values(economy.levels).reduce((sum, level) => sum + (level.stars ?? 0), 0);
   const best = Number(saves[BEST_SCORE_KEY]) || 0;
-  return completed * 10_000_000 + Math.min(9_999, stars) * 1_000 + Math.min(999, Math.floor(best / 100));
+  const moves = runOf(saves)?.state.moves ?? 0;
+  return completed * 10_000_000_000 + Math.min(9_999, stars) * 1_000_000 + Math.min(999, Math.floor(best / 100)) * 1_000 + Math.min(999, Math.max(0, moves));
 }
 /** A new install's tools (economy.ts initialEconomy). */
 const STARTING_TOOLS = sanitizeEconomy(null).inventory;
@@ -45,6 +54,17 @@ export function isFresh(saves: Saves): boolean {
   const tools = (Object.keys(STARTING_TOOLS) as (keyof typeof STARTING_TOOLS)[]).some(kind => economy.inventory[kind] > STARTING_TOOLS[kind]);
   const orders = new Set([...bought.tokens, ...(bought.open ?? [])]).size;
   return progressOf(saves) === 0 && economy.coins === 0 && !tools && !bought.superPack && orders <= (bought.noAds ? 1 : 0);
+}
+/**
+ * The cloud holds a level under way that uploading would throw away: another install's copy (or one from before installs
+ * signed their copies) at the same number of levels cleared, whose board is not this phone's (another run, or none here).
+ * The player chooses (review #8). A board from fewer levels cleared is an old one; this phone's own copy is its history.
+ */
+export function runConflict(local: Saves, cloud: CloudCopy, device?: string): boolean {
+  if (device && cloud.dev === device) return false;
+  const theirs = runOf(cloud.saves);
+  if (!theirs || levelsOf(local) !== levelsOf(cloud.saves)) return false;
+  return runOf(local)?.runId !== theirs.runId;
 }
 /**
  * The cloud copy's saves to put on this phone, keeping this phone's purchase ledger too, so a restore can never let Play's
@@ -110,7 +130,8 @@ export function walletConflict(local: Saves, cloud: CloudCopy, device?: string):
 
 /**
  * The phone's saves against the cloud's: 'restore' a new install from the cloud without asking; 'offer' the cloud when
- * it has got further, or its wallet would be lost (walletConflict: the player sees both and chooses); 'upload' when the
+ * it has got further (a level under way counts), or its wallet or another phone's level under way would be lost
+ * (walletConflict, runConflict: the player sees both and chooses); 'upload' when the
  * phone is as far or further and differs; else 'none'. `device`: this install's name (CloudCopy.dev).
  */
 export function decide(local: Saves, cloud: CloudCopy | null, device?: string): 'restore' | 'offer' | 'upload' | 'none' {
@@ -118,7 +139,7 @@ export function decide(local: Saves, cloud: CloudCopy | null, device?: string): 
   if (!cloud || isFresh(cloud.saves)) return fresh ? 'none' : 'upload';
   if (fresh) return 'restore';
   if (same(local, cloud.saves)) return 'none';
-  return progressOf(cloud.saves) > progressOf(local) || walletConflict(local, cloud, device) ? 'offer' : 'upload';
+  return progressOf(cloud.saves) > progressOf(local) || walletConflict(local, cloud, device) || runConflict(local, cloud, device) ? 'offer' : 'upload';
 }
 
 /**
