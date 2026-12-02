@@ -114,6 +114,16 @@ try {
   assert.equal(await has(page, 'yard:buy'), false, 'no buy button when short (2400 > 400)');
   assert.ok(await has(page, 'yard:shop'));
   await shot(page, 'y3-short');
+  // 「前往」 opens the shop on the coin packs, and closing it comes back to the yard as it was (Codex QA 12-02).
+  await tap(page, 'yard:shop');
+  assert.deepEqual(await page.evaluate(() => [window.__game.overlay, window.__game.shopTab]), ['shop', 'coins'], 'the shop on the coins');
+  await tap(page, 'close');
+  y = await yard(page);
+  assert.equal(await page.evaluate(() => window.__game.overlay), 'yard', 'back to the yard');
+  assert.equal(y.item, 'tea'); assert.equal(y.preview, 'a', 'its drawer and preview kept');
+  await tap(page, 'yard:shop');
+  await page.evaluate(() => window.__game.back());
+  assert.equal(await page.evaluate(() => window.__game.overlay), 'yard', 'the back key too');
   await page.evaluate(() => { const g = window.__game; g.saveEconomy({ ...g.economy, coins: 3000 }); });
   await tap(page, 'yard:style:a'); await tap(page, 'yard:buy');
   y = await yard(page);

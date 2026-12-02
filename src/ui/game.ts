@@ -325,6 +325,8 @@ export class GameApp {
   /** The yard is in the app and web builds; the mini game does not carry its art yet (docs/YARD.md). */
   private get yardOn() { return !this.artPacks; }
   private yardArtAsked = false;
+  /** The shop was opened from the yard (not enough coins): it opens on the coins and closes back to the yard. */
+  private shopFromYard = false;
   private pagesBase = 'assets/pages/';
   private artPacks = false;
   /** Difficulty tuner (test builds): chosen versions, the level on screen and a running bot demo. */
@@ -517,6 +519,7 @@ export class GameApp {
     this.pointerCancel();
     if (o === 'shop' && this.previewAsk) this.previewAsk = false;
     else if (o === 'language') this.overlay = 'homeSettings';
+    else if (o === 'shop' && this.shopFromYard) this.closeShopToYard();
     else if (o === 'checkin' || o === 'stamina' || o === 'shop' || o === 'homeSettings' || o === 'tuner') this.overlay = null;
     else if (o === 'adDiag') this.overlay = 'homeSettings';
     else if (o === 'yard') { if (this.yardPage.back()) this.overlay = null; }
@@ -3198,7 +3201,12 @@ export class GameApp {
   /** `from`: where the shop was opened (shop_open source): the yard's 'not enough coins', else the home or game screen. */
   private openPage(overlay: 'checkin' | 'stamina' | 'shop' | 'tasks' | 'homeSettings' | 'language' | 'tuner' | 'adDiag', from?: string) {
     this.stopRotation(); this.pointerCancel(); this.overlay = overlay; this.toast.at = 0;
-    if (overlay === 'shop') { this.refreshStore(); this.track('shop_open', { source: from ?? this.screen }); this.shopScroll = 0; }
+    if (overlay === 'shop') {
+      this.refreshStore(); this.track('shop_open', { source: from ?? this.screen }); this.shopScroll = 0;
+      // From the yard's 「前往」: straight to the coin packs, and back to the yard after (Codex QA 12-02).
+      this.shopFromYard = from === 'yard';
+      if (this.shopFromYard) this.shopTab = 'coins';
+    }
     // Checked in today before the check-in task was counted (an update during the day): it counts now.
     if (overlay === 'tasks' && checkinStatus(this.meta, Date.now()).claimedToday) this.noteTask('checkin');
     this.invalidate();
@@ -3400,6 +3408,7 @@ export class GameApp {
   private async pageAction(id: string) {
     const now = Date.now();
     if (id === 'close' && this.overlay === 'yard') { if (this.yardPage.back()) this.overlay = null; this.invalidate(); return; }
+    if (id === 'close' && this.overlay === 'shop' && this.shopFromYard) { this.closeShopToYard(); this.invalidate(); return; }
     if (id === 'close') { this.overlay = this.overlay === 'language' ? 'homeSettings' : null; this.invalidate(); return; }
     if (id === 'yard') { this.openYard(); return; }
     if (id.startsWith('yard:')) { this.yardAction(id.slice(5)); return; }
@@ -3979,6 +3988,11 @@ export class GameApp {
     this.yardPage.bind(this.economy.yard ?? emptyYard(), this.economy.coins);
     this.yardPage.open();
     this.invalidate();
+  }
+  /** Back from the shop to the yard as it was (its drawer and preview kept), with the coins the shop may have added. */
+  private closeShopToYard() {
+    this.shopFromYard = false; this.overlay = 'yard';
+    this.yardPage.bind(this.economy.yard ?? emptyYard(), this.economy.coins);
   }
   private yardAction(id: string) {
     // The page works on the player's own yard and coins; what a tap changed is saved in one write (docs/YARD.md §5).
