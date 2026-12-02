@@ -198,3 +198,45 @@ test('debug region and simulated failures apply only in test builds; restart can
     assert.deepEqual(ad3.calls, []);
   }
 });
+
+test('reward events count only for the ad shown: a late reward for an earlier ad never pays the next one; a missing dismissal never leaves it busy (Codex review 12-01, pending item)', async () => {
+  const listeners = new Map<string, Set<() => void>>();
+  const emit = (event: string) => { for (const fn of [...(listeners.get(event) ?? [])]) fn(); };
+  let loading: (() => void) | null = null, onShow: () => void = () => {};
+  const plugin = {
+    async initialize() {},
+    prepareRewardVideoAd: () => new Promise<void>(resolve => { loading = resolve; }),
+    showRewardVideoAd: () => { onShow(); return new Promise(() => {}); },
+    addListener: (event: string, fn: () => void) => { if (!listeners.has(event)) listeners.set(event, new Set()); listeners.get(event)!.add(fn); return { remove() { listeners.get(event)!.delete(fn); } }; },
+  };
+  const count = () => [...listeners.values()].reduce((n, set) => n + set.size, 0);
+  const session = createAdMobSession(plugin as any, fakeConsent().consent, true);
+  const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+  const loaded = async () => { while (!loading) await wait(1); const go = loading; loading = null; go(); };
+  // A reward reported 700 ms after the dismissal still pays the ad it belongs to.
+  const late = createAdMobRewarded(plugin as any, 'unit', true, session);
+  onShow = () => { setTimeout(() => emit('onRewardedVideoAdDismissed'), 5); setTimeout(() => emit('onRewardedVideoAdReward'), 705); };
+  let pending = late.request('taskTriple'); await loaded();
+  assert.equal(await pending, 'completed');
+  // A: dismissed, its reward comes only after the window (cancelled). B loads meanwhile and hears A's reward, then B is
+  // closed early: B pays nothing.
+  const gateway = createAdMobRewarded(plugin as any, 'unit', true, session, undefined, { lateMs: 30 });
+  onShow = () => setTimeout(() => emit('onRewardedVideoAdDismissed'), 5);
+  pending = gateway.request('taskTriple'); await loaded();
+  assert.equal(await pending, 'cancelled', 'A: no reward in time');
+  pending = gateway.request('hint');
+  while (!loading) await wait(1);
+  emit('onRewardedVideoAdReward'); // A's reward, late, while B loads.
+  await loaded();
+  assert.equal(await pending, 'cancelled', 'B closed early is not paid A\'s reward');
+  assert.equal(count(), 0);
+  // Rewarded, and the dismissal never comes: completed after a while, listeners gone, the next request not busy.
+  const lost = createAdMobRewarded(plugin as any, 'unit', true, session, undefined, { noDismissMs: 40 });
+  onShow = () => setTimeout(() => emit('onRewardedVideoAdReward'), 5);
+  pending = lost.request('stamina'); await loaded();
+  assert.equal(await pending, 'completed');
+  assert.equal(count(), 0, 'no listener left behind');
+  onShow = () => setTimeout(() => { emit('onRewardedVideoAdReward'); emit('onRewardedVideoAdDismissed'); }, 5);
+  pending = lost.request('stamina'); await loaded();
+  assert.equal(await pending, 'completed', 'the next request runs, not busy');
+});

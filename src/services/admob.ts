@@ -8,8 +8,13 @@ import type { RewardedGateway, RewardPlacement, RewardResult } from './rewarded'
 import type { AdTreatment, Eligibility } from './ad-eligibility';
 
 const LOAD_TIMEOUT_MS = 30_000;
-/** A reward an ad network reports just after the dismissal still counts within this long. */
-const LATE_REWARD_MS = 400;
+/**
+ * A reward an ad network reports just after the dismissal still counts within this long (Codex review 12-01: one came
+ * 700 ms after; 400 judged a watched video cancelled).
+ */
+const LATE_REWARD_MS = 1500;
+/** Rewarded but the dismissal never came: settled as completed after this long, not left busy for good. */
+const NO_DISMISS_MS = 30_000;
 
 type Handle = { remove(): Promise<void> | void };
 type AdMobPlugin = {
@@ -214,7 +219,8 @@ export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin |
   };
 }
 
-export function createAdMobRewarded(plugin: AdMobPlugin, unitId: string, testing: boolean, session: AdMobSession, log: (step: string) => void = () => undefined): RewardedGateway {
+export function createAdMobRewarded(plugin: AdMobPlugin, unitId: string, testing: boolean, session: AdMobSession, log: (step: string) => void = () => undefined, timing: { lateMs?: number; noDismissMs?: number } = {}): RewardedGateway {
+  const lateMs = timing.lateMs ?? LATE_REWARD_MS, noDismissMs = timing.noDismissMs ?? NO_DISMISS_MS;
   let active = false, disposed = false;
 
   async function request(placement: RewardPlacement): Promise<RewardResult> {
@@ -226,18 +232,28 @@ export function createAdMobRewarded(plugin: AdMobPlugin, unitId: string, testing
       // No consent, no request: the player is told the video is unavailable.
       if (!await session.start().then(() => true, () => false)) { log(`rewarded ${placement}: skipped, ads not allowed`); return 'unavailable'; }
       log(`rewarded ${placement}: load`);
-      let rewarded = false, dismissed = false, settle: (result: RewardResult) => void = () => {};
-      const done = new Promise<RewardResult>(resolve => { settle = resolve; });
-      const reward = () => { rewarded = true; if (dismissed) settle('completed'); };
+      let rewarded = false, dismissed = false, shown = false, settle: (result: RewardResult) => void = () => {};
+      const timers: ReturnType<typeof setTimeout>[] = [];
+      const done = new Promise<RewardResult>(resolve => { settle = resolve; }).finally(() => timers.forEach(clearTimeout));
+      // Events count only once this request's ad is shown: the listeners are global, and a reward (or dismissal) reported
+      // late for an earlier ad must not pay this one (Codex review 12-01, pending item: B, closed early, was paid A's late
+      // reward that arrived while B loaded).
+      const reward = () => {
+        if (!shown || rewarded) return;
+        rewarded = true;
+        if (dismissed) settle('completed');
+        else timers.push(setTimeout(() => settle('completed'), noDismissMs));
+      };
       // All three listen before the ad loads. The dismissal settles a shown ad; without the reward yet it waits a moment
       // for one reported late.
       await Promise.all([
         listen(plugin, handles, 'onRewardedVideoAdReward', reward),
         listen(plugin, handles, 'onRewardedVideoAdDismissed', () => {
+          if (!shown || dismissed) return;
           dismissed = true;
-          if (rewarded) settle('completed'); else setTimeout(() => settle(rewarded ? 'completed' : 'cancelled'), LATE_REWARD_MS);
+          if (rewarded) settle('completed'); else timers.push(setTimeout(() => settle(rewarded ? 'completed' : 'cancelled'), lateMs));
         }),
-        listen(plugin, handles, 'onRewardedVideoAdFailedToShow', () => settle('error')),
+        listen(plugin, handles, 'onRewardedVideoAdFailedToShow', () => { if (shown) settle('error'); }),
       ]);
       const generation = session.generation();
       const loaded = await Promise.race([
@@ -248,6 +264,7 @@ export function createAdMobRewarded(plugin: AdMobPlugin, unitId: string, testing
       // The age or country answer changed while it loaded: not shown.
       if (generation !== session.generation() || !session.allowed()) { log(`rewarded ${placement}: dropped, eligibility changed`); return 'unavailable'; }
       log(`rewarded ${placement}: show`);
+      shown = true;
       // The show promise resolves on the reward and rejects when the ad cannot open; dismissal settles a shown ad.
       plugin.showRewardVideoAd().then(reward, () => settle('error'));
       const result = await done;
