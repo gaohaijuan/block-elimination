@@ -49,10 +49,10 @@ const DONE_MS = 2300, REWARD_MS = 2400;
 const ZOOM = 1.8;
 const CRUMBS = ['#d9a27e', '#c98a64', '#e8c19e', '#b97a56'], CONFETTI = ['#e8604c', '#f2b33d', '#6cc06c', '#4f8fe0', '#a46ad6', '#fff4df'];
 type Bit = { x: number; y: number; vx: number; vy: number; size: number; color: string; star: boolean; spin: number };
-/** The "+" plaque and the price tag under it (logical size on the page). */
-const PLUS = 40, TAG = { w: 64, h: 31 };
-/** Where the price sits on the tag art (left, top, width, height as parts of the tag). */
-const TAG_FACE = [.1, .3, .8, .55] as const;
+/** The "+" plaque and the price tag under it (logical size on the page; owner 12-02: bigger, the old tag was hard to read). */
+const PLUS = 50, TAG = { w: 88, h: 50 };
+/** Where the coin and price sit on the tag art (left, top, width, height as parts of the tag): the plank under the cords. */
+const TAG_FACE = [.08, .34, .84, .54] as const;
 type Camera = { cx: number; cy: number; k: number };
 const ease = (t: number) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
 const spring = (t: number) => (t < 1 ? 1 - Math.pow(1 - t, 3) * Math.cos(t * Math.PI * 1.5) : 1);
@@ -218,14 +218,16 @@ export class YardPage {
         const [bx, by, bw, bh] = itemBox(def.id), area = { x: sx(bx), y: sy(by), w: bw * cam.k, h: bh * cam.k };
         if (this.state.placed[def.id]) { h.hit(`yard:item:${def.id}`, area); continue; }
         const x = area.x + area.w / 2, y = area.y + area.h / 2 - TAG.h / 2;
-        const r = { x: x - PLUS / 2, y: y - PLUS / 2, w: PLUS, h: PLUS + TAG.h - 6 }, id = `yard:item:${def.id}`;
+        const r = { x: x - PLUS / 2, y: y - PLUS / 2, w: PLUS, h: PLUS + TAG.h - 10 }, id = `yard:item:${def.id}`;
         h.hit(id, this.pad(r, 48));
         c.save(); h.press(id, r);
         art.draw(c, 'yard_slot_plus', x - PLUS / 2, y - PLUS / 2, PLUS, PLUS);
-        const tag = { x: x - TAG.w / 2, y: y + PLUS / 2 - 8, w: TAG.w, h: TAG.h };
+        const tag = { x: x - TAG.w / 2, y: y + PLUS / 2 - 10, w: TAG.w, h: TAG.h };
         art.draw(c, 'yard_slot_tag', tag.x, tag.y, tag.w, tag.h);
+        // The coin and the price as one group in the middle of the plank (owner 12-02: the coin used to be part of the
+        // tag art and 4-digit prices ran into it).
         const [fx, fy, fw, fh] = TAG_FACE;
-        h.text(String(def.price), tag.x + (fx + fw / 2) * tag.w, tag.y + (fy + fh / 2) * tag.h, 12, INK, 'center', 800, fw * tag.w);
+        h.row(tag.x + (fx + fw / 2) * tag.w, tag.y + (fy + fh / 2) * tag.h, [{ icon: 'icon_coin', w: 19, h: 19 }, { lines: [{ text: String(def.price), size: 17, color: INK }] }], fw * tag.w - 6, 3);
         c.restore();
       }
     }
@@ -273,19 +275,23 @@ export class YardPage {
     return { x: r.x + (r.w - w) / 2, y: r.y + (r.h - ht) / 2, w, h: ht };
   }
 
-  /** Back, coins, 「我的小院」 between leaf tufts (the item's name while its drawer is open) and how many are in. */
+  /**
+   * Back; 「我的小院」 between leaf tufts (the item's name while its drawer is open); under it the coins, then how many
+   * are in, all on the page's middle line (owner 12-02: the coins move under the title, the count under the coins).
+   */
   private drawHeader(h: YardHost, base: number) {
     const c = h.ctx, art = h.art;
     h.backButton();
-    const coins = { x: 262, y: base + 9, w: 116, h: 40 };
-    if (!art.nine(c, 'chip', coins.x, coins.y, coins.w, coins.h)) { c.fillStyle = '#fbe7d4'; c.fillRect(coins.x, coins.y, coins.w, coins.h); }
-    h.row(coins.x + coins.w / 2, art.faceMiddle('chip', coins.y, coins.w, coins.h), [{ icon: 'icon_coin', w: 30, h: 30 }, { lines: [{ text: String(this.coins), size: 20, color: INK }] }], coins.w - 14, 6);
-    const plate = { x: 81, y: base + 46, w: 228, h: 44 };
+    // The title on the back button's line (its middle is base + 30), so the coins and the count fit above the yard.
+    const plate = { x: 91, y: base + 8, w: 208, h: 44 };
     art.fit(c, 'plaque_leaf_l', plate.x - 6, plate.y + plate.h / 2 + 2, 38, 40);
     art.fit(c, 'plaque_leaf_r', plate.x + plate.w + 6, plate.y + plate.h / 2 + 2, 38, 40);
     art.nine(c, 'chip', plate.x, plate.y, plate.w, plate.h);
     h.text(this.item ? tx(itemDef(this.item).name) : tx('我的小院'), 195, art.faceMiddle('chip', plate.y, plate.w, plate.h), 22, INK, 'center', 800, plate.w - 40);
-    h.text(tx('已装修 {0}/{1}', placedCount(this.state), YARD_ITEMS.length), 195, base + 112, 16, INK, 'center', 800, 220);
+    const coins = { x: 195 - 66, y: plate.y + plate.h + 6, w: 132, h: 40 };
+    if (!art.nine(c, 'chip', coins.x, coins.y, coins.w, coins.h)) { c.fillStyle = '#fbe7d4'; c.fillRect(coins.x, coins.y, coins.w, coins.h); }
+    h.row(195, art.faceMiddle('chip', coins.y, coins.w, coins.h), [{ icon: 'icon_coin', w: 28, h: 28 }, { lines: [{ text: String(this.coins), size: 20, color: INK }] }], coins.w - 24, 6);
+    h.text(tx('已装修 {0}/{1}', placedCount(this.state), YARD_ITEMS.length), 195, coins.y + coins.h + 14, 16, INK, 'center', 800, 220);
   }
 
   /** The drawer: the item's style cards (art, then price, owned or in use), and buy (cream) or not enough coins. */

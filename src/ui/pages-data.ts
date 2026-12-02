@@ -217,7 +217,7 @@ export const PAGE_SPRITES = {
   sign_chapter: { file: 'sign_chapter.png', w: 881, h: 150, insets: [179, 38, 179, 42] },
   title_rank_en: { file: 'title_rank_en.png', w: 573, h: 234 },
   yard_slot_plus: { file: 'yard_slot_plus.png', w: 126, h: 128 },
-  yard_slot_tag: { file: 'yard_slot_tag.png', w: 192, h: 109 },
+  yard_slot_tag: { file: 'yard_slot_tag.png', w: 264, h: 149 },
   yard_badge_owned: { file: 'yard_badge_owned.png', w: 84, h: 85 },
   yard_drawer: { file: 'yard_drawer.png', w: 839, h: 362, insets: [83, 78, 83, 78], d: 2 },
   yard_card: { file: 'yard_card.png', w: 318, h: 330, insets: [62, 65, 62, 65] },

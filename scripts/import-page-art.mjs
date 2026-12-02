@@ -14,6 +14,8 @@ const art = process.env.ART_ROOT || '/home/dev/block-art';
 const out = path.join(root, 'assets/pages');
 const DENSITY = 3;
 const OPAQUE = new Set(['bg', 'bg_game', 'map_tile']);
+/** Sprites whose left half is replaced by their right half mirrored (see the price tag below). */
+const MIRROR_LEFT = new Set(['yard_slot_tag']);
 
 // B「软陶黏土」slices (user approved the 20 B pages 2026-11-25; tasks block-b-slices-ui / block-b-slices-game).
 // [runtime name, source file in the delivery, max logical display width, height]. Nine-slice insets and the
@@ -134,7 +136,7 @@ SPRITES.push({ name: 'title_rank_en', rel: 'i18n/en/title_rank.png', w: 190, h: 
 // The camera comes up to 1.8 times the whole-yard fit (390 logical px across 1024), so they keep their full size.
 const Y1 = 'yard/slices1', Y2R = 'yard2/runtime', YARD_K = 390 / 1024 * 1.8;
 const YARD_UI = [
-  ['yard_slot_plus', `${Y1}/slot_plus.png`, 42, 42], ['yard_slot_tag', `${Y1}/slot_tag.png`, 64, 32],
+  ['yard_slot_plus', `${Y1}/slot_plus.png`, 42, 42], ['yard_slot_tag', `${Y1}/slot_tag.png`, 88, 44],
   ['yard_badge_owned', `${Y1}/badge_owned.png`, 28, 28],
 ];
 // Nine-slice: [name, source, logical height the corners are drawn for]; insets from the delivery's slices.json.
@@ -205,6 +207,9 @@ for (const { name, rel, w: dw, h: dh, insets, legacy, density = DENSITY } of SPR
     const raw = await img.ensureAlpha().raw().toBuffer();
     // Only the earlier cut-outs carry the dark rim; the B slices are clean.
     if (legacy) defringe(raw, w, h, /^(icon_|medal_)/.test(name) ? 2 : 0);
+    // The price tag's left half carries a baked coin that long prices ran into (owner 12-02): its right half,
+    // mirrored, makes a plain plank (the two cords sit almost symmetric); the page draws the coin with the number.
+    if (MIRROR_LEFT.has(name)) for (let y = 0; y < h; y++) for (let x = 0; x < w >> 1; x++) raw.copy(raw, (y * w + x) * 4, (y * w + w - 1 - x) * 4, (y * w + w - x) * 4);
     img = sharp(raw, { raw: { width: w, height: h, channels: 4 } }).png({ palette: true, quality: 92, effort: 10 });
   }
   await img.toFile(path.join(out, file));
