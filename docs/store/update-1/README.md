@@ -6,7 +6,7 @@
 
 | 材料 | 位置 | 状态 |
 |---|---|---|
-| AAB、SHA-256、versionCode | 未签名 AAB 1.4.5(10405)SHA-256 4adb082f2de899d8a3e652c25b3abf109d2df736cc09481bead8225f341539b6(QA APK acd09c8b…),核包 AAB 20 项 + APK 14 项全过，在 `C:\work\block-qa\1.4.5\` 和桌面「方块消除 安卓包 1.4.5」;签名后放 `C:\work\block-signed\1.4.5\` | **12-02 已出包**;红米抽样(Codex)通过后签名 |
+| AAB、SHA-256、versionCode | **已签名** `C:\work\block-signed\1.4.5\BlockSpree-1.4.5-10405-release-signed.aab`,1.4.5(10405),SHA-256 63fcbdb745c44a9c38e4005d816abd234afc5f4509fc50f89cebd5cc1edee765,26,265,155 字节，上传证书指纹一致(sign-release.ps1 match);未签名 4adb082f…、QA APK acd09c8b…,核包 AAB 20 + APK 14 全过 | **12-02 好了**(Codex 回归 1.4.4 全过;红米 12-02 真机差异抽测过：新图标、年龄题和返回键、测试激励视频发奖、振动、隐私链接跳浏览器并能返回、前后台续局、小院加载、返回键) |
 | 版本说明(中英) | 本文第 1 节 | 好了 |
 | 隐私政策新稿 | `store/privacy/next/privacy-{en,zh}.html`(1.4.2 稿:年龄段、儿童、只剩激励视频、统计、**崩溃上报**、小院统计、退款收回去广告) | 写好未上线,送审当天部署到官网,地址不变(第 2 节) |
 | 数据安全 | `data-safety.csv` + 第 3 节 | 好了(比现在后台**新增「崩溃日志」**一类) |
