@@ -24,7 +24,7 @@
 
 ## 3. 执行顺序
 1. 启动:广告 SDK 一点不跑(清单 `tools:node="remove"` 去掉 `MobileAdsInitProvider` 和三个 `ACCESS_ADSERVICES_*` 权限)。没答年龄就到此为止。
-2. 答了年龄:马上开始(不用等下次启动)。儿童:UMP 更新带 TFUA → 设 CHILD + G → 初始化(带 `maxAdContentRating: General`)→ 再设一次。成人:UMP 更新 → 需要时弹同意表 → `canRequestAds` 才继续 → 设 T → 初始化(`Teen`)→ 再设一次。
+2. 答了年龄:马上开始(不用等下次启动)。儿童:UMP 更新带 TFUA(更新失败又没有放行的旧状态就停,下次再试)→ 设 CHILD + G → 初始化。成人:UMP 更新 → 需要时弹同意表 → `canRequestAds` 才继续 → 设 T → 初始化。初始化走自己的 `AdConsentPlugin.initialize`:同一次原生调用里先设好待遇和素材上限再 `MobileAds.initialize`,之后读回核对;**不用 AdMob 插件的 `initialize`**,它会在启动 SDK 前用一份新配置整个替换掉(没有 CHILD)(1.2.5 起,Codex 复审 12-01 第 6 条)。
 3. 之后每次请求前核对设置与当前资格一致,不一致先重设;同意流程等待中资格变了就不初始化。
 4. 只有激励视频(1.1.1 起没有插屏),玩家自己点才看。
 

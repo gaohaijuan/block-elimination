@@ -40,7 +40,8 @@ async function open({ local = {} } = {}) {
     const calls = [], yes = { ok: true, status: 'NOT_REQUIRED', canRequestAds: true, privacyOptions: false };
     const listeners = new Map(), emit = event => setTimeout(() => (listeners.get(event) ?? []).forEach(fn => fn({})), 5);
     const plugin = {
-      async initialize(options) { calls.push(`initialize ${options.maxAdContentRating}${options.tagForUnderAgeOfConsent ? ' TFUA' : ''}`); },
+      // The AdMob plugin's initialize replaces the setting (no CHILD) before starting the SDK: never used (review #6).
+      async initialize() { calls.push('admob.initialize'); },
       async prepareRewardVideoAd() { calls.push('load rewarded'); },
       showRewardVideoAd() { calls.push('show rewarded'); emit('onRewardedVideoAdReward'); emit('onRewardedVideoAdDismissed'); return Promise.resolve({}); },
       addListener(event, fn) { listeners.set(event, [...(listeners.get(event) ?? []), fn]); return { remove: async () => listeners.set(event, (listeners.get(event) ?? []).filter(f => f !== fn)) }; },
@@ -48,6 +49,7 @@ async function open({ local = {} } = {}) {
     const consent = {
       cached: async () => yes, update: async options => { calls.push(options?.underAgeOfConsent ? 'consent underAge' : 'consent'); return yes; }, showIfRequired: async () => { calls.push('form'); return yes; }, showPrivacyOptions: async () => yes, reset: async () => yes,
       configure: async ({ treatment }) => { calls.push(`configure ${treatment}`); return { ok: true, rating: treatment === 'child' ? 'G' : 'T', treatment: treatment === 'child' ? 'CHILD' : 'UNSPECIFIED' }; },
+      initialize: async ({ treatment }) => { calls.push(`initialize ${treatment}`); return { ok: true, rating: treatment === 'child' ? 'G' : 'T', treatment: treatment === 'child' ? 'CHILD' : 'UNSPECIFIED' }; },
     };
     const { createAdMobRewarded, createAdMobSession } = window.__createAdMob, { gate, listen } = window.__adGate;
     const session = createAdMobSession(plugin, consent, true, { gate: gate.eligibility });
@@ -103,7 +105,8 @@ try {
     assert.equal(await page.evaluate(() => window.__game.toast.text || ''), '', 'nothing said about what the age leads to');
     assert.equal(await request(page), 'completed', band);
     const child = await calls(page);
-    assert.deepEqual(child.slice(0, 4), ['consent underAge', 'configure child', 'initialize General', 'configure child'], `${band}: ${child.join(' | ')}`);
+    assert.deepEqual(child.slice(0, 3), ['consent underAge', 'configure child', 'initialize child'], `${band}: ${child.join(' | ')}`);
+    assert.ok(!child.includes('admob.initialize'), `${band}: the SDK starts with CHILD in place`);
     assert.ok(!child.includes('form'), 'no consent form');
     assert.ok(child.indexOf('load rewarded') > child.lastIndexOf('configure child'));
     await page.evaluate(() => { window.__game.openPage('homeSettings'); window.__game.draw(); });
@@ -117,7 +120,7 @@ try {
   await page.waitForTimeout(150);
   assert.equal(await adsOn(page), true);
   assert.equal(await request(page), 'completed');
-  assert.deepEqual((await calls(page)).slice(0, 5), ['consent', 'form', 'configure adult', 'initialize Teen', 'configure adult']);
+  assert.deepEqual((await calls(page)).slice(0, 4), ['consent', 'form', 'configure adult', 'initialize adult']);
   await page.close();
 
   // 4. An old save: a birth month answered before 1.1.2 counts as its band, not asked again; a skip is asked again.

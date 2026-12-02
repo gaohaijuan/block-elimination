@@ -31,7 +31,7 @@ const installAds = page => page.evaluate(() => {
   const emit = (event, data) => { const set = listeners.get(event); if (!set?.size) { unheard.push(event); return; } for (const fn of [...set]) fn(data); };
   const ad = { mode: 'reward', log, unheard, count: () => [...listeners.values()].reduce((n, s) => n + s.size, 0) };
   const plugin = {
-    async initialize() { log.push('initialize'); },
+    async initialize() { log.push('admob.initialize'); },
     async prepareRewardVideoAd() { log.push('prepare'); },
     showRewardVideoAd() {
       log.push(`show ${ad.mode}`);
@@ -50,7 +50,7 @@ const installAds = page => page.evaluate(() => {
     },
   };
   const yes = { ok: true, status: 'NOT_REQUIRED', canRequestAds: true, privacyOptions: false };
-  const consent = { cached: async () => yes, update: async () => yes, showIfRequired: async () => yes, showPrivacyOptions: async () => yes, reset: async () => yes, region: async () => ({ sim: 'us', network: 'us' }), configure: async ({ treatment }) => { log.push(`configure ${treatment}`); return { ok: true, rating: treatment === 'teen' ? 'G' : 'T', treatment: treatment === 'teen' ? 'CHILD' : 'UNSPECIFIED' }; } };
+  const consent = { cached: async () => yes, update: async () => yes, showIfRequired: async () => yes, showPrivacyOptions: async () => yes, reset: async () => yes, region: async () => ({ sim: 'us', network: 'us' }), configure: async ({ treatment }) => { log.push(`configure ${treatment}`); return { ok: true, rating: treatment === 'child' ? 'G' : 'T', treatment: treatment === 'child' ? 'CHILD' : 'UNSPECIFIED' }; }, initialize: async ({ treatment }) => { log.push('initialize'); return { ok: true, rating: treatment === 'child' ? 'G' : 'T', treatment: treatment === 'child' ? 'CHILD' : 'UNSPECIFIED' }; } };
   const { createAdMobRewarded, createAdMobSession } = window.__createAdMob;
   const session = createAdMobSession(plugin, consent, true, { log: step => log.push(step) });
   window.__game.options.rewarded = createAdMobRewarded(plugin, 'unit', true, session, step => log.push(step));

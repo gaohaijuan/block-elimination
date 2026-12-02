@@ -48,6 +48,11 @@ export type ConsentPlugin = {
    * for an adult no treatment and rating T (keeps what else is set). Answers what the SDK now holds.
    */
   configure(options: { treatment: AdTreatment }): Promise<{ ok: boolean; rating: string; treatment: string }>;
+  /**
+   * The same setting, then MobileAds.initialize with it in place, in one native call; answers what the SDK holds after.
+   * The AdMob plugin's own initialize is never used: it replaces the whole setting first, dropping CHILD (review #6).
+   */
+  initialize(options: { treatment: AdTreatment }): Promise<{ ok: boolean; rating: string; treatment: string }>;
 };
 export function nativeConsent(): ConsentPlugin | null {
   const cap = (globalThis as any).Capacitor;
@@ -94,15 +99,16 @@ export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin |
   let configured: AdTreatment | null = null, seen = gate(), generation = 0;
   /** A fresh consent state; analytics follows it (src/services/analytics.ts consentRegion). */
   const remember = (s: ConsentState | null) => { last = s; try { options.onConsent?.(); } catch { /* Ads go on regardless. */ } };
-  const configure = async (treatment: AdTreatment) => {
+  const configure = async (treatment: AdTreatment, starting = false) => {
     if (!consent) return;
-    const done = await consent.configure({ treatment }).catch(() => null);
-    if (!done?.ok) throw new Error('configure');
+    const name = starting ? 'ads.initialize' : 'ads.configure';
+    const done = await (starting ? consent.initialize({ treatment }) : consent.configure({ treatment })).catch(() => null);
+    if (!done?.ok) { configured = null; throw new Error('configure'); }
     // Read back: the SDK must hold exactly this player's setting, or nothing is requested.
     const want = EXPECTED[treatment];
-    if (done.rating !== want.rating || done.treatment !== want.treatment) { log(`ads.configure ${treatment} readback rating=${done.rating} treatment=${done.treatment} -> blocked`); throw new Error('configure'); }
+    if (done.rating !== want.rating || done.treatment !== want.treatment) { configured = null; log(`${name} ${treatment} readback rating=${done.rating} treatment=${done.treatment} -> blocked`); throw new Error('configure'); }
     configured = treatment;
-    log(`ads.configure ${treatment} -> rating=${done.rating} treatment=${done.treatment}`);
+    log(`${name} ${treatment} -> rating=${done.rating} treatment=${done.treatment}`);
   };
   /** Before every request: still allowed, and the SDK set for this player. */
   const fit = async () => {
@@ -158,16 +164,15 @@ export function createAdMobSession(plugin: AdMobPlugin, consent: ConsentPlugin |
   };
   const sdk = () => {
     if (!initialized) {
-      // The setting goes in before the SDK starts, again with its start (the AdMob plugin's initialize replaces the
-      // whole setting) and once more after it, before any ad is requested.
+      // The setting goes in before the SDK starts, and the SDK starts with it in place in the same native call
+      // (AdConsentPlugin.initialize): the AdMob plugin's initialize would replace it with one that has no CHILD treatment
+      // at the moment the SDK starts (Codex review 12-01, #6). Read back after, before any ad is requested.
       let treatment: AdTreatment;
       try { treatment = still(); } catch (error) { return Promise.reject(error); }
       log(`ads.initialize ${treatment}`);
       initialized = configure(treatment)
-        // No old child tags with the age treatment (Google takes the strictest when both are set; the treatment says it).
         .then(() => { if (still() !== treatment) throw new Error('age'); })
-        .then(() => plugin.initialize({ initializeForTesting: testing, maxAdContentRating: treatment === 'child' ? 'General' : 'Teen' }))
-        .then(() => { configured = null; return configure(treatment); })
+        .then(() => configure(treatment, true))
         .catch(error => { initialized = null; configured = null; throw error; });
     }
     return initialized;
