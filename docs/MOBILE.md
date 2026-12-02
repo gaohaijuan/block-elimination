@@ -46,7 +46,7 @@
   - **谁被统计**(1.1.6 起,工作室规则 08 第 2 节,`src/services/analytics.ts` 的 `analyticsPlan`):只有答了 18 岁及以上、且设置里「数据统计」开着的玩家;没答、12 岁及以下、13–17 岁都不收集,事件直接丢弃不排队。地区按 UMP 写的 TCF 键(`AdConsentPlugin` 读 `IABTCF_gdprApplies` 和 `IABTCF_PurposeConsents` 第 1 位,只读这两个值,不碰同意串):
     - 欧洲经济区/英国/瑞士以外:游戏自己把 analytics_storage 设为同意,再打开收集;
     - 欧洲经济区/英国/瑞士:跟随 UMP。玩家拒绝“存储和访问设备信息”(TCF 第 1 项)就不开;同意了才打开收集,而且代码不自己授予 analytics_storage,由 AdMob 同意模式写进 Firebase(AdMob 账号已开同意模式);
-    - UMP 还没回过话、也没存过结果:不开。
+    - UMP 还没回过话、也没存过结果:不开。**判定欧洲以外要有明确依据**:`IABTCF_gdprApplies=0`,或 UMP 更新成功且状态 `NOT_REQUIRED`(欧洲以外它不写这个键);要求弹表单(`REQUIRED`)或其它状态而键还没写入,一律算未知、不开,等表单答完(1.2.6 起,Codex 复审 12-01 第 7 条:之前更新成功就当欧洲以外,表单拒绝前统计已开)。
   - Firebase 随应用启动(初始化 provider),早于 UMP。清单默认关收集、关 ADID,四项同意(analytics_storage、广告存储、广告用户数据、广告个性化)默认拒绝;开启前再把三项广告同意设为拒绝,统计永不用于广告。
   - **设置「数据统计」**(只对 18 岁及以上显示,默认开,存 `wood-blocks.analytics.v1`):关掉 = 关收集;在欧洲以外再撤回 analytics_storage。欧洲只关收集,同意本身留给 UMP 的「隐私选项」。统计冒烟第 7、8 段;单测 tests/analytics.test.ts。
   - 测试包「广告同意诊断」页的年龄行会显示统计状态(开/开(按同意)/关、地区、设置是否关),UMP 日志带 gdpr= 和 storage=。
