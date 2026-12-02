@@ -3,7 +3,7 @@
  * costs its price and each further style 1.5 times that; the first time an item goes in gives its reward, every item
  * in gives the "done" reward, each once. Pure functions over a plain state (kept in the economy save, field `yard`).
  */
-import { ALL_PIECES, MORE_STYLE_FACTOR, YARD_DONE_REWARD, YARD_ITEMS, itemDef, pieceOf, type YardItem, type YardPiece, type YardStyle } from '../config/yard.ts';
+import { ALL_PIECES, MAX_YARD_PRICE, MORE_STYLE_FACTOR, YARD_DONE_REWARD, YARD_ITEMS, itemDef, pieceOf, type YardItem, type YardPiece, type YardStyle } from '../config/yard.ts';
 import type { Reward } from './meta.ts';
 
 export type YardState = {
@@ -46,7 +46,7 @@ export const allIn = (state: YardState) => placedCount(state) === YARD_ITEMS.len
 export function priceOf(state: YardState, item: YardItem, style: YardStyle) {
   const def = itemDef(item);
   if (!def?.styles.includes(style)) return 0;
-  return def.styles.some(s => owns(state, item, s)) ? Math.round(def.price * MORE_STYLE_FACTOR) : def.price;
+  return def.styles.some(s => owns(state, item, s)) ? Math.min(MAX_YARD_PRICE, Math.round(def.price * MORE_STYLE_FACTOR)) : def.price;
 }
 
 export type YardBuy = { ok: true; state: YardState; coins: number; price: number; rewards: Reward[] } | { ok: false; reason: 'owned' | 'coins' | 'unknown' };

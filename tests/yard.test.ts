@@ -14,7 +14,7 @@ const art = (name: string) => { const s = sprites[name]; assert.ok(s, `${name} i
 test('seven items, two or three styles each (20 in all), each area style cut out and placed inside the picture', () => {
   assert.deepEqual(YARD_ITEMS.map(d => d.id), ['rest', 'tree', 'tea', 'flower', 'water', 'wall', 'pavilion']);
   assert.equal(ALL_PIECES.length, 20);
-  assert.deepEqual(YARD_ITEMS.map(d => d.price), [500, 1000, 1600, 2400, 3200, 4200, 5200], 'docs/YARD.md §8.3 prices');
+  assert.deepEqual(YARD_ITEMS.map(d => d.price), [700, 750, 800, 800, 1200, 1200, 1800], 'docs/YARD.md §8.3 prices');
   assert.deepEqual([...YARD_ORDER].sort(), YARD_ITEMS.filter(d => d.id !== 'wall').map(d => d.id).sort(), 'every area drawn, the wall set is the plot');
   const areaPieces = ALL_PIECES.filter(p => !p.startsWith('wall.'));
   assert.deepEqual(areaPieces.slice().sort(), Object.keys(YARD_BOXES).sort(), 'config styles = cut-outs');
@@ -36,25 +36,28 @@ test('seven items, two or three styles each (20 in all), each area style cut out
 
 test('buying: the item\'s price first, 1.5 times for more styles; coins and the piece together; owned styles switch free', () => {
   let s = emptyYard();
-  assert.equal(priceOf(s, 'tea', 'c'), 1600, 'any style first costs the item\'s price');
-  assert.deepEqual(buyPiece(s, 1599, 'tea', 'c'), { ok: false, reason: 'coins' });
+  assert.equal(priceOf(s, 'tea', 'c'), 800, 'any style first costs the item\'s price');
+  assert.deepEqual(buyPiece(s, 799, 'tea', 'c'), { ok: false, reason: 'coins' });
   const first = buyPiece(s, 2000, 'tea', 'c');
   assert.ok(first.ok);
-  assert.equal(first.coins, 400); assert.equal(first.price, 1600);
+  assert.equal(first.coins, 1200); assert.equal(first.price, 800);
   assert.deepEqual(first.state.owned, ['tea.c']); assert.equal(first.state.placed.tea, 'c');
   assert.deepEqual(first.rewards, [{ stamina: 5 }], 'the tea corner\'s first time in');
   s = first.state;
-  assert.equal(priceOf(s, 'tea', 'a'), 2400, 'a second style');
+  assert.equal(priceOf(s, 'tea', 'a'), 1200, 'a second style');
   assert.deepEqual(buyPiece(s, 5000, 'tea', 'c'), { ok: false, reason: 'owned' });
   const second = buyPiece(s, 5000, 'tea', 'a');
   assert.ok(second.ok);
-  assert.equal(second.coins, 2600); assert.deepEqual(second.rewards, [], 'no reward twice'); assert.equal(second.state.placed.tea, 'a');
+  assert.equal(second.coins, 3800); assert.deepEqual(second.rewards, [], 'no reward twice'); assert.equal(second.state.placed.tea, 'a');
   s = second.state;
   const back = usePiece(s, 'tea', 'c');
   assert.equal(back?.placed.tea, 'c', 'owned style back in for free');
   assert.equal(usePiece(s, 'tea', 'b'), null, 'not owned');
   assert.equal(usePiece(s, 'tea', 'a'), s, 'already in');
   assert.deepEqual(buyPiece(s, 1e6, 'tree', 'c'), { ok: false, reason: 'unknown' }, 'the tree has two styles');
+  const pav = buyPiece(s, 1e6, 'pavilion', 'a'); assert.ok(pav.ok);
+  assert.equal(priceOf(pav.state, 'pavilion', 'b'), 1800, 'a second style never past 1800 (1800 x 1.5 capped)');
+  assert.equal(priceOf(pav.state, 'water', 'b'), 1200);
 });
 
 test('the last item in brings its own reward and the "done" one, once', () => {
@@ -67,7 +70,7 @@ test('the last item in brings its own reward and the "done" one, once', () => {
   }
   assert.ok(allIn(s));
   assert.deepEqual(all.at(-1), [YARD_ITEMS.at(-1)!.reward, YARD_DONE_REWARD]);
-  assert.equal(1e6 - coins, 18100, 'one style of each = 18,100');
+  assert.equal(1e6 - coins, 7250, 'one style of each = 7,250');
   assert.equal(cheapestEmpty(s), null);
   const more = buyPiece(s, coins, 'rest', 'a');
   assert.ok(more.ok); assert.deepEqual(more.rewards, [], 'a further style after the yard is done gives nothing');
@@ -76,9 +79,9 @@ test('the last item in brings its own reward and the "done" one, once', () => {
 
 test('cheapest item still to put in (the home button\'s red dot and first-steps note)', () => {
   let s = emptyYard();
-  assert.equal(cheapestEmpty(s), 500);
-  const r = buyPiece(s, 600, 'rest', 'b'); assert.ok(r.ok); s = r.state;
-  assert.equal(cheapestEmpty(s), 1000);
+  assert.equal(cheapestEmpty(s), 700);
+  const r = buyPiece(s, 800, 'rest', 'b'); assert.ok(r.ok); s = r.state;
+  assert.equal(cheapestEmpty(s), 750);
 });
 
 test('a saved yard keeps only what is real: older test builds\' pieces dropped, in use only when owned, rewards only for items in', () => {

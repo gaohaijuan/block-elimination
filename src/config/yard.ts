@@ -15,18 +15,20 @@ export type YardPiece = `${YardItem}.${YardStyle}`;
 export type YardItemDef = { id: YardItem; name: string; styles: readonly YardStyle[]; price: number; reward: Reward };
 /** From the cheapest (docs/YARD.md §8.3 价格表). */
 export const YARD_ITEMS: readonly YardItemDef[] = [
-  { id: 'rest', name: N('休息角'), styles: ['a', 'b', 'c'], price: 500, reward: { hint: 2, rotate: 2 } },
-  { id: 'tree', name: N('大树'), styles: ['a', 'b'], price: 1000, reward: { refresh: 2, hint: 1 } },
-  { id: 'tea', name: N('茶歇角'), styles: ['a', 'b', 'c'], price: 1600, reward: { stamina: 5 } },
-  { id: 'flower', name: N('花圃'), styles: ['a', 'b', 'c'], price: 2400, reward: { bomb: 1, refresh: 1 } },
-  { id: 'water', name: N('小桥流水'), styles: ['a', 'b', 'c'], price: 3200, reward: { bomb: 2 } },
-  { id: 'wall', name: N('院墙'), styles: ['a', 'b', 'c'], price: 4200, reward: { bulldozer: 1, bomb: 1 } },
-  { id: 'pavilion', name: N('凉亭'), styles: ['a', 'b', 'c'], price: 5200, reward: { bulldozer: 2 } },
+  { id: 'rest', name: N('休息角'), styles: ['a', 'b', 'c'], price: 700, reward: { hint: 2, rotate: 2 } },
+  { id: 'tree', name: N('大树'), styles: ['a', 'b'], price: 750, reward: { refresh: 2, hint: 1 } },
+  { id: 'tea', name: N('茶歇角'), styles: ['a', 'b', 'c'], price: 800, reward: { stamina: 5 } },
+  { id: 'flower', name: N('花圃'), styles: ['a', 'b', 'c'], price: 800, reward: { bomb: 1, refresh: 1 } },
+  { id: 'water', name: N('小桥流水'), styles: ['a', 'b', 'c'], price: 1200, reward: { bomb: 2 } },
+  { id: 'wall', name: N('院墙'), styles: ['a', 'b', 'c'], price: 1200, reward: { bulldozer: 1, bomb: 1 } },
+  { id: 'pavilion', name: N('凉亭'), styles: ['a', 'b', 'c'], price: 1800, reward: { bulldozer: 2 } },
 ];
 /** Every item in: the "done" ribbon and this, once. */
 export const YARD_DONE_REWARD: Reward = { bulldozer: 2, bomb: 2, stamina: 5 };
 /** A second or third style of an item already in costs this much more than its first. */
 export const MORE_STYLE_FACTOR = 1.5;
+/** Nothing in the yard costs more than this, a second style included (owner 12-02: "the dearest 1800, no 4000s"). */
+export const MAX_YARD_PRICE = 1800;
 /** Back to front on the picture (the wall set is the plot itself, under everything). */
 export const YARD_ORDER: readonly YardItem[] = ['tea', 'pavilion', 'flower', 'water', 'rest', 'tree'];
 

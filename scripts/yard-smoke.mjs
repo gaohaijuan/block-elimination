@@ -43,9 +43,9 @@ try {
   browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
   const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   page.on('pageerror', error => errors.push(error.message));
-  // A player with 2000 coins and the rest corner in, once, before the first load.
+  // A player with 1500 coins and the rest corner in, once, before the first load.
   await page.addInitScript(() => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1'); localStorage.clear(); localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true');
-    localStorage.setItem('wood-blocks.economy.v1', JSON.stringify({ version: 1, coins: 2000, inventory: { hint: 3, rotate: 3, refresh: 3, bomb: 0, bulldozer: 0 },
+    localStorage.setItem('wood-blocks.economy.v1', JSON.stringify({ version: 1, coins: 1500, inventory: { hint: 3, rotate: 3, refresh: 3, bomb: 0, bulldozer: 0 },
       yard: { owned: ['rest.a'], placed: { rest: 'a' }, claimed: ['rest'] } })); });
   const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('wood-blocks.economy.v1')));
   await page.goto(`http://127.0.0.1:${server.address().port}/?debug=1&device=plain&stamina=free`);
@@ -53,16 +53,16 @@ try {
   await page.evaluate(() => { const g = window.__game; g.goHome(); g.overlay = null; g.draw(); });
 
   // 1. The home page: the yard button with the player's yard in it (its art loads after the home page) and a red dot,
-  // as the coins buy the big tree (1000).
+  // as the coins buy the big tree (750).
   await page.waitForFunction(() => window.__game.pageArt.has('yard_plot_empty') && window.__game.pageArt.has('yard_piece_rest_a'), null, { timeout: 8000 });
   await page.evaluate(() => window.__game.draw());
   assert.ok(await has(page, 'yard'), 'the yard button on the home page');
-  assert.ok(await page.evaluate(() => window.__game.homeYard.hasNews()), 'red dot: 2000 coins buy something');
+  assert.ok(await page.evaluate(() => window.__game.homeYard.hasNews()), 'red dot: 1500 coins buy something');
   await shot(page, 'y0-home');
   await tap(page, 'yard');
   assert.equal(await page.evaluate(() => window.__game.overlay), 'yard');
   let y = await yard(page), s;
-  assert.equal(y.coins, 2000); assert.deepEqual(y.placed, { rest: 'a' }); assert.equal(y.item, null);
+  assert.equal(y.coins, 1500); assert.deepEqual(y.placed, { rest: 'a' }); assert.equal(y.item, null);
   // "+" on the six items not in; the rest corner in is tapped to change it.
   for (const item of ['tree', 'tea', 'flower', 'water', 'wall', 'pavilion']) assert.ok(await has(page, `yard:item:${item}`), item);
   assert.ok(await has(page, 'yard:item:rest'));
@@ -90,28 +90,28 @@ try {
     Storage.prototype.setItem = function (key, value) { if (key === 'wood-blocks.meta.v1') throw new Error('quota'); return set.call(this, key, value); }; });
   await tap(page, 'yard:buy');
   y = await yard(page);
-  assert.equal(y.coins, 2000); assert.equal(y.placed.tea, undefined); assert.deepEqual(y.claimed, ['rest'], 'the tea reward not marked as given');
+  assert.equal(y.coins, 1500); assert.equal(y.placed.tea, undefined); assert.deepEqual(y.claimed, ['rest'], 'the tea reward not marked as given');
   s = await saved();
-  assert.equal(s.coins, 2000, 'no coins gone'); assert.equal(s.yard.placed.tea, undefined, 'nothing bought');
+  assert.equal(s.coins, 1500, 'no coins gone'); assert.equal(s.yard.placed.tea, undefined, 'nothing bought');
   assert.equal(await page.evaluate(() => window.__game.meta.stamina), stamina0, 'no stamina either');
   assert.ok(await page.evaluate(() => !window.__game.yardPage.reward), 'no reward card');
   await page.evaluate(() => { Storage.prototype.setItem = window.__setItem; });
   await tap(page, 'yard:buy');
   y = await yard(page);
-  assert.equal(y.coins, 2000 - 1600); assert.equal(y.placed.tea, 'b'); assert.ok(y.owned.includes('tea.b')); assert.ok(y.claimed.includes('tea'));
+  assert.equal(y.coins, 1500 - 800); assert.equal(y.placed.tea, 'b'); assert.ok(y.owned.includes('tea.b')); assert.ok(y.claimed.includes('tea'));
   s = await saved();
-  assert.equal(s.coins, 400, 'the coins are saved'); assert.equal(s.yard.placed.tea, 'b', 'with the piece, in the same save');
+  assert.equal(s.coins, 700, 'the coins are saved'); assert.equal(s.yard.placed.tea, 'b', 'with the piece, in the same save');
   assert.equal(await page.evaluate(() => window.__game.meta.stamina), stamina0 + 5, 'the tea corner\'s reward: stamina +5 (rewards may go past full)');
   const ev = await page.evaluate(() => window.__ev);
   assert.deepEqual(ev.find(e => e[0] === 'select_content'), ['select_content', { content_type: 'yard', item_id: 'tea.b' }], 'the style card looked at');
-  assert.deepEqual(ev.find(e => e[0] === 'spend_virtual_currency'), ['spend_virtual_currency', { virtual_currency_name: 'coins', value: 1600, item_name: 'tea.b' }], 'the coins spent');
+  assert.deepEqual(ev.find(e => e[0] === 'spend_virtual_currency'), ['spend_virtual_currency', { virtual_currency_name: 'coins', value: 800, item_name: 'tea.b' }], 'the coins spent');
   assert.ok(await page.evaluate(() => !!window.__game.yardPage.reward), 'the reward card pops up');
   await shot(page, 'y2-reward');
 
   // 3. A second style costs 1.5 times: short of coins, a grey button and 「前往」 to the shop. Then with coins it is
   // bought, and the first one back for free.
   await tap(page, 'yard:style:a');
-  assert.equal(await has(page, 'yard:buy'), false, 'no buy button when short (2400 > 400)');
+  assert.equal(await has(page, 'yard:buy'), false, 'no buy button when short (1200 > 700)');
   assert.ok(await has(page, 'yard:shop'));
   await shot(page, 'y3-short');
   // 「前往」 opens the shop on the coin packs, and closing it comes back to the yard as it was (Codex QA 12-02).
@@ -127,10 +127,10 @@ try {
   await page.evaluate(() => { const g = window.__game; g.saveEconomy({ ...g.economy, coins: 3000 }); });
   await tap(page, 'yard:style:a'); await tap(page, 'yard:buy');
   y = await yard(page);
-  assert.equal(y.coins, 600, 'the second style: 2400'); assert.equal(y.placed.tea, 'a');
+  assert.equal(y.coins, 1800, 'the second style: 1200'); assert.equal(y.placed.tea, 'a');
   await tap(page, 'yard:style:b');
   y = await yard(page);
-  assert.equal(y.coins, 600, 'switching to an owned style is free'); assert.equal(y.placed.tea, 'b');
+  assert.equal(y.coins, 1800, 'switching to an owned style is free'); assert.equal(y.placed.tea, 'b');
   // Back closes the drawer, not the page; tapping the yard does too.
   await page.evaluate(() => window.__game.back());
   assert.equal(await page.evaluate(() => window.__game.overlay), 'yard');
@@ -184,7 +184,7 @@ try {
   const hint = await browser.newPage({ locale: 'zh-CN', viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
   hint.on('pageerror', error => errors.push(error.message));
   await hint.addInitScript(() => { localStorage.clear(); localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true');
-    localStorage.setItem('wood-blocks.economy.v1', JSON.stringify({ version: 1, coins: 600, inventory: { hint: 3, rotate: 3, refresh: 3, bomb: 0, bulldozer: 0 } })); });
+    localStorage.setItem('wood-blocks.economy.v1', JSON.stringify({ version: 1, coins: 800, inventory: { hint: 3, rotate: 3, refresh: 3, bomb: 0, bulldozer: 0 } })); });
   await hint.goto(`http://127.0.0.1:${server.address().port}/?debug=1&device=plain&stamina=free`);
   await hint.waitForFunction(() => window.__game && !window.__game.booting);
   await hint.waitForFunction(() => !window.__game.pageArt.pending, null, { timeout: 8000 }).catch(() => undefined); await hint.waitForTimeout(500);
