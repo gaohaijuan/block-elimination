@@ -296,12 +296,16 @@ const cloudDevice = cloudPlugin && (() => {
     return made;
   } catch { return undefined; }
 })();
+/** The cloud's text the last restore came from, until the restarted page's first sync has read the cloud (review #9). */
+const CLOUD_RESTORED_FROM_KEY = 'wood-blocks.cloud-restored-from';
+const cloudRestoredFrom = (() => { try { return localStorage.getItem(CLOUD_RESTORED_FROM_KEY); } catch { return null; } })();
 if (cloudPlugin) cloudSync = createCloudSync(cloudPlugin, {
   read: () => Object.fromEntries(PROGRESS_SAVE_KEYS.map(key => { try { return [key, localStorage.getItem(key)]; } catch { return [key, null]; } })),
-  replace(saves) {
+  replace(saves, from) {
     restoring = true;
     try {
       for (const key of PROGRESS_SAVE_KEYS) { const value = saves[key]; if (typeof value === 'string') localStorage.setItem(key, value); else localStorage.removeItem(key); }
+      try { localStorage.setItem(CLOUD_RESTORED_FROM_KEY, from); } catch { /* Only saves asking again. */ }
       sessionStorage.setItem(CLOUD_RESTORED_KEY, '1');
     } catch { return; }
     location.reload();
@@ -311,6 +315,7 @@ if (cloudPlugin) cloudSync = createCloudSync(cloudPlugin, {
   describe: saves => `${t('第 {0} 关', sanitizeCampaign(saves[CAMPAIGN_STORAGE_KEY] ?? null).completed.length + 1)} · ${t('{0} 金币', sanitizeEconomy(saves[ECONOMY_STORAGE_KEY] ?? null).coins)}`,
   onChange: () => app.cloudChanged(),
   ...(cloudDevice ? { device: cloudDevice } : {}),
+  ...(cloudRestoredFrom ? { restoredFrom: cloudRestoredFrom, restoredSettled: () => { try { localStorage.removeItem(CLOUD_RESTORED_FROM_KEY); } catch { /* private mode */ } } } : {}),
   ...(!STORE_BUILD && Number(previewParams.get('cloudDelay')) > 0 ? { delayMs: Number(previewParams.get('cloudDelay')) } : {}),
 });
 const cloudSave = cloudSync && { state: cloudSync.state, signIn: cloudSync.signIn, syncNow: cloudSync.flush, acceptOffer: cloudSync.acceptOffer, declineOffer: cloudSync.declineOffer, restored: cloudRestored };

@@ -587,3 +587,48 @@ test('a level under way counts: another phone\'s board is never written over una
   assert.equal(isFresh(first), false);
   assert.equal(decide(first, null), 'upload');
 });
+
+test('after a restore that granted this phone\'s paid orders onto the cloud copy, the restarted page uploads it once instead of asking again (Codex review 12-01, #9)', async () => {
+  // A: 650 coins, 600 of them its own recorded order. B's backup: more levels, 50 coins.
+  const walletA = { ...JSON.parse(withWallet(2, 650)[ECONOMY_STORAGE_KEY]!), purchases: { tokens: ['order-A'], products: { 'order-A': 'coins_600' }, noAds: false, superPack: false } };
+  const phone: Saves = { ...withWallet(2, 650), [ECONOMY_STORAGE_KEY]: JSON.stringify(walletA) };
+  const backup = JSON.stringify({ v: 1, at: 1, dev: 'B', ledger: 2, saves: withWallet(5, 50) });
+  let stored = backup;
+  const writes: { data: string; expected?: string }[] = [];
+  const plugin: CloudPlugin = {
+    status: async () => ({ available: true, signedIn: true }), signIn: async () => ({ signedIn: true }),
+    read: async () => ({ data: stored }),
+    write: async options => { if (options.expected !== undefined && options.expected !== stored) throw new Error('changed'); writes.push(options); stored = options.data; },
+  };
+  const page = (local: Saves, restoredFrom?: string) => {
+    const out: { replaced: { saves: Saves; from: string } | null; settled: number } = { replaced: null, settled: 0 };
+    const sync = createCloudSync(plugin, { read: () => local, replace: (saves, from) => { out.replaced = { saves, from }; } },
+      { held: () => false, describe: () => '', onChange() {}, delayMs: 5, device: 'A', ...(restoredFrom ? { restoredFrom, restoredSettled: () => { out.settled++; } } : {}) });
+    return { sync, out };
+  };
+  const before = page(phone);
+  await before.sync.start();
+  assert.equal(before.sync.state().offer?.coins, 650, 'offered with the coins the restore gives');
+  before.sync.acceptOffer();
+  const restored = before.out.replaced!;
+  assert.equal(restored.from, backup, 'the restore names the copy it came from');
+  assert.equal(sanitizeEconomy(restored.saves[ECONOMY_STORAGE_KEY]!).coins, 650);
+  // The page restarts on the restored saves: still that copy in the cloud, so the merge goes up over it, unasked.
+  const after = page(restored.saves, restored.from);
+  await after.sync.start();
+  assert.equal(after.sync.state().offer, null, 'not asked again');
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].expected, backup, 'written only over the copy it came from');
+  assert.equal(sanitizeEconomy(readCopy(stored)!.saves[ECONOMY_STORAGE_KEY]!).coins, 650);
+  assert.equal(after.out.settled, 1, 'the mark goes once the cloud was read');
+  // A launch after that has nothing to ask either.
+  const later = page(restored.saves);
+  await later.sync.start();
+  assert.equal(later.sync.state().offer, null);
+  // Another phone wrote meanwhile: compared and asked about as a new difference.
+  stored = JSON.stringify({ v: 1, at: 5, dev: 'C', ledger: 2, saves: withWallet(6, 900) });
+  const moved = page(restored.saves, backup);
+  await moved.sync.start();
+  assert.equal(moved.sync.state().offer?.levels, 6, 'the newer copy is offered');
+  assert.equal(writes.length, 1, 'nothing written over it');
+});

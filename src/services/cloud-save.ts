@@ -180,8 +180,11 @@ export type CloudPlugin = {
   /** `expected`: the saved game's text as last read or written ("" for none); the write is refused ("changed") if it holds anything else. */
   write(options: { data: string; progress: number; description: string; expected?: string }): Promise<void>;
 };
-/** The page's storage: the progress saves now, putting saves back (then the page restarts on them). */
-export type CloudStore = { read(): Saves; replace(saves: Saves): void };
+/**
+ * The page's storage: the progress saves now, putting saves back (then the page restarts on them). `from`: the cloud's
+ * text the saves came from, kept for the restarted page's sync (createCloudSync `restoredFrom`).
+ */
+export type CloudStore = { read(): Saves; replace(saves: Saves, from: string): void };
 /** An offer: the cloud got 'further', or it 'differs' (same or less progress, a wallet that would be lost); both sides shown. */
 export type CloudOffer = { kind: 'further' | 'differs'; progress: number; levels: number; coins: number; at: number; local: { levels: number; coins: number } };
 export type CloudState = { available: boolean; signedIn: boolean; busy: boolean; syncedAt: number | null; failed: boolean; offer: CloudOffer | null };
@@ -205,20 +208,26 @@ export type CloudSync = {
  * when the cloud holds anything else — another phone wrote, a write failed or met a conflict, the last read failed — it is
  * compared again (restore, offer or upload) before anything is written.
  */
-export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options: { held(): boolean; describe(saves: Saves): string; onChange(): void; now?: () => number; delayMs?: number; confirmMs?: number; device?: string }): CloudSync {
+/**
+ * `restoredFrom`: the cloud's text the last restore took its saves from (the page restarted on them). The first sync takes
+ * it as seen: still that copy, the phone's saves (the restore, with this phone's paid orders granted onto it) go up over
+ * it; a newer one is compared and asked about. Without it the restored wallet differed from the cloud copy and the same
+ * offer came back at every launch (Codex review 12-01, #9). `restoredSettled`: the first read is done (the mark can go).
+ */
+export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options: { held(): boolean; describe(saves: Saves): string; onChange(): void; now?: () => number; delayMs?: number; confirmMs?: number; device?: string; restoredFrom?: string | null; restoredSettled?: () => void }): CloudSync {
   const now = options.now ?? Date.now, delay = options.delayMs ?? 20_000, confirmDelay = options.confirmMs ?? CONFIRM_MS, device = options.device;
   const state: CloudState = { available: false, signedIn: false, busy: false, syncedAt: null, failed: false, offer: null };
-  let offered: CloudCopy | null = null, timer: ReturnType<typeof setTimeout> | null = null, keepPhone = false, cloudProgress = 0;
+  let offered: CloudCopy | null = null, offeredText = '', timer: ReturnType<typeof setTimeout> | null = null, keepPhone = false, cloudProgress = 0;
   /** The cloud's text as this phone last read it (and compared it) or wrote it; null: unknown. */
-  let seen: string | null = null;
+  let seen: string | null = options.restoredFrom ?? null, restoredPending = !!options.restoredFrom;
   /** The saves were replaced (the page restarts on them): this sync is over; it reads and writes nothing more (review #2). */
   let stopped = false;
-  const replace = (saves: Saves) => {
+  const replace = (saves: Saves, from: string) => {
     stopped = true;
     if (timer) clearTimeout(timer);
     if (check) clearTimeout(check);
     timer = null; check = null;
-    store.replace(saves);
+    store.replace(saves, from);
   };
   const changed = () => { try { options.onChange(); } catch { /* Drawing must not break syncing. */ } };
   /**
@@ -284,6 +293,7 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
     catch { state.failed = true; state.busy = false; changed(); return false; }
     state.busy = false;
     if (stopped) return false;
+    if (restoredPending) { restoredPending = false; try { options.restoredSettled?.(); } catch { /* The mark only saves an offer. */ } }
     const cloud = readCopy(data);
     cloudProgress = cloud && !isFresh(cloud.saves) ? progressOf(cloud.saves) : 0;
     // After a conflict the kept copy is compared even if this phone saw it: the other copy was dropped meanwhile.
@@ -295,10 +305,10 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
     // The check after a write only reads (Codex retest of 1.0.4: it wrote again over another phone's spend, and over a
     // stale cache again and again): what an ordinary sync would write or restore is left to the next ordinary sync.
     if (checking && (action === 'upload' || action === 'restore')) { changed(); return false; }
-    if (action === 'restore' && cloud) { replace(withLedger(cloud, local)); return false; }
+    if (action === 'restore' && cloud) { replace(withLedger(cloud, local), data); return false; }
     seen = data;
     if (action === 'offer' && cloud) {
-      offered = cloud;
+      offered = cloud; offeredText = data;
       const levels = (saves: Saves) => sanitizeCampaign(saves[CAMPAIGN_STORAGE_KEY] ?? null).completed.length;
       state.offer = { kind: cloudProgress > progressOf(local) ? 'further' : 'differs', progress: cloudProgress, levels: levels(cloud.saves), coins: walletOf(withLedger(cloud, local)).coins, at: cloud.at,
         local: { levels: levels(local), coins: walletOf(local).coins } };
@@ -331,7 +341,7 @@ export function createCloudSync(plugin: CloudPlugin, store: CloudStore, options:
       timer = setTimeout(() => { void upload(); }, delay);
     },
     async flush() { return state.signedIn && !state.offer ? upload() : false; },
-    acceptOffer() { if (offered && !stopped) replace(withLedger(offered, store.read())); },
+    acceptOffer() { if (offered && !stopped) replace(withLedger(offered, store.read()), offeredText); },
     // The player chose this phone over the copy offered (`seen`): written over it, unless the cloud changed again since.
     async declineOffer() { state.offer = null; offered = null; keepPhone = true; changed(); return upload(); },
   };

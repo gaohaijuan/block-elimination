@@ -118,6 +118,9 @@ try {
   await tap(page, 'cloudRestore');
   await page.waitForFunction(() => window.__game?.campaignProgress?.completed.length === 8, null, { timeout: 8000 });
   assert.deepEqual(await progress(page), { levels: 8, coins: 900 });
+  // The restarted page read the cloud once and is not asked again (Codex review #9); the restore mark is gone.
+  await page.waitForFunction(() => localStorage.getItem('wood-blocks.cloud-restored-from') === null, null, { timeout: 8000 });
+  assert.ok(!(await page.evaluate(() => window.__game.hits.some(h => h.id === 'cloudRestore'))), 'no second offer after the restore');
   await page.close();
   // …and a level under way on this phone stays behind: the page leaving for the restore writes nothing back, so the
   // restarted game continues the cloud's (here: no level under way), and the cloud keeps it (Codex review 12-01, #2:
