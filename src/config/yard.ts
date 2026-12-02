@@ -5,7 +5,8 @@
  */
 import { N } from '../i18n/index.ts';
 import type { Reward } from '../services/meta.ts';
-import { YARD_BOXES } from './yard-layout.ts';
+import { YARD_BOXES, YARD_BOXES_EMPTY } from './yard-layout.ts';
+import { YARD_FIT } from './yard-fit.ts';
 
 export type YardItem = 'rest' | 'tree' | 'tea' | 'flower' | 'water' | 'wall' | 'pavilion';
 export type YardStyle = 'a' | 'b' | 'c';
@@ -38,16 +39,28 @@ export const ALL_PIECES: readonly YardPiece[] = YARD_ITEMS.flatMap(d => d.styles
 /** The yard picture's plot: the empty island, or the wall set's style. */
 export const plotSprite = (wall: YardStyle | undefined) => (wall ? `yard_plot_wall_${wall}` : 'yard_plot_empty');
 /** The runtime cut-out of an area style (src/ui/pages-data.ts); the wall set has none (its plot is the picture). */
-export const pieceSprite = (item: YardItem, style: YardStyle) => (item === 'wall' ? `yard_plot_wall_${style}` : `yard_piece_${item}_${style}`);
-/** [x, y, w, h] of an area style on the 1024 x 1536 picture; the wall set covers the whole picture. */
-export function pieceBox(item: YardItem, style: YardStyle): readonly [number, number, number, number] {
+export const pieceSprite = (item: YardItem, style: YardStyle, wall?: YardStyle | null) =>
+  item === 'wall' ? `yard_plot_wall_${style}` : `yard_piece_${item}_${style}${wall === null && YARD_BOXES_EMPTY[pieceOf(item, style)] ? '_e' : ''}`;
+/**
+ * [x, y, w, h] of an area style on the 1024 x 1536 picture; the wall set covers the whole picture. With the wall set in
+ * use (null = none, the empty plot), where the piece sits on that plot: the pieces were painted on wall A's plot, the
+ * empty plot is that plot with the wall painted out, and walls B and C's beds sit a little lower or higher
+ * (src/config/yard-fit.ts).
+ */
+export function pieceBox(item: YardItem, style: YardStyle, wall?: YardStyle | null): readonly [number, number, number, number] {
   if (item === 'wall') return [0, 0, 1024, 1536];
-  return YARD_BOXES[pieceOf(item, style)];
+  // On the empty plot the lower beds have their own painting (no gate in front of them).
+  if (wall === null && YARD_BOXES_EMPTY[pieceOf(item, style)]) return YARD_BOXES_EMPTY[pieceOf(item, style)];
+  const [x, y, w, h] = YARD_BOXES[pieceOf(item, style)];
+  const fit = wall ? YARD_FIT[`wall_${wall}`]?.[item] : undefined;
+  if (!fit) return [x, y, w, h];
+  const [k, dx, dy] = fit;
+  return [x + w / 2 * (1 - k) + dx, y + h / 2 * (1 - k) + dy, w * k, h * k];
 }
 /** Where an item's area is on the picture: all its styles' boxes together (the wall set: its gate at the bottom). */
-export function itemBox(item: YardItem): readonly [number, number, number, number] {
+export function itemBox(item: YardItem, wall?: YardStyle | null): readonly [number, number, number, number] {
   if (item === 'wall') return [262, 1180, 500, 300];
-  const boxes = itemDef(item).styles.map(s => pieceBox(item, s));
+  const boxes = itemDef(item).styles.map(s => pieceBox(item, s, wall));
   const x0 = Math.min(...boxes.map(b => b[0])), y0 = Math.min(...boxes.map(b => b[1]));
   const x1 = Math.max(...boxes.map(b => b[0] + b[2])), y1 = Math.max(...boxes.map(b => b[1] + b[3]));
   return [x0, y0, x1 - x0, y1 - y0];

@@ -150,7 +150,7 @@ for (const plot of ['empty', 'wall_a', 'wall_b', 'wall_c']) {
   OPAQUE.add(`yard_plot_${plot}`);
   SPRITES.push({ name: `yard_plot_${plot}`, rel: `${Y2R}/plot_${plot}.png`, w: 1024 * YARD_K, h: 1536 * YARD_K, insets: null, density: DENSITY });
 }
-for (const file of readdirSync(path.join(art, Y2R)).filter(f => /^[a-z]+_[abc]\.png$/.test(f)).sort()) {
+for (const file of readdirSync(path.join(art, Y2R)).filter(f => /^[a-z]+_[abc](_e)?\.png$/.test(f)).sort()) {
   const { width, height } = await sharp(path.join(art, Y2R, file)).metadata();
   SPRITES.push({ name: `yard_piece_${file.slice(0, -4)}`, rel: `${Y2R}/${file}`, w: width * YARD_K, h: height * YARD_K, insets: null, density: DENSITY });
 }

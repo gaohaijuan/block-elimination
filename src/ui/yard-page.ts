@@ -169,15 +169,15 @@ export class YardPage {
     for (const it of YARD_ORDER) {
       const s = styleOf(it);
       if (!s) continue;
-      const [x, y, w, h] = pieceBox(it, s);
+      const wall = styleOf('wall') ?? null, [x, y, w, h] = pieceBox(it, s, wall);
       c.save();
       if (pop?.item === it && t < 1) {
         // Goes in: fades in and settles from a little larger, about its middle.
         const g = 1 + (1 - spring(Math.min(1, (now - pop.at) / POP_MS))) * .06, mx = ox + (x + w / 2) * k, my = oy + (y + h / 2) * k;
-        if (pop.from) { const [fx, fy, fw, fh] = pieceBox(it, pop.from); c.save(); c.globalAlpha = 1 - t; art.draw(c, pieceSprite(it, pop.from) as PageSprite, ox + fx * k, oy + fy * k, fw * k, fh * k); c.restore(); }
+        if (pop.from) { const [fx, fy, fw, fh] = pieceBox(it, pop.from, wall); c.save(); c.globalAlpha = 1 - t; art.draw(c, pieceSprite(it, pop.from, wall) as PageSprite, ox + fx * k, oy + fy * k, fw * k, fh * k); c.restore(); }
         c.globalAlpha = Math.min(1, t * 1.4); c.translate(mx, my); c.scale(g, g); c.translate(-mx, -my);
       }
-      art.draw(c, pieceSprite(it, s) as PageSprite, ox + x * k, oy + y * k, w * k, h * k);
+      art.draw(c, pieceSprite(it, s, wall) as PageSprite, ox + x * k, oy + y * k, w * k, h * k);
       c.restore();
     }
   }
@@ -198,7 +198,7 @@ export class YardPage {
     this.softEdges(c, { x: ox, y: oy, w: YARD_PICTURE.w * cam.k, h: YARD_PICTURE.h * cam.k });
     // Close up on an area, the rest of the yard steps back (a soft shade around it) so the area stands out.
     if (this.item && this.item !== 'wall') {
-      const [bx, by, bw, bh] = itemBox(this.item), fx = sx(bx + bw / 2), fy = sy(by + bh / 2), rx = bw / 2 * cam.k * 1.05, ry = bh / 2 * cam.k * 1.05;
+      const [bx, by, bw, bh] = itemBox(this.item, this.state.placed.wall ?? null), fx = sx(bx + bw / 2), fy = sy(by + bh / 2), rx = bw / 2 * cam.k * 1.05, ry = bh / 2 * cam.k * 1.05;
       c.save(); c.translate(fx, fy); c.scale(1, ry / rx);
       const g = c.createRadialGradient(0, 0, rx * .86, 0, 0, rx * 1.25);
       g.addColorStop(0, 'rgba(84,52,40,0)'); g.addColorStop(1, 'rgba(84,52,40,.42)');
@@ -206,7 +206,7 @@ export class YardPage {
     }
     // The moment it goes in: crumbs and sparkles from its middle (made once, then they fly on their own).
     if (this.pop && now - this.pop.at >= POP_MS * .4 && this.burst?.at !== this.pop.at) {
-      const [bx, by, bw, bh] = itemBox(this.pop.item);
+      const [bx, by, bw, bh] = itemBox(this.pop.item, this.state.placed.wall ?? null);
       this.burst = { at: this.pop.at, bits: burstBits(sx(bx + bw / 2), sy(by + bh * .62), Math.min(220, bw * cam.k)) };
     }
     if (this.burst) drawBits(c, this.burst.bits, (now - this.burst.at - POP_MS * .4) / BURST_MS, 380, BURST_MS);
@@ -215,7 +215,7 @@ export class YardPage {
     if (!this.item) {
       // Items in: their area is tapped to change the style. Items not in: a "+" with the price in the area's middle.
       for (const def of YARD_ITEMS) {
-        const [bx, by, bw, bh] = itemBox(def.id), area = { x: sx(bx), y: sy(by), w: bw * cam.k, h: bh * cam.k };
+        const [bx, by, bw, bh] = itemBox(def.id, this.state.placed.wall ?? null), area = { x: sx(bx), y: sy(by), w: bw * cam.k, h: bh * cam.k };
         if (this.state.placed[def.id]) { h.hit(`yard:item:${def.id}`, area); continue; }
         const x = area.x + area.w / 2, y = area.y + area.h / 2 - TAG.h / 2;
         const r = { x: x - PLUS / 2, y: y - PLUS / 2, w: PLUS, h: PLUS + TAG.h - 10 }, id = `yard:item:${def.id}`;
@@ -264,7 +264,7 @@ export class YardPage {
   private frame(view: Rect): Camera {
     const P = YARD_PICTURE, whole = Math.min(view.w / P.w, view.h / P.h);
     if (!this.item || this.item === 'wall') return { cx: P.w / 2, cy: P.h / 2, k: whole };
-    const [x, y, w, ht] = itemBox(this.item), m = 40;
+    const [x, y, w, ht] = itemBox(this.item, this.state.placed.wall ?? null), m = 40;
     const k = Math.min(whole * ZOOM, view.w / (w + m * 2), view.h / (ht + m * 2));
     // Centred on the area, held inside the picture where the picture is larger than the view.
     const hw = view.w / 2 / k, hh = view.h / 2 / k, clamp = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
@@ -351,7 +351,7 @@ export class YardPage {
     const entries = (Object.entries(this.reward!.reward) as [keyof Reward, number][]).filter(([, n]) => n > 0);
     // Away from what was just bought: below an area in the yard's upper half, above one in the lower half; under the
     // ribbon when the yard is done.
-    const cam = this.cam ?? this.frame(view), [, by, , bh] = itemBox(this.reward!.item), itemY = view.y + view.h / 2 + (by + bh / 2 - cam.cy) * cam.k;
+    const cam = this.cam ?? this.frame(view), [, by, , bh] = itemBox(this.reward!.item, this.state.placed.wall ?? null), itemY = view.y + view.h / 2 + (by + bh / 2 - cam.cy) * cam.k;
     const w = Math.min(340, 120 + entries.length * 74), y = this.done !== null ? view.y + view.h * .44 : itemY < view.y + view.h / 2 ? view.y + view.h - 112 : view.y + 16;
     const card = { x: 195 - w / 2, y, w, h: 96 };
     const s = spring(pop) * (1 - out * .3), cx = 195, cy = card.y + card.h / 2;

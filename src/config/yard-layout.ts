@@ -22,3 +22,11 @@ export const YARD_BOXES: Record<string, readonly [number, number, number, number
   'tree.a': [536, 790, 422, 450], // yard2_piece2_tree_a
   'tree.b': [539, 810, 418, 434], // yard2_piece2_tree_b
 };
+/** Styles with their own painting for the empty plot (no wall): sprite `yard_piece_<item>_<style>_e`. */
+export const YARD_BOXES_EMPTY: Record<string, readonly [number, number, number, number]> = {
+  'rest.a': [59, 801, 398, 553], // yard2_piece4_rest_a
+  'rest.b': [57, 802, 399, 554], // yard2_piece4_rest_b
+  'rest.c': [54, 803, 402, 553], // yard2_piece4_rest_c
+  'tree.a': [535, 792, 424, 566], // yard2_piece4_tree_a
+  'tree.b': [539, 808, 420, 549], // yard2_piece4_tree_b
+};
