@@ -380,5 +380,6 @@ const catalog: readonly string[] = [
   "倒數結束前消掉它，不然周圍變石塊",
   "拆除定時炸彈",
   "定時炸彈啞火了，周圍變成了石塊",
+  "黏土小院",
 ];
 export default catalog;

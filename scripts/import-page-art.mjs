@@ -22,8 +22,6 @@ const OPAQUE = new Set(['bg', 'bg_game', 'map_tile']);
 const U = 'b-slices/ui', G = 'b-slices/game';
 const B_UI = [
   ['bg', 'bg_home.png', 390, 844],
-  // The brand logo is the English Block Spree badge (L2, user 2026-11-25) in every language.
-  ['title_logo_en', 'title_logo.png', 330, 207],
   ['hero_home', 'hero_home.png', 380, 260],
   ['chip', 'chip.png'], ['btn_plus', 'btn_plus.png', 28, 28], ['badge_plus', 'btn_plus.png', 24, 24],
   ['icon_heart', 'icon_heart.png', 34, 30], ['icon_coin', 'icon_coin.png', 34, 34],
@@ -154,6 +152,13 @@ for (const file of readdirSync(path.join(art, Y2R)).filter(f => /^[a-z]+_[abc]\.
   const { width, height } = await sharp(path.join(art, Y2R, file)).metadata();
   SPRITES.push({ name: `yard_piece_${file.slice(0, -4)}`, rel: `${Y2R}/${file}`, w: width * YARD_K, h: height * YARD_K, insets: null, density: DENSITY });
 }
+// The brand logo in every language: logo A of the benchmark redo (owner 12-02 "next package uses the new logo";
+// one colour per letter, the bomb as the o, five blocks on top), cut off its cream backdrop by scripts/store-kit.mjs
+// into brand/bb-redo/kit/logo.png. It replaces the 11-25 L2 badge (b-slices title_logo.png). Drawn at most 180 tall.
+SPRITES.push({ name: 'title_logo_en', rel: 'brand/bb-redo/kit/logo.png', w: 256, h: 180, insets: null, density: DENSITY });
+// The home page's yard button icon (1.4.6, owner 12-02): art_gen on magenta, cut by scripts/key-art.mjs into
+// yard-icon/icon_yard.png. Not `yard_`-named, so it loads with the home page instead of waiting for the yard's pack.
+SPRITES.push({ name: 'icon_yard', rel: 'yard-icon/icon_yard.png', w: 52, h: 52, insets: null, density: DENSITY });
 // Runtime files made outside this script, kept as they are: [name, file].
 const KEEP = [['icon_cloud_save', 'icon_cloud_save.png']];
 

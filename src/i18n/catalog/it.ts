@@ -380,5 +380,6 @@ const catalog: readonly string[] = [
   "Eliminala prima dello zero o intorno diventa pietra",
   "Disinnesca bombe",
   "Una bomba è scattata: i blocchi sono pietra",
+  "Cortile d’argilla",
 ];
 export default catalog;

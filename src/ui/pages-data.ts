@@ -17,7 +17,6 @@ export const PAGE_SPRITES = {
   fx_chest_glow: { file: 'fx_chest_glow.png', w: 378, h: 300 },
   icon_combo_shield: { file: 'icon_combo_shield.png', w: 66, h: 70 },
   bg: { file: 'bg.jpg', w: 1170, h: 2532 },
-  title_logo_en: { file: 'title_logo_en.png', w: 990, h: 624 },
   hero_home: { file: 'hero_home.png', w: 786, h: 520, d: 2 },
   chip: { file: 'chip.png', w: 473, h: 108, insets: [54, 43, 54, 43] },
   btn_plus: { file: 'btn_plus.png', w: 84, h: 86 },
@@ -244,6 +243,8 @@ export const PAGE_SPRITES = {
   yard_piece_water_a: { file: 'yard_piece_water_a.png', w: 450, h: 345 },
   yard_piece_water_b: { file: 'yard_piece_water_b.png', w: 453, h: 389 },
   yard_piece_water_c: { file: 'yard_piece_water_c.png', w: 452, h: 383 },
+  title_logo_en: { file: 'title_logo_en.png', w: 768, h: 541 },
+  icon_yard: { file: 'icon_yard.png', w: 156, h: 156 },
   icon_cloud_save: { file: 'icon_cloud_save.png', w: 119, h: 96 },
 } as const;
 export type PageSprite = keyof typeof PAGE_SPRITES;

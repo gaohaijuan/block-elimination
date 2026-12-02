@@ -124,4 +124,4 @@
   - Play 512 和旧式 ic_launcher 直接缩母版；圆形 ic_launcher_round = 母版裁圆(中间的紫 T 完整，四角的块被切一部分，和 Play 圆角一样)。
   - 自适应图标：整张画面放在背景层中间 76/108(遮罩最大露出 72/108,四边各再切 2/108 的棋盘边),外圈拉伸边缘像素补满(镜像会复制出半截紫块，不用);前景层透明。
   - 单色主题层 = 紫 T:按它在母版里的位置(x 140–882、y 419–867)画四个白色圆角方块，和背景同比例。
-- Logo 选 A(炸弹当 o、头顶一排五色方块、每个字母一种方块颜色),抠图在 kit/logo.png(scripts/store-kit.mjs),用于商店置顶大图；游戏内 Logo 下一版再换。
+- Logo 选 A(炸弹当 o、头顶一排五色方块、每个字母一种方块颜色),抠图在 kit/logo.png(scripts/store-kit.mjs),用于商店置顶大图；游戏内 Logo 也在 1.4.6 换成它(主人 12-02「下次打包直接使用新logo」:import-page-art 的 title_logo_en 改读 kit/logo.png,启动画面 mobile-icons 随之重出)。

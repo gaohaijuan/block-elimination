@@ -380,5 +380,6 @@ const catalog: readonly string[] = [
   "Sayaç bitmeden temizle, yoksa çevresi taşa döner",
   "Bombaları etkisizleştir",
   "Bomba patladı, bloklar taşa döndü",
+  "Kil Avlu",
 ];
 export default catalog;

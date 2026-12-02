@@ -380,5 +380,6 @@ const catalog: readonly string[] = [
   "Vide-la avant la fin du compte, sinon tout devient pierre",
   "Désamorce les bombes",
   "Une bombe a sauté : ses blocs sont en pierre",
+  "Jardin d’argile",
 ];
 export default catalog;

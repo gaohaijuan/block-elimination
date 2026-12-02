@@ -380,5 +380,6 @@ const catalog: readonly string[] = [
   "Limpe antes do fim da contagem ou tudo vira pedra",
   "Desarme bombas",
   "Uma bomba disparou: os blocos viraram pedra",
+  "Quintal de argila",
 ];
 export default catalog;

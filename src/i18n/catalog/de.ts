@@ -380,5 +380,6 @@ const catalog: readonly string[] = [
   "Vor Ablauf abräumen, sonst wird alles drumherum zu Stein",
   "Zeitbomben entschärfen",
   "Eine Zeitbombe ging los: Steine ringsum",
+  "Ton-Garten",
 ];
 export default catalog;

@@ -380,5 +380,6 @@ const catalog: readonly string[] = [
   "Despéjala antes de que acabe la cuenta o todo será piedra",
   "Desactiva bombas",
   "¡Una bomba estalló! Sus bloques son piedra",
+  "Patio de arcilla",
 ];
 export default catalog;

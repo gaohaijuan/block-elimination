@@ -380,5 +380,6 @@ const catalog: readonly string[] = [
   "Hapus sebelum hitungan habis, atau sekitarnya jadi batu",
   "Jinakkan bom",
   "Bom meledak, balok di sekitarnya jadi batu",
+  "Taman Liat",
 ];
 export default catalog;

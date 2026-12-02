@@ -3861,17 +3861,22 @@ export class GameApp {
     const heroTop = logoY + logoH / 2 - 16, heroBottom = playY + 6;
     const hero = { x: 0, y: heroTop, w: 390, h: Math.max(120, heroBottom - heroTop) };
     this.pageArt.fit(c, 'hero_home', 195, (heroTop + heroBottom) / 2, 390, hero.h);
-    // The yard (docs/YARD.md §8.3): a round clay button with the player's own yard in it, at the arch scene's lower
-    // right; a red dot when the coins buy something still to put in. Its art comes after the home page's.
+    // The yard (docs/YARD.md §8.3): a round clay button with the yard's own clay icon at the arch scene's lower right,
+    // its name 「黏土小院」 on a mint chip under it (owner 2026-12-02: the old thumbnail of the whole yard was too small
+    // to read); a red dot when the coins buy something still to put in. Its art comes after the home page's.
     if (this.yardOn && YARD_HOME && !this.yardArtAsked) { this.yardArtAsked = true; this.pageArt.load(this.pagesBase, ['yard']); }
     if (this.yardOn && YARD_HOME) {
-      const bx = 336, by = heroBottom - 74, r = { x: bx - 37, y: by - 37, w: 74, h: 74 };
+      const bx = 330, by = heroBottom - 100, label = tx('黏土小院'), size = 16;
+      const lw = Math.min(112, this.noteWidth(label, size) + 22), chip = { x: bx - lw / 2, y: by + 34, w: lw, h: 30 };
+      const r = { x: Math.min(bx - 37, chip.x), y: by - 37, w: Math.max(74, chip.w), h: chip.y + chip.h - (by - 37) };
       this.homeYard.bind(this.economy.yard ?? emptyYard(), this.economy.coins);
       this.hit('yard', r);
       c.save(); this.pressScale('yard', r);
       this.pageArt.fit(c, 'btn_round', bx, by, 74, 74);
-      if (this.pageArt.has('yard_plot_empty')) this.homeYard.drawThumb(c, this.pageArt, bx, by - 1, 29);
-      else this.pageArt.fit(c, 'icon_home', bx, by - 1, 32, 32);
+      this.pageArt.fit(c, this.pageArt.has('icon_yard') ? 'icon_yard' : 'icon_home', bx, by - 1, 50, 50);
+      // Mint like the Endless button, so the name stands off the cream platform it sits on.
+      this.panel(chip, '#a9d8b8', chip.h / 2, '#6fa985');
+      this.text(label, bx, chip.y + chip.h / 2, size, C.ink, 'center', 800, chip.w - 14);
       c.restore();
       if (this.homeYard.hasNews()) this.pageArt.fit(c, 'badge_red_dot', bx + 26, by - 26, 15, 15);
       // First steps: from the third level won, with the coins for the cheapest item and nothing bought yet, a hand
@@ -3879,8 +3884,9 @@ export class GameApp {
       const cheapest = cheapestEmpty(this.economy.yard ?? emptyYard());
       if (this.campaignProgress.completed.length >= 3 && cheapest !== null && this.economy.coins >= cheapest && !(this.economy.yard?.owned.length)) {
         // The hand comes up from below, finger pointing up at the button (user 2026-11-30: never pointing down).
-        this.icon('tutorial_hand', bx + 4, by + 52, 34, 44);
-        const note = tx('用金币装修小院吧'), size = 16, w = Math.min(230, this.noteWidth(note, size) + 28), n = { x: bx - 30 - w, y: by + 34, w, h: 36 };
+        // Left of the name chip, so it never covers it.
+        this.icon('tutorial_hand', bx - 54, by + 44, 34, 44);
+        const note = tx('用金币装修小院吧'), size = 16, w = Math.min(230, this.noteWidth(note, size) + 28), n = { x: bx - 80 - w, y: by - 6, w, h: 36 };
         this.panel(n, '#fff4df', 18, '#d9b59b');
         this.text(note, n.x + n.w / 2, n.y + n.h / 2, size, C.ink, 'center', 800, n.w - 20);
       }
