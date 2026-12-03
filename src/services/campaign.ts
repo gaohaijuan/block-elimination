@@ -1,5 +1,11 @@
 /** Local campaign progress contains completed levels and one-time lesson notices. */
-export type CampaignProgress = { version: 1; completed: string[]; lessonsSeen: string[] };
+export type CampaignProgress = {
+  version: 1; completed: string[]; lessonsSeen: string[];
+  /** Studio baseline 61: losses in a row on one level (a win there or a loss elsewhere restarts it); absent = none. */
+  losses?: { id: string; count: number };
+  /** Protected levels where the retry gift was already given (once per level); absent = none. */
+  gifted?: string[];
+};
 
 export const CAMPAIGN_STORAGE_KEY = 'wood-blocks.campaign.v1';
 /** 230 campaign levels (docs/CAMPAIGN.md); level-01 … level-99, level-100 … level-230 (201–230 in 1.3.0). */
@@ -18,7 +24,13 @@ export function sanitizeCampaign(value: unknown, ids: readonly string[] = CAMPAI
       return [...new Set(ids)].filter(id => valid.has(id));
     };
     const noticed = new Set(Array.isArray(source.lessonsSeen) ? source.lessonsSeen.filter((entry: unknown) => typeof entry === 'string') : []);
-    return { version: 1, completed: clean(source.completed), lessonsSeen: lessonIds(ids).filter(id => noticed.has(id)) };
+    const progress: CampaignProgress = { version: 1, completed: clean(source.completed), lessonsSeen: lessonIds(ids).filter(id => noticed.has(id)) };
+    const losses = source.losses;
+    if (losses && typeof losses === 'object' && ids.includes(losses.id) && Number.isSafeInteger(losses.count) && losses.count > 0)
+      progress.losses = { id: losses.id, count: Math.min(losses.count, 99) };
+    const gifted = clean(source.gifted);
+    if (gifted.length) progress.gifted = gifted;
+    return progress;
   } catch { return empty(); }
 }
 
@@ -48,5 +60,32 @@ export function markLessonSeen(progress: CampaignProgress, id: string, ids: read
   const next = sanitizeCampaign(progress, ids);
   if (!lessonIds(ids).includes(id) || next.lessonsSeen.includes(id)) return next;
   next.lessonsSeen.push(id);
+  return sanitizeCampaign(next, ids);
+}
+
+/** Studio baseline 61 (docs/SYSTEMS.md, protected levels): levels 1–10 cost no stamina, revive once for free, and a loss there
+ * earns one tool on the next try. */
+export const PROTECTED_LEVELS = 10;
+export const isProtectedLevel = (number: number | undefined) => !!number && number >= 1 && number <= PROTECTED_LEVELS;
+
+/** One loss on a level (a revived run that ends again is still one loss: the caller records it once per run). */
+export function recordLoss(progress: CampaignProgress, id: string, ids: readonly string[] = CAMPAIGN_LEVEL_IDS): CampaignProgress {
+  const next = sanitizeCampaign(progress, ids);
+  if (!ids.includes(id)) return next;
+  next.losses = { id, count: next.losses?.id === id ? Math.min(99, next.losses.count + 1) : 1 };
+  return next;
+}
+/** A win on the level ends its losing streak. */
+export function clearLosses(progress: CampaignProgress, id: string, ids: readonly string[] = CAMPAIGN_LEVEL_IDS): CampaignProgress {
+  const next = sanitizeCampaign(progress, ids);
+  if (next.losses?.id === id) delete next.losses;
+  return next;
+}
+export function lossesOn(progress: CampaignProgress, id: string) { return progress.losses?.id === id ? progress.losses.count : 0; }
+/** Easing steps for the next try: one after 2 losses in a row, two after 4 (the player is not told). */
+export function easeFor(progress: CampaignProgress, id: string) { const n = lossesOn(progress, id); return n >= 4 ? 2 : n >= 2 ? 1 : 0; }
+export function markGifted(progress: CampaignProgress, id: string, ids: readonly string[] = CAMPAIGN_LEVEL_IDS): CampaignProgress {
+  const next = sanitizeCampaign(progress, ids);
+  if (ids.includes(id) && !next.gifted?.includes(id)) next.gifted = [...(next.gifted ?? []), id];
   return sanitizeCampaign(next, ids);
 }

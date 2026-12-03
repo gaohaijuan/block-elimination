@@ -66,4 +66,6 @@ export type LevelProgress = {
   timeRemainingMs?: number;
   /** Issued once on victory; absent before settlement, zero for an untimed level. */
   timeBonus?: number;
+  /** Studio baseline 61: easing steps after losing the same level 2 / 4 times in a row (1 or 2; absent = none). */
+  ease?: number;
 };

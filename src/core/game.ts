@@ -539,8 +539,15 @@ function usesTimers(level: LevelDefinition) {
   return !!level.timers?.length || level.goals.some(goal => goal.kind === 'timers');
 }
 
-export function createLevel(id: string): GameState {
+/** Studio baseline 61 (docs/CAMPAIGN.md, easing after losses): a level's supply pressure is scaled by this per easing step. */
+export const EASE_FACTOR = [1, .55, .2];
+/** Goal progress below which an eased level keeps the warm-up supply (the uneased warm-up ends at 35%). */
+export const EASE_OPENING = [0, .45, .6];
+export const EASE_MAX = 2;
+
+export function createLevel(id: string, ease = 0): GameState {
   const level = findLevel(id);
+  const steps = Math.max(0, Math.min(EASE_MAX, Math.trunc(ease) || 0));
   if (!level) throw new RangeError(`Unknown level: ${id}`);
   const seed = level.flow && Number.isFinite(level.flow.seed) ? Math.trunc(level.flow.seed) >>> 0 : 0;
   const state: GameState = {
@@ -559,6 +566,7 @@ export function createLevel(id: string): GameState {
       ...(usesLabMechanics(level) ? { bombs: (level.bombs ?? []).map(cell => ({ ...cell })), detonated: 0, brokenCrates: 0, bestCombo: 0 } : {}),
       ...(usesTimers(level) ? { timers: (level.timers ?? []).map(cell => ({ ...cell })), defused: 0, fizzled: 0 } : {}),
       ...(levelDurationMs(level) !== undefined ? { timeRemainingMs: levelDurationMs(level) } : {}),
+      ...(steps ? { ease: steps } : {}),
     },
   };
   if (level.flow) {
@@ -601,13 +609,16 @@ export function getLevelStage(state: GameState): 'opening' | 'building' | 'finis
 }
 
 function flowSupplyProfile(state: GameState, level: LevelDefinition): SupplyProfile {
-  const stage = getLevelStage(state);
   const progress = levelProgressFraction(state);
-  const difficulty = (level.difficulty - 4) / 4;
+  // Easing after repeated losses (baseline 61): the warm-up supply lasts further into the goals and the pressure is
+  // lower, so help lasts longer; nothing visible changes.
+  const ease = Math.max(0, Math.min(EASE_MAX, state.level?.ease ?? 0));
+  const stage = progress < EASE_OPENING[ease] ? 'opening' : getLevelStage(state);
+  const difficulty = (level.difficulty - 4 - 2 * ease) / 4;
   // Keep assistance strong through the warmup. Later groups still have a full
   // legal route and small gap-fillers; pressure comes from the player's board.
   const pressure = stage === 'opening' ? 0 : Math.max(0, Math.min(1, (progress - .35) / .65));
-  const curve = level.flow?.pressure;
+  const curve = level.flow?.pressure === undefined ? undefined : level.flow.pressure * EASE_FACTOR[ease];
   if (curve !== undefined) {
     // Campaign curve: after the warmup, help fades with goal progress; a higher level pressure fades it further,
     // so the board fills up over a long level instead of the first moves being hard. Above 1 (up to 1.5) help is

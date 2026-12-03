@@ -353,7 +353,8 @@ try {
 
   // A campaign level revived by a watched video is saved at once: the board, its run and the revive count survive the app
   // being closed before the next move (Codex review 12-01, #11; the extra slot already did this).
-  await page.evaluate(() => { const g = window.__game; g.startLevel('level-01'); g.overlay = null; g.screen = 'game'; g.invalidate(); });
+  // Level 11: levels 1–10 revive for free with no video (baseline 61), so the paid path is checked past them.
+  await page.evaluate(() => { const g = window.__game; g.campaignProgress = { ...g.campaignProgress, completed: Array.from({ length: 10 }, (_, i) => `level-${String(i + 1).padStart(2, '0')}`) }; g.startLevel('level-11'); g.overlay = null; g.screen = 'game'; g.invalidate(); });
   await makeLost();
   await page.evaluate(() => window.__game.saveRun());
   assert.equal(await page.evaluate(() => localStorage.getItem('wood-blocks.run.v1')), null, 'a lost level has no run on disk');
@@ -363,7 +364,7 @@ try {
   const revived = await page.evaluate(() => ({ run: JSON.parse(localStorage.getItem('wood-blocks.run.v1')), runId: window.__game.levelRunId }));
   assert.ok(revived.run, 'saved without another move');
   assert.equal(revived.run.state.status, 'playing');
-  assert.equal(revived.run.state.level.id, 'level-01');
+  assert.equal(revived.run.state.level.id, 'level-11');
   assert.equal(revived.run.uses.revive, 1);
   assert.equal(revived.run.runId, revived.runId);
 

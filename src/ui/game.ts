@@ -6,7 +6,7 @@ import { changedLevels, pickVersion, resolveVersion, sanitizeTuner, setPreset, T
 import { drawTuner, drawTunerGrid, type TunerTheme, type TunerVerdict } from '../tuner/panel';
 import type { LevelDefinition, LevelGoalKind } from '../core/level-types';
 import type { RewardedGateway, RewardPlacement, RewardResult } from '../services/rewarded';
-import { getNextLevelIndex, isLevelUnlocked, markLessonSeen, markLevelComplete, sanitizeCampaign, type CampaignProgress } from '../services/campaign';
+import { clearLosses, easeFor, getNextLevelIndex, isLevelUnlocked, isProtectedLevel, lossesOn, markGifted, markLessonSeen, markLevelComplete, recordLoss, sanitizeCampaign, type CampaignProgress } from '../services/campaign';
 import { completeLevel, rateLevelStars, consumeInventory, doubleReward, grantInventory, purchaseInventory, sanitizeEconomy, TOOL_PRICES, type CompletionReward, type EconomyState, type InventoryKind } from '../services/economy';
 import type { AgeBand } from '../services/ad-eligibility';
 import { levelName, type AnalyticsGateway, type AnalyticsParams } from '../services/analytics';
@@ -195,6 +195,8 @@ export type FeedbackKind = 'tick' | 'place' | 'clear' | 'big' | 'win';
 const YARD_HINT_MS = 6000;
 /** The fingertip of tutorial_hand drawn at 34 x 44, from its centre (the sprite is 100 x 128 with the tip at 32, 4). */
 const HAND_TIP = { x: -6, y: -21 };
+/** How long the +1-slot hand shows once a candidate stops fitting (baseline 62). */
+const SLOT_HINT_MS = 5000;
 /** The yard hint's finger: 70° right of straight up, so it comes from the lower left over the platform. */
 const HAND_DIR = 70 * Math.PI / 180;
 const FEEL = { liftMs: 110, touchLift: 1.25, mouseLift: .35, snapReach2: .72, landMs: 260, nudgeMs: 170, clearDelay: 40, clearStagger: 22, clearFlash: 70, clearShrink: 260, shakeMs: 300 };
@@ -331,6 +333,9 @@ export class GameApp {
   /** The yard's first-steps hint on the home page (docs/YARD.md §8.3): when this visit's showing began (0 = not yet),
    * how many times it has shown since start-up, and whether the yard was opened since start-up. */
   private yardHintFrom = 0;
+  /** Baseline 62: when a candidate no longer fits, a hand taps the locked +1 slot for SLOT_HINT_MS (once a run). */
+  private slotHintFrom = 0;
+  slotHintGeo: { tip: { x: number; y: number }; slot: { x: number; y: number; w: number; h: number } } | null = null;
   private yardHintShows = 0;
   /** Where the yard hint's fingertip and hand were drawn last (the smoke checks the tip is on the icon). */
   yardHintGeo: { tip: { x: number; y: number }; corners: { x: number; y: number }[]; centre: { x: number; y: number }; chip: { x: number; y: number; w: number; h: number } } | null = null;
@@ -514,7 +519,7 @@ export class GameApp {
       if (this.paused || this.disposed) return;
       this.draw();
       const now = Date.now();
-      if ((this.state.level?.timers?.some(timer => timer.left <= 1) && !this.overlay) || (this.rotationMode && !this.overlay && this.state.status === 'playing') || (this.overlay === 'leaderboard' && this.rankingResult?.presentation === 'open-data') || (this.guideVisible() && now - this.guideAt! < GUIDE_ANIMATION_MS) || this.particles.length || now - this.flashAt < 320 || now - this.pop.at < 1000 || now - this.toast.at < 2300 || now - this.scoreAt < 420 || now - this.goalPulseAt < 700 || now - this.earnedStarAt < 850 || now - this.acquiredAt < 700 || now - this.rejected.at < 280 || (this.clearFx && now - this.clearFx.at < 1400) || (this.destructionFx && now - this.destructionFx.at < 1200) || (this.blastFx && now - this.blastFx.at < 700 + this.blastFx.centers.length * BLAST_STAGGER) || (this.placeFx && now - this.placeFx.at < FEEL.landMs) || (this.gainFx && now - this.gainFx.at < 780) || (this.returnFx && now - this.returnFx.at < 230) || (this.state.status !== 'playing' && now - this.resultAt < (this.state.status === 'won' ? WIN.endMs : 1300)) || (this.winFx && now - this.winFx.at < WIN.endMs) || this.floats.length || now - this.shake.at < FEEL.shakeMs || Math.round(this.displayScore) !== this.state.score || (this.drag?.moved && now - this.drag.liftAt < FEEL.liftMs + 30) || (this.overlay === 'levels' && this.mapFling) || (this.overlay === 'yard' && this.yardPage.animating(now)) || (this.screen === 'home' && !this.overlay && this.yardHintFrom > 0 && now - this.yardHintFrom < YARD_HINT_MS + 400)) this.invalidate();
+      if ((this.state.level?.timers?.some(timer => timer.left <= 1) && !this.overlay) || (this.rotationMode && !this.overlay && this.state.status === 'playing') || (this.overlay === 'leaderboard' && this.rankingResult?.presentation === 'open-data') || (this.guideVisible() && now - this.guideAt! < GUIDE_ANIMATION_MS) || this.particles.length || now - this.flashAt < 320 || now - this.pop.at < 1000 || now - this.toast.at < 2300 || now - this.scoreAt < 420 || now - this.goalPulseAt < 700 || now - this.earnedStarAt < 850 || now - this.acquiredAt < 700 || now - this.rejected.at < 280 || (this.clearFx && now - this.clearFx.at < 1400) || (this.destructionFx && now - this.destructionFx.at < 1200) || (this.blastFx && now - this.blastFx.at < 700 + this.blastFx.centers.length * BLAST_STAGGER) || (this.placeFx && now - this.placeFx.at < FEEL.landMs) || (this.gainFx && now - this.gainFx.at < 780) || (this.returnFx && now - this.returnFx.at < 230) || (this.state.status !== 'playing' && now - this.resultAt < (this.state.status === 'won' ? WIN.endMs : 1300)) || (this.winFx && now - this.winFx.at < WIN.endMs) || this.floats.length || now - this.shake.at < FEEL.shakeMs || Math.round(this.displayScore) !== this.state.score || (this.drag?.moved && now - this.drag.liftAt < FEEL.liftMs + 30) || (this.overlay === 'levels' && this.mapFling) || (this.overlay === 'yard' && this.yardPage.animating(now)) || (this.screen === 'home' && !this.overlay && this.yardHintFrom > 0 && now - this.yardHintFrom < YARD_HINT_MS + 400) || (this.slotHintFrom > 0 && now - this.slotHintFrom < SLOT_HINT_MS + 400)) this.invalidate();
       else {
         // The stamina dialog's countdown shows whole seconds: one frame at the next second, not every frame (Codex
         // review #18: 66 draws a second on a still dialog).
@@ -672,7 +677,12 @@ export class GameApp {
   /** A run just ended (won or lost; a revived run that ends again counts as the same game). */
   private noteResultTasks() {
     if (this.state.tutorial) return;
-    if (!this.taskRunNoted) { this.taskRunNoted = true; this.noteTask('games'); }
+    if (!this.taskRunNoted) {
+      this.taskRunNoted = true; this.noteTask('games');
+      // Baseline 61: a run's loss counts once (a revived run that ends again is the same loss); a win ends the streak.
+      if (this.levelDefinition && this.state.status === 'lost') this.saveCampaign(recordLoss(this.campaignProgress, this.levelDefinition.id));
+    }
+    if (this.levelDefinition && this.state.status === 'won' && this.campaignProgress.losses?.id === this.levelDefinition.id) this.saveCampaign(clearLosses(this.campaignProgress, this.levelDefinition.id));
     if (this.state.status === 'won' && this.levelDefinition) {
       this.noteTask('wins');
       if (rateLevelStars(this.levelDefinition.id, this.state.score) >= 3) this.noteTask('stars3');
@@ -810,11 +820,12 @@ export class GameApp {
     if (index < 0 || !this.levelUnlocked(index)) { this.notify(tx('先完成前面的关卡，就能解锁这里')); return; }
     // The level under way (left for the home page, or restored after the app was closed) continues: its stamina was paid.
     if (this.state.mode === 'level' && this.state.status === 'playing' && this.state.level?.id === id) { this.resumeLevel(); return; }
-    if (!this.spendStamina()) return;
+    // Baseline 61: the first levels cost no stamina, so losing or leaving them costs nothing.
+    if (!isProtectedLevel(LEVELS[index].number) && !this.spendStamina()) return;
     this.track('level_start', { level: LEVELS[index].number, level_name: levelName(LEVELS[index].number) });
     this.screen = 'game';
     if (this.state.mode !== 'level') this.suspendedEndless = { state: this.originalState(), uses: { ...this.powerUses }, grants: { ...this.powerGrants } };
-    this.reset(createLevel(id));
+    this.reset(this.freshLevel(id));
     this.announce(this.levelSummary());
   }
   private continueCampaign() {
@@ -1281,15 +1292,28 @@ export class GameApp {
     this.state = next; this.saveRun(); this.sound.button(); this.rewardGranted('extraSlot');
     this.notify(tx('额外格已开启：每次一根随机直条，本关有效，可用可不用'));
   }
-  private reset(nextState = this.state.level ? createLevel(this.state.level.id) : createGame('endless', false)) {
+  /** A campaign level from its start, eased after repeated losses there (baseline 61, docs/CAMPAIGN.md). */
+  private freshLevel(id: string) { return createLevel(id, easeFor(this.campaignProgress, id)); }
+  /** Baseline 61: back in a protected level after losing it, one Swap is given (once per level). Swap turns the tray
+   * into single cells, the direct answer to the only way a level is lost here (no room for the tray). */
+  private retryGift() {
+    const level = this.levelDefinition;
+    if (!level || !isProtectedLevel(level.number) || this.state.tutorial || !lossesOn(this.campaignProgress, level.id) || this.campaignProgress.gifted?.includes(level.id)) return;
+    if (!this.saveEconomy(grantInventory(this.economy, 'refresh'))) return;
+    this.saveCampaign(markGifted(this.campaignProgress, level.id));
+    this.acquiredKind = 'refresh'; this.acquiredAt = Date.now();
+    this.notify(tx('{0} +1，点击道具即可使用', tx(TOOL_NAMES.refresh)));
+  }
+  private reset(nextState = this.state.level ? this.freshLevel(this.state.level.id) : createGame('endless', false)) {
     this.stopLevelClock(); this.levelClockStarted = false; this.pendingDestruction = null;
     this.rotationGuideAt = 0;
     this.sessionVersion++; this.powerUses = { refresh: 0, rotate: 0, revive: 0 }; this.powerGrants = { refresh: 3, rotate: 3 }; this.rewardBusy = false; this.powerMessage = ''; this.rotationMode = false; this.rotationOriginals = null;
-    this.levelRunId = `${this.runPrefix}-${this.sessionVersion}`; this.settlement = null; this.doubledBonus = 0; this.taskRunNoted = false;
+    this.levelRunId = `${this.runPrefix}-${this.sessionVersion}`; this.settlement = null; this.doubledBonus = 0; this.taskRunNoted = false; this.slotHintFrom = 0; this.slotHintGeo = null;
     this.state = nextState; this.layoutSlots(); this.selected = -1; this.ghost = null; this.hint = null; this.drag = null; this.overlay = null; this.acquireKind = null; this.acquireMessage = ''; this.particles = []; this.floats = []; this.winFx = null; this.shake = { at: 0, power: 0 }; this.newBestShown = false; this.bestAtRun = this.bestScore; this.displayScore = nextState.score; this.lastStatus = nextState.status; this.flash = []; this.clearFx = null; this.blastFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; this.rejected.at = 0; this.flashAt = 0; this.pop.at = 0; this.toast.at = 0; this.resultAt = 0; this.keyboardCell = { x: 0, y: 0 }; this.pendingButton = -1; this.pendingBoard = false; this.postponeGuide();
     this.resize(this.width, this.height, this.ratio, this.resizeMetrics.safeTop, this.resizeMetrics.safeBottom, this.resizeMetrics.headerCenterY);
     if (this.needsLesson()) this.overlay = 'lesson';
     this.announce(this.levelDefinition ? `${this.levelSummary()} · ${this.difficultyLabel()}` : tx('已从空棋盘重新开始无限挑战。'));
+    this.retryGift();
     this.saveRun(); this.invalidate();
   }
   keyDown(key: string): boolean {
@@ -1342,6 +1366,8 @@ export class GameApp {
   private get adsOn() { if (this.noAds) return true; try { return this.options.adsAvailable?.() ?? true; } catch { return false; } }
   /** Bought "No Ads": every rewarded entry pays out at once. */
   private get noAds() { return this.economy.purchases.noAds; }
+  /** The run's one revive needs no video: No Ads, or a protected level's first loss (baseline 61). */
+  private get freeRevive() { return this.noAds || isProtectedLevel(this.levelDefinition?.number); }
   private get privacyRequired() { try { return this.options.privacy?.required() === true; } catch { return false; } }
   /** The cloud switch changed: ad entries (and the campaign's ad-unlocked 4th slot) follow at once. */
   adsChanged() { if (this.disposed) return; this.layoutSlots(); this.invalidate(); }
@@ -1370,7 +1396,7 @@ export class GameApp {
   }
   private openPower(kind: PowerPlacement) {
     if (this.disposed || this.rewardBusy || this.overlay) return;
-    if ((kind === 'doubleCoins' || kind === 'revive') && !this.adsOn) return;
+    if ((kind === 'doubleCoins' || (kind === 'revive' && !this.freeRevive)) && !this.adsOn) return;
     if (kind === 'doubleCoins') { void this.doubleCoins(); return; }
     if (this.state.tutorial) return this.notify(tx('先完成这一步，就能使用道具啦'));
     if (kind !== 'revive' && this.needsVideo(kind)) { this.stopRotation(); this.openAcquire(kind); return; }
@@ -1410,7 +1436,8 @@ export class GameApp {
     if (kind !== 'rotate' && kind !== 'hint' && !effect) return;
     const state = this.state, version = this.sessionVersion;
     if (kind !== 'revive' && this.needsVideo(kind)) { this.openAcquire(kind); return; }
-    if (kind === 'revive') {
+    // A protected level's revive is free and plays no ad (baseline 61/62); No Ads passes through requestReward.
+    if (kind === 'revive' && !(this.freeRevive && !this.noAds)) {
       this.rewardBusy = true; this.powerMessage = tx('正在打开广告，请稍候'); this.notify(this.powerMessage);
       let result: RewardResult;
       try { result = await this.requestReward(kind); }
@@ -1460,7 +1487,7 @@ export class GameApp {
     // Saved at once, like the extra slot: a revive paid for with a video (and a refresh's item) survives the app being
     // closed before the next move (Codex review 12-01, #11).
     this.saveRun();
-    if (kind === 'revive') this.rewardGranted('revive');
+    if (kind === 'revive' && !(this.freeRevive && !this.noAds)) this.rewardGranted('revive');
     this.pointerCancel(); this.selected = -1; this.hint = null; this.overlay = null; this.powerMessage = ''; this.resultAt = 0; this.pop.at = 0;
     this.flash = effect!.cleared; this.flashAt = Date.now();
     if (effect!.cleared.length) this.burst(effect!.cleared);
@@ -2419,7 +2446,7 @@ export class GameApp {
       const piece = this.state.pieces[i];
       // Levels show each candidate in a pressed clay tray (P03); endless keeps them floating (B_game).
       if (this.slots.length === 4 && (i < 3 || piece)) this.pageArt.nine(c, 'slot_tray', slot.x, slot.y - 4, slot.w, slot.h + 8);
-      if (i === 3) this.drawExtraSlot(slot, !piece);
+      if (i === 3) { this.drawExtraSlot(slot, !piece); if (!piece) this.drawSlotHint(slot, hasBlocked, now); }
       if (this.state.tutorial && !piece) return;
       const blocked = this.blocked(i);
       if (!piece) return;
@@ -2439,6 +2466,23 @@ export class GameApp {
     });
   }
   /** The 4th slot (P03): while locked, the clay tray with a burnt-orange video card and "+1格"; once open, a plain tray. */
+  /** Baseline 62: the extra slot is the ad offer at the moment the player wants it, so when a candidate stops fitting
+   * a hand from below taps the locked slot (once a run, SLOT_HINT_MS, then it fades). */
+  private drawSlotHint(slot: Rect, stuck: boolean, now: number) {
+    if (!this.extraLocked() || this.noAds || !this.adsOn || this.state.status !== 'playing' || this.state.tutorial || this.overlay || this.rewardBusy) { if (this.slotHintFrom && now - this.slotHintFrom >= SLOT_HINT_MS + 400) this.slotHintGeo = null; return; }
+    if (!this.slotHintFrom && stuck) this.slotHintFrom = now;
+    const age = this.slotHintFrom ? now - this.slotHintFrom : Infinity;
+    if (age >= SLOT_HINT_MS + 400) { this.slotHintGeo = null; return; }
+    const c = this.ctx, alpha = Math.min(1, age / 250, (SLOT_HINT_MS + 400 - age) / 400);
+    const phase = (age % 1100) / 1100, push = Math.sin(Math.min(1, phase / .6) * Math.PI) * 7;
+    // The hand waits in the gap under the tray, finger up, and taps 7 px into the slot's bottom edge: the video card
+    // and the "+1" label above stay uncovered.
+    const tip = { x: slot.x + slot.w / 2, y: slot.y + slot.h + 6 - push };
+    this.slotHintGeo = { tip, slot: { x: slot.x, y: slot.y, w: slot.w, h: slot.h } };
+    c.save(); c.globalAlpha = alpha;
+    this.icon('tutorial_hand', tip.x - HAND_TIP.x, tip.y - HAND_TIP.y, 34, 44);
+    c.restore();
+  }
   private drawExtraSlot(slot: Rect, locked: boolean) {
     const c = this.ctx, r = { x: slot.x, y: slot.y - 4, w: slot.w, h: slot.h + 8 };
     if (!locked) return;
@@ -2641,7 +2685,8 @@ export class GameApp {
     this.drawSheet(b);
     this.plaque(tx('返回主页？'), 195, b.y + 4, 210);
     this.closeButton(close);
-    this.text(tx('这一关已经扣了 1 点体力'), 195, b.y + 60, 15, C.warn, 'center', 800, b.w - 40);
+    // Protected levels cost no stamina (baseline 61), so there is nothing to warn about.
+    if (!isProtectedLevel(this.levelDefinition?.number)) this.text(tx('这一关已经扣了 1 点体力'), 195, b.y + 60, 15, C.warn, 'center', 800, b.w - 40);
     this.text(tx('进度会保留，回主页点「继续」就能接着玩'), 195, b.y + 86, 13, C.ink, 'center', 800, b.w - 40);
     const pressed = (r: Rect, i: number) => { c.save(); if (this.pendingButton === i) { const x = r.x + r.w / 2, y = r.y + r.h / 2; c.translate(x, y); c.scale(.95, .95); c.translate(-x, -y); } };
     pressed(stay, 0); this.pageButton(null, 'btn_terracotta', stay, tx('继续游戏'), 19); c.restore();
@@ -3057,7 +3102,7 @@ export class GameApp {
     if (won) this.pageButton(null, this.rewardBusy ? 'btn_disabled' : 'btn_terracotta', buttons[0], tx('再玩一次'), 22);
     else if (this.adsOn) {
       const live = canRevive && !this.rewardBusy;
-      this.pageButton(null, live ? 'btn_orange' : 'btn_disabled', buttons[0], this.rewardBusy ? tx('正在打开视频…') : this.powerUses.revive >= 1 ? tx('复活已用完') : this.noAds ? tx('免费复活') : tx('观看广告复活'), 21, live && !this.noAds ? 'icon_video' : undefined);
+      this.pageButton(null, live ? 'btn_orange' : 'btn_disabled', buttons[0], this.rewardBusy ? tx('正在打开视频…') : this.powerUses.revive >= 1 ? tx('复活已用完') : this.freeRevive ? tx('免费复活') : tx('观看广告复活'), 21, live && !this.freeRevive ? 'icon_video' : undefined);
       this.text(tx('保留盘面继续 · 本局限1次'), 195, buttons[0].y - 10, 11, C.muted, 'center', 800);
     }
     this.pageButton(null, this.rewardBusy ? 'btn_disabled' : won ? 'btn_mint' : 'btn_terracotta', buttons[1], tx('免费重新挑战'), 20);
@@ -3197,8 +3242,9 @@ export class GameApp {
     goals.forEach((goal, i) => goalRow(goal, { x: b.x + 24, y: b.y + 190 + i * 40, w: 278, h: 36 }, goal.current >= goal.target));
     this.text(this.powerMessage || tx('腾出空间，继续本关'), 195, bottom - 238, 14, this.powerMessage ? C.warn : C.ink, 'center', 800, b.w - 30);
     const canRevive = this.powerUses.revive < 1 && !!this.powerEffect('revive');
-    if (canRevive && !this.rewardBusy && this.adsOn) pill(0, 'btn_orange', this.noAds ? tx('免费复活') : tx('看视频复活'), 24, this.noAds ? undefined : 'icon_video');
-    else if (this.adsOn) pill(0, 'btn_disabled', this.rewardBusy ? tx('正在打开视频…') : this.powerUses.revive >= 1 ? tx('复活已用完') : tx('本关无法复活'), 20);
+    const reviveShown = this.adsOn || this.freeRevive;
+    if (canRevive && !this.rewardBusy && reviveShown) pill(0, 'btn_orange', this.freeRevive ? tx('免费复活') : tx('看视频复活'), 24, this.freeRevive ? undefined : 'icon_video');
+    else if (reviveShown) pill(0, 'btn_disabled', this.rewardBusy ? tx('正在打开视频…') : this.powerUses.revive >= 1 ? tx('复活已用完') : tx('本关无法复活'), 20);
     for (const [i, kind] of ['bomb', 'bulldozer'].entries()) {
       const tool = kind as DestructivePower, r = buttons[i + 3], stock = this.economy.inventory[tool];
       const enabled = !this.rewardBusy && !!this.powerEffect(tool);

@@ -37,6 +37,7 @@ export function sanitizeRun(value: unknown): SavedRun | null {
     if (level.timers !== undefined && !(cells(level.timers, 8) && level.timers.every((timer: any) => count(timer.left) && timer.left > 0))) return null;
     if (!['detonated', 'brokenCrates', 'bestCombo', 'comboMisses', 'defused', 'fizzled'].every(key => level[key] === undefined || count(level[key]))) return null;
     if (!['timeRemainingMs', 'timeBonus'].every(key => level[key] === undefined || finite(level[key]))) return null;
+    if (level.ease !== undefined && !(count(level.ease) && level.ease <= 2)) return null;
     const uses = run.uses ?? {}, grants = run.grants ?? {};
     if (![uses.refresh, uses.rotate, uses.revive, grants.refresh, grants.rotate].every(count)) return null;
     return { v: 1, state, uses: { refresh: uses.refresh, rotate: uses.rotate, revive: uses.revive }, grants: { refresh: grants.refresh, rotate: grants.rotate }, runId: run.runId };

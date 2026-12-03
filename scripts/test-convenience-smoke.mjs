@@ -54,7 +54,9 @@ function driver(page) {
     await page.mouse.move(points.end.x, points.end.y, { steps: 3 }); await page.mouse.up();
   };
   const finishLevel = async () => {
-    await page.evaluate(() => window.__game.reset());
+    // The reference solution needs the level as authored: forget the losing streak the fixtures left (it would ease
+    // the supply, baseline 61).
+    await page.evaluate(() => { const g = window.__game; g.campaignProgress = { ...g.campaignProgress, losses: undefined }; g.reset(); });
     for (const move of LEVELS[0].solution) {
       await drag(move);
       if ((await read()).state.status === 'won') break;
@@ -204,10 +206,11 @@ try {
   assert.equal(purchased.overlay, null); assert.equal(purchased.economy.inventory.hint, 1);
   assert.equal(purchased.economy.coins, 100 - TOOL_PRICES.hint, 'normal purchases debit the real tool price');
 
+  // Level 1 is protected (baseline 61): its revive is free and calls no gateway; level 11's paid revive is covered by
+  // protection-smoke and powerup-smoke.
   await live.lostFixture(); const lost = await live.read();
-  await live.click('modalButtons', 0); await live.page.waitForFunction(() => !window.__game.rewardBusy);
-  assert.deepEqual((await live.read()).state, lost.state);
-  assert.equal((await live.read()).calls.at(-1), 'revive', 'normal revival still calls the ad gateway');
+  await live.click('modalButtons', 0); await live.page.waitForFunction(() => !window.__game.rewardBusy && window.__game.state.status === 'playing');
+  assert.equal((await live.read()).calls.length, lost.calls.length, 'a protected revive calls no ad gateway');
   await live.finishLevel(); const beforeLiveDouble = await live.read();
   await live.click('modalButtons', 3); await live.page.waitForFunction(() => !window.__game.rewardBusy);
   assert.deepEqual((await live.read()).economy, beforeLiveDouble.economy);

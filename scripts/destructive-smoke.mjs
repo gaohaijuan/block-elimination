@@ -36,7 +36,8 @@ try {
     const g = window.__game;
     const state = structuredClone(g.state); if (state.level) delete state.level.timeRemainingMs;
     return { state, uses: g.powerUses, grants: g.powerGrants, busy: g.rewardBusy,
-      progress: g.campaignProgress, best: g.bestScore, overlay: g.overlay, acquireKind: g.acquireKind, economy: g.economy, settlement: g.settlement };
+      // The losing streak (baseline 61) is recorded by the lost fixture itself, not by the tools under test.
+      progress: { ...g.campaignProgress, losses: undefined }, best: g.bestScore, overlay: g.overlay, acquireKind: g.acquireKind, economy: g.economy, settlement: g.settlement };
   });
   const click = async (method, index = 0) => {
     const point = await page.evaluate(({ method, index }) => {

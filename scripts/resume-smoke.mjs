@@ -27,6 +27,8 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => {
     localStorage.setItem('wood-blocks.tutorial-seen.v1', 'true');
+    // Levels 1–10 cost no stamina since 1.5.2 (baseline 61): the paid level under test is level 11.
+    if (!localStorage.getItem('wood-blocks.campaign.v1')) localStorage.setItem('wood-blocks.campaign.v1', JSON.stringify({ version: 1, completed: Array.from({ length: 10 }, (_, i) => `level-${String(i + 1).padStart(2, '0')}`), lessonsSeen: [] }));
     window.__vibes = []; navigator.vibrate = pattern => { window.__vibes.push(pattern); return true; };
   });
   const boot = async () => {
@@ -54,17 +56,17 @@ try {
     assert.ok(r, `${collection} ${index}`);
     const p = await toScreen(r, at); await page.mouse.click(p.x, p.y); await page.waitForTimeout(80);
   };
-  // Home → map → level 1, like a player: its node on the map, or the map's "继续 第N关" button.
+  // Home → map → level 11, like a player: its node on the map, or the map's "继续 第N关" button.
   const openLevelOne = async (via = 'node') => {
     await tapHit('play'); assert.equal((await read()).overlay, 'levels');
     if (via === 'continue') await click('levelMenuButtons', 0);
-    else { await page.evaluate(() => window.__game.scrollMapTo(0)); await page.waitForTimeout(60); await click('levelButtons', 0); }
+    else { await page.evaluate(() => window.__game.scrollMapTo(10)); await page.waitForTimeout(60); await click('levelButtons', 10); }
     if ((await read()).overlay === 'lesson') await click('lessonButton');
   };
   // Redmi report (503): back in the level the reader must still speak its goals, not the map's words, 1.2 s later.
   const speaksLevel = async how => {
     await page.waitForTimeout(1200);
-    assert.match((await read()).spoken, /^继续游戏 · 第 1 关：消除行列 \d+\/8。$/, `${how}: the screen reader hears the level's goals`);
+    assert.match((await read()).spoken, /^继续游戏 · 第 11 关：打碎木箱 \d+\/7。$/, `${how}: the screen reader hears the level's goals`);
   };
   // Drags the first tray piece that fits onto the first free spot (mouse: the piece rides 0.35 cell above the pointer).
   const move = async () => {
@@ -94,10 +96,10 @@ try {
   const fresh = await read();
   assert.equal(fresh.saved, null, 'nothing under way yet');
 
-  // 1. Level 1 costs one stamina; a move is saved and vibrates.
+  // 1. Level 11 (the first after the protected ten) costs one stamina; a move is saved and vibrates.
   await openLevelOne();
   let now = await read();
-  assert.equal(now.level, 'level-01'); assert.equal(now.stamina, fresh.stamina - 1, 'starting a level costs one stamina');
+  assert.equal(now.level, 'level-11'); assert.equal(now.stamina, fresh.stamina - 1, 'starting a level costs one stamina');
   await move();
   now = await read();
   assert.ok(await page.evaluate(() => window.__vibes.length > 0), 'a move vibrates while the switch is on');
@@ -110,7 +112,7 @@ try {
   assert.equal(await page.evaluate(() => localStorage.getItem('wood-blocks.vibration.v1')), 'false', 'the switch is saved');
   await click('settingsButtons', 1);
   now = await read();
-  assert.equal(now.overlay, null); assert.match(now.spoken, /^继续游戏 · 第 1 关：消除行列 \d+\/8。$/, 'closing the pause menu re-reads the board');
+  assert.equal(now.overlay, null); assert.match(now.spoken, /^继续游戏 · 第 11 关：打碎木箱 \d+\/7。$/, 'closing the pause menu re-reads the board');
   const vibes = await page.evaluate(() => window.__vibes.length);
   await move();
   assert.equal(await page.evaluate(() => window.__vibes.length), vibes, 'no vibration with the switch off');
