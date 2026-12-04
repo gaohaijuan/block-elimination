@@ -1,7 +1,7 @@
 {
  "game": "方块消除",
- "_note": "方块消除的难度体检配置(game-tuner,大总管 11-30)。改关/加关:audit --only <关> 两批 → check 全过 → ops 看漏斗和寿命;超过 10 分钟的批次放夜里 01–08 点,nice 19。 1.2.1 方案:spike(难关)正常打法必须落在 35–45%(压力到顶也不放宽),后一关(relief)至少易 25 个点。",
- "out": ".local/tuner-121",
+ "_note": "方块消除的难度体检配置(game-tuner,大总管 11-30)。改关/加关:audit --only <关> 两批 → check 全过 → ops 看漏斗和寿命;超过 10 分钟的批次放夜里 01–08 点,nice 19。 1.2.1 方案:spike(难关)正常打法必须落在 35–45%(压力到顶也不放宽),后一关(relief)至少易 25 个点。 1.5.3(主人 12-03 按基准):1–100 关照 level-art.md 波浪曲线,随手玩在目标 ±8 个点;1–100 的难关 36–52%,第 100 关超难 25–41%。",
+ "out": ".local/tuner-153",
  "env": {
   "AUDIT_FROM": "{batch*1000}",
   "AUDIT_CASUAL": "{trials}",
@@ -50,9 +50,22 @@
     "spike": {
      "min": 0.35,
      "max": 0.45
+    },
+    "super": {
+     "min": 0.25,
+     "max": 0.41
     }
    },
    "overrides": [
+    {
+     "if": {
+      "n": {
+       "max": 100
+      }
+     },
+     "below": 0.08,
+     "above": 0.08
+    },
     {
      "if": {
       "pressure": {
@@ -66,6 +79,16 @@
       "comboOnly": 1
      },
      "above": 0.15
+    },
+    {
+     "if": {
+      "role": "spike",
+      "n": {
+       "max": 100
+      }
+     },
+     "min": 0.36,
+     "max": 0.52
     }
    ]
   },
@@ -146,6 +169,17 @@
    "type": "after",
    "metric": "casual",
    "role": "spike",
+   "margin": 0.25
+  },
+  {
+   "type": "before",
+   "metric": "casual",
+   "role": "super"
+  },
+  {
+   "type": "after",
+   "metric": "casual",
+   "role": "super",
    "margin": 0.25
   }
  ],

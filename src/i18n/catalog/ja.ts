@@ -381,5 +381,7 @@ const catalog: readonly string[] = [
   "時限爆弾を解除",
   "時限爆弾が作動！周りが石になった",
   "ねんどの庭",
+  "置けない？「{0}」をタップ",
+  "残りが1マスに変わります。今回は無料",
 ];
 export default catalog;

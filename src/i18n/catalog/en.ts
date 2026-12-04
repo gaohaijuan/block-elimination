@@ -381,5 +381,7 @@ const catalog: readonly string[] = [
   "Defuse timed bombs",
   "A timed bomb went off: its blocks turned to stone",
   "Clay Yard",
+  "Stuck? Tap {0}",
+  "Your pieces become single blocks. Free this time.",
 ];
 export default catalog;

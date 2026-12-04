@@ -381,5 +381,7 @@ const catalog: readonly string[] = [
   "Zeitbomben entschärfen",
   "Eine Zeitbombe ging los: Steine ringsum",
   "Ton-Garten",
+  "Kein Platz? Tippe auf {0}",
+  "Deine Teile werden Einzelblöcke. Diesmal gratis.",
 ];
 export default catalog;

@@ -381,5 +381,7 @@ const catalog: readonly string[] = [
   "Desarme bombas",
   "Uma bomba disparou: os blocos viraram pedra",
   "Quintal de argila",
+  "Travou? Toque em {0}",
+  "Suas peças viram blocos únicos. Grátis desta vez.",
 ];
 export default catalog;

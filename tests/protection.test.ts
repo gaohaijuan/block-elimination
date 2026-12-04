@@ -67,3 +67,16 @@ test('baseline 61: easing raises a hard level\'s casual win rate (60 games each)
   const [a, b, c] = [rate(0), rate(1), rate(2)];
   assert.ok(b > a && c > a + .2, `${a} ${b} ${c}`);
 });
+
+test('baseline 61: tool unlock gifts and the Swap lesson are remembered once and survive saves', async () => {
+  const { markUnlocked, markSwapTaught, TOOL_UNLOCKS, SWAP_LESSON_LEVEL } = await import('../src/services/campaign.ts');
+  assert.deepEqual(TOOL_UNLOCKS.map(u => [u.kind, u.level]), [['refresh', 3], ['rotate', 6], ['hint', 10]]);
+  assert.equal(SWAP_LESSON_LEVEL, 3);
+  let p = markUnlocked(markUnlocked(fresh(), 'refresh'), 'refresh');
+  assert.deepEqual(p.unlocked, ['refresh'], 'once');
+  assert.deepEqual(markUnlocked(p, 'bomb').unlocked, ['refresh'], 'only the scheduled tools');
+  p = markSwapTaught(p);
+  assert.deepEqual(sanitizeCampaign(JSON.stringify(p)), p);
+  assert.equal(sanitizeCampaign({ ...p, swapTaught: 'yes' }).swapTaught, undefined);
+  assert.equal(sanitizeCampaign({ ...p, unlocked: ['x', 7] }).unlocked, undefined);
+});

@@ -82,7 +82,7 @@ export function mayHaveTrimmed(ledger: PurchaseLedger): boolean {
 }
 
 function initialEconomy(): EconomyState {
-  return { version: 1, coins: 0, inventory: { hint: 3, rotate: 3, refresh: 3, bomb: 0, bulldozer: 0 }, levels: {}, claimedRuns: [], doubledRuns: [], pendingDoubles: [], purchases: { tokens: [], noAds: false, superPack: false } };
+  return { version: 1, coins: 0, inventory: { hint: 0, rotate: 0, refresh: 0, bomb: 0, bulldozer: 0 }, levels: {}, claimedRuns: [], doubledRuns: [], pendingDoubles: [], purchases: { tokens: [], noAds: false, superPack: false } };
 }
 
 /** Saves own all nested data. Invalid versions start clean and never invent rewards. */

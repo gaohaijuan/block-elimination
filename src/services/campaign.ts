@@ -5,6 +5,10 @@ export type CampaignProgress = {
   losses?: { id: string; count: number };
   /** Protected levels where the retry gift was already given (once per level); absent = none. */
   gifted?: string[];
+  /** Tools whose unlock gift was given (TOOL_UNLOCKS); absent = none. */
+  unlocked?: string[];
+  /** The Swap lesson (dimmed screen, one free Swap the first time stuck) was shown. */
+  swapTaught?: true;
 };
 
 export const CAMPAIGN_STORAGE_KEY = 'wood-blocks.campaign.v1';
@@ -30,6 +34,9 @@ export function sanitizeCampaign(value: unknown, ids: readonly string[] = CAMPAI
       progress.losses = { id: losses.id, count: Math.min(losses.count, 99) };
     const gifted = clean(source.gifted);
     if (gifted.length) progress.gifted = gifted;
+    const unlocked = Array.isArray(source.unlocked) ? TOOL_UNLOCKS.map(u => u.kind).filter(kind => source.unlocked.includes(kind)) : [];
+    if (unlocked.length) progress.unlocked = unlocked;
+    if (source.swapTaught === true) progress.swapTaught = true;
     return progress;
   } catch { return empty(); }
 }
@@ -88,4 +95,19 @@ export function markGifted(progress: CampaignProgress, id: string, ids: readonly
   const next = sanitizeCampaign(progress, ids);
   if (ids.includes(id) && !next.gifted?.includes(id)) next.gifted = [...(next.gifted ?? []), id];
   return sanitizeCampaign(next, ids);
+}
+
+/** Studio baseline 61 (docs/SYSTEMS.md 新手道具): a new install starts with no tools; each is given (one) the first time
+ * its level is played. Swap, the rescue tool, comes on level 3 and is taught the first time a candidate does not fit. */
+export const TOOL_UNLOCKS: readonly { kind: 'refresh' | 'rotate' | 'hint'; level: number }[] = [
+  { kind: 'refresh', level: 3 }, { kind: 'rotate', level: 6 }, { kind: 'hint', level: 10 },
+];
+export const SWAP_LESSON_LEVEL = 3;
+export function markUnlocked(progress: CampaignProgress, kind: string, ids: readonly string[] = CAMPAIGN_LEVEL_IDS): CampaignProgress {
+  const next = sanitizeCampaign(progress, ids);
+  if (TOOL_UNLOCKS.some(u => u.kind === kind) && !next.unlocked?.includes(kind)) next.unlocked = [...(next.unlocked ?? []), kind];
+  return sanitizeCampaign(next, ids);
+}
+export function markSwapTaught(progress: CampaignProgress, ids: readonly string[] = CAMPAIGN_LEVEL_IDS): CampaignProgress {
+  return { ...sanitizeCampaign(progress, ids), swapTaught: true };
 }

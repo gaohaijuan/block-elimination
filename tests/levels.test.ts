@@ -76,7 +76,8 @@ test('mechanics stay long enough to settle in but not so long they wear thin (do
     if (last?.subtitle === level.subtitle) last.length++; else runs.push({ subtitle: level.subtitle, length: 1, first: level.number });
   }
   for (const run of runs) assert.ok(run.length <= 6, `${run.subtitle} from ${run.first}: no mix repeats more than six levels in a row`);
-  for (const run of runs.filter(run => LEVELS[run.first - 1].learning && run.first > 1)) assert.equal(run.length, 6, `${run.subtitle}: a new mechanic gets six levels on its own`);
+  // Bombs get five (4–8) since 1.5.3: level 3 became the Swap lesson on a lines level (studio baseline 61).
+  for (const run of runs.filter(run => LEVELS[run.first - 1].learning && run.first > 1)) assert.equal(run.length, run.first === 4 ? 5 : 6, `${run.subtitle}: a new mechanic gets six levels on its own`);
   // Once a mechanic has its own run, its first pairing stays for at least three levels before the next switch.
   const singles = runs.filter(run => run.length === 1);
   for (const run of singles) {

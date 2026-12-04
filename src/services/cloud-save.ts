@@ -41,7 +41,9 @@ export function progressOf(saves: Saves): number {
   return completed * 10_000_000_000 + Math.min(9_999, stars) * 1_000_000 + Math.min(999, Math.floor(best / 100)) * 1_000 + Math.min(999, Math.max(0, moves));
 }
 /** A new install's tools (economy.ts initialEconomy). */
-const STARTING_TOOLS = sanitizeEconomy(null).inventory;
+// Tools play alone gives at the start: installs before 1.5.3 began with three of each; since 1.5.3 (studio baseline 61)
+// they begin with none and levels 3, 6 and 10 give one each. Up to this many is still "nothing to keep".
+const STARTING_TOOLS = { ...sanitizeEconomy(null).inventory, hint: 3, rotate: 3, refresh: 3 };
 /**
  * Nothing worth keeping yet: a new install — no levels, stars, best or coins, no more of any tool than a new install
  * starts with, no store order on record, no super pack. "No ads" does not count: Play hands it back to every install of

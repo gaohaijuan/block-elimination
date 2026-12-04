@@ -381,5 +381,7 @@ const catalog: readonly string[] = [
   "拆除定時炸彈",
   "定時炸彈啞火了，周圍變成了石塊",
   "黏土小院",
+  "放不下了？點「{0}」",
+  "剩下的塊變成單格，這次免費",
 ];
 export default catalog;

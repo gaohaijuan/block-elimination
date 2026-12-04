@@ -381,5 +381,7 @@ const catalog: readonly string[] = [
   "Bombaları etkisizleştir",
   "Bomba patladı, bloklar taşa döndü",
   "Kil Avlu",
+  "Sıkıştın mı? {0} öğesine dokun",
+  "Parçalar tek bloğa dönüşür. Bu sefer ücretsiz.",
 ];
 export default catalog;

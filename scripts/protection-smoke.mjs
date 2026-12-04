@@ -78,6 +78,21 @@ try {
     g.resultAt = Date.now() - 5000; g.draw(); g.draw();
   });
   const stamina = () => g(() => window.__game.meta.stamina);
+  const clickAt = async r => {
+    const p = await page.evaluate(r => { const game = window.__game, c = document.querySelector('canvas').getBoundingClientRect();
+      return { x: c.left + game.offsetX + (r.x + r.w / 2) * game.scale, y: c.top + game.offsetY + (r.y + r.h / 2) * game.scale }; }, r);
+    await page.mouse.click(p.x, p.y); await page.waitForTimeout(120);
+  };
+  /** One candidate (a domino) has no room on a checkered board; a single cell still fits. */
+  const blockOne = () => g(() => {
+    const g = window.__game, board = g.state.board.map(row => row.map(() => 0));
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if ((x + y) % 2) board[y][x] = 1;
+    g.state = { ...g.state, board, pieces: [{ id: 'a', cells: [{ x: 0, y: 0 }], color: 2 }, { id: 'b', cells: [{ x: 0, y: 0 }, { x: 1, y: 0 }], color: 3 }, null, ...(g.state.pieces.length > 3 ? [null] : [])] };
+    g.draw();
+  });
+
+  // ---- New install: no tools (baseline 61).
+  assert.deepEqual(await g(() => window.__game.economy.inventory), { hint: 0, rotate: 0, refresh: 0, bomb: 0, bulldozer: 0 }, 'a new install starts with no tools');
 
   // ---- Stamina: levels 1–10 free, level 11 costs one.
   let before = await stamina();
@@ -133,6 +148,34 @@ try {
   await installAds(page);
   await g(() => { const g = window.__game; g.state = { ...g.state, status: 'won' }; g.resultAt = Date.now() - 5000; g.draw(); });
   assert.equal(await g(() => window.__game.campaignProgress.losses), undefined, 'a win ends the streak');
+
+  // ---- Tool unlock gifts: Swap on 3, Rotate on 6, Hint on 10, once each; then the Swap lesson the first time stuck.
+  const inv = () => g(() => window.__game.economy.inventory);
+  await g(() => { const g = window.__game; g.campaignProgress = { version: 1, completed: [], lessonsSeen: [] }; g.economy = { ...g.economy, inventory: { hint: 0, rotate: 0, refresh: 0, bomb: 0, bulldozer: 0 } }; });
+  await start('level-02'); assert.deepEqual(await inv(), { hint: 0, rotate: 0, refresh: 0, bomb: 0, bulldozer: 0 }, 'level 2 gives nothing');
+  await start('level-06'); assert.equal((await inv()).rotate, 1, 'level 6 gives a Rotate');
+  await start('level-10'); assert.equal((await inv()).hint, 1, 'level 10 gives a Hint');
+  await start('level-03'); assert.equal((await inv()).refresh, 1, 'level 3 gives a Swap');
+  await g(() => window.__game.reset()); assert.equal((await inv()).refresh, 1, 'once');
+  assert.deepEqual(await g(() => window.__game.campaignProgress.unlocked), ['refresh', 'rotate', 'hint'], 'kept in schedule order');
+  await g(() => { window.__game.overlay = null; window.__game.draw(); });
+  assert.equal(await g(() => window.__game.overlay), null, 'no lesson while everything fits');
+  await blockOne();
+  assert.equal(await g(() => window.__game.overlay), 'swapLesson', 'stuck for the first time: the Swap lesson');
+  await page.waitForTimeout(500); await g(() => window.__game.draw());
+  const lesson = await g(() => window.__game.swapLessonGeo);
+  const b = lesson.button;
+  assert.ok(Math.abs(lesson.tip.x - (b.x + b.w / 2)) < 26 && lesson.tip.y > b.y && lesson.tip.y < b.y + b.h, `fingertip on the Swap button ${JSON.stringify(lesson)}`);
+  await page.screenshot({ path: '.local/qa/protection-swap-lesson.png' });
+  await clickAt(await g(() => window.__game.slots[0]));
+  assert.equal(await g(() => window.__game.overlay), 'swapLesson', 'only Swap is live');
+  await clickAt(b);
+  assert.equal(await g(() => window.__game.overlay), null);
+  assert.equal((await inv()).refresh, 1, 'the lesson Swap is free');
+  assert.ok(await g(() => window.__game.state.pieces.filter(Boolean).every(p => p.cells.length === 1)), 'the tray turned into single cells');
+  assert.equal(await g(() => window.__game.campaignProgress.swapTaught), true);
+  await blockOne();
+  assert.equal(await g(() => window.__game.overlay), null, 'taught once');
 
   // ---- +1 slot hand: shown once a candidate stops fitting, gone after its time, not again this run.
   await start('level-12');

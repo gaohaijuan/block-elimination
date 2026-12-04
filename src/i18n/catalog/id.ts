@@ -381,5 +381,7 @@ const catalog: readonly string[] = [
   "Jinakkan bom",
   "Bom meledak, balok di sekitarnya jadi batu",
   "Taman Liat",
+  "Buntu? Ketuk {0}",
+  "Kepingan jadi blok tunggal. Kali ini gratis.",
 ];
 export default catalog;

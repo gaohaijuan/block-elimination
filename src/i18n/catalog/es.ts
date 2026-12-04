@@ -381,5 +381,7 @@ const catalog: readonly string[] = [
   "Desactiva bombas",
   "¡Una bomba estalló! Sus bloques son piedra",
   "Patio de arcilla",
+  "¿Atascado? Toca {0}",
+  "Tus piezas serán bloques sueltos. Esta vez gratis.",
 ];
 export default catalog;

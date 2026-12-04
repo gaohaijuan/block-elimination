@@ -381,5 +381,7 @@ const catalog: readonly string[] = [
   "Disinnesca bombe",
   "Una bomba è scattata: i blocchi sono pietra",
   "Cortile d’argilla",
+  "Bloccato? Tocca {0}",
+  "I pezzi diventano blocchi singoli. Gratis stavolta.",
 ];
 export default catalog;

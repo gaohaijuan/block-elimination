@@ -38,9 +38,13 @@ const STEEL = 6, CRATE = 7;
 const RUN = codes => [[codes, 'learn'], [codes, 'easy'], [codes, 'normal'], [codes, 'easy'], [codes, 'normal'], [codes, 'hard']];
 const PAIR = codes => [[codes, 'easy'], [codes, 'normal'], [codes, 'normal'], [codes, 'hard']];
 const ARC = (pair, boss, breather) => [...PAIR(pair), [boss, 'boss'], [breather, 'easy']];
+// 1.5.3 (studio baseline 61 + level-art.md, owner 12-03 "按基准走"): level 1 teaches placing only, level 2 makes the
+// player think, level 3 teaches one rescue tool (Swap, when first stuck) on a lines level, so bombs move to level 4 and
+// their own run is five levels long (the total stays 230: 101–230 keep their numbers).
 const PLAN = [
-  ['L', 'learn'], ['L', 'easy'],
-  ...RUN('B'), ...RUN('C'), ...PAIR('BC'),
+  ['L', 'learn'], ['L', 'normal'], ['L', 'normal'],
+  ['B', 'learn'], ['B', 'easy'], ['B', 'normal'], ['B', 'normal'], ['B', 'hard'],
+  ...RUN('C'), ...PAIR('BC'),
   ...RUN('G'), ...PAIR('GB'),
   ...RUN('S'), ...PAIR('SC'),
   ...RUN('K'), ...PAIR('KG'),
@@ -67,7 +71,17 @@ const PLAN = [
 // 1.3.0 keeps the rhythm: the arc bosses 215, 221 and 227 are spikes with a relief after; 230 closes as a boss.
 export const SPIKES = [...Array.from({ length: 15 }, (_, i) => 111 + i * 6), 215, 221, 227];
 for (const n of SPIKES) { PLAN[n - 1] = [PLAN[n - 1][0], 'spike']; PLAN[n] = [PLAN[n][0], 'relief']; }
-const TIER = { learn: 4, easy: 5, normal: 6, hard: 7, boss: 8, spike: 8, relief: 5 };
+// 1.5.3 (level-art.md wave): in 1–100 every run's and pair's closing hard level is a real hard level (spike) with a
+// relief right after it (the next run's learning level is already gentle); in the six-level arcs (59–94) the boss is
+// the hard level, the pair's own hard level is a normal one and the breather is the relief. 97 is the last spike, 98 its
+// relief, 99 a normal lead-in and 100 the one super-hard level.
+for (let n = 1; n <= 100; n++) {
+  const [codes, role] = PLAN[n - 1];
+  if (n >= 59 && n <= 94) { const at = (n - 59) % 6; PLAN[n - 1] = [codes, at === 3 ? 'normal' : at === 4 ? 'spike' : at === 5 ? 'relief' : role]; continue; }
+  if (role === 'hard' && n <= 97) { PLAN[n - 1] = [codes, 'spike']; if (PLAN[n][1] !== 'learn') PLAN[n] = [PLAN[n][0], 'relief']; }
+}
+PLAN[98] = [PLAN[98][0], 'normal']; PLAN[99] = [PLAN[99][0], 'super'];
+const TIER = { learn: 4, easy: 5, normal: 6, hard: 7, boss: 8, spike: 8, relief: 5, super: 8 };
 
 /**
  * The difficulty curve. Difficulty comes from how much there is to do, not from a narrow route: the opening stays
@@ -91,13 +105,32 @@ const ROLE = {
   // and still won by the expert three times in four; the relief right after is short and gentle (casual ~78%).
   spike: { length: 1.4, pressure: .3, casual: 0, expert: .75, fixedCasual: .4 },
   relief: { length: .8, pressure: -.15, casual: .13, expert: .9 },
+  // 1.5.3: level 100, the one super-hard level of the first hundred (level-art.md: .30–.35).
+  super: { length: 1.4, pressure: .3, casual: 0, expert: .7 },
 };
+/**
+ * 1.5.3 casual targets for levels 1–100 (studio level-art.md §3, owner 12-03 "按基准走"): a wave, not a staircase.
+ * Level 1 .99 (placing only); 2–3 .75/.72 (think; the first ten are protected, baseline 61); 4–10 from .80 down to .70
+ * with the first hard level at 8 (.50); from 11 on normal .66, easy .72, hard (spike) .44, super-hard .33, the relief
+ * after a hard level .80; a new mechanic's learning level .80 (never a hard one).
+ */
+function earlyCasual(n, role) {
+  if (n === 1) return .99;
+  if (role === 'learn') return .8;
+  if (role === 'spike') return n <= 10 ? .5 : .44;
+  if (role === 'super') return .33;
+  if (role === 'relief') return .8;
+  if (n === 2) return .75;
+  if (n === 3) return .72;
+  if (n <= 10) return .8 - .1 * (n - 4) / 6;
+  return role === 'easy' ? .72 : .66;
+}
 const curve = (n, role) => ({
   moves: (26 + 14 * (1 - Math.exp(-n / 30))) * ROLE[role].length,
   pressure: Math.max(0, Math.min(1, .3 + .5 * (n / 100) ** .8 + ROLE[role].pressure)),
   // Past level 100 the casual target stays where level 100 left it: the late band is already the hardest, and
   // without longer levels (fatigue) a lower target cannot be reached (2026-11-22 audit of 101–200).
-  casual: ROLE[role].fixedCasual ?? Math.max(.4, Math.min(.97, .9 - .25 * Math.min(n, 100) / 100 + ROLE[role].casual)),
+  casual: n <= 100 ? earlyCasual(n, role) : ROLE[role].fixedCasual ?? Math.max(.4, Math.min(.97, .9 - .25 * Math.min(n, 100) / 100 + ROLE[role].casual)),
   expert: ROLE[role].expert,
 });
 
@@ -423,7 +456,8 @@ function author(index, counters, fixedTitle) {
     if (short) { scale *= Math.min(1.35, Math.max(1.05, 1 / ratio)); continue; }
     if (long) { scale *= Math.max(.75, Math.min(.95, 1 / ratio)); continue; }
     // Spikes (1.2.1) must land inside 35–45% on fresh seeds too, so they are accepted within ±3 of 40.
-    const band = role === 'spike' ? .03 : CASUAL_BAND;
+    // 1–100 (1.5.3, level-art.md): ±4 here so a fresh audit lands inside level-art's ±8.
+    const band = index < 100 ? .04 : role === 'spike' ? .03 : CASUAL_BAND;
     let miss = casualStats.win - target.casual;
     if (Math.abs(miss) <= band) {
       // Confirm on a second set of seeds: picking whichever attempt happened to measure in band on one fixed set
@@ -437,7 +471,7 @@ function author(index, counters, fixedTitle) {
     }
     // Too easy for the casual player: let the board fill up sooner (more pressure), or ask for a bit more.
     // Pressure above 1 (to MAX_PRESSURE) squeezes earlier in the level; only then do the goals grow.
-    const cap = role === 'spike' ? SPIKE_MAX_PRESSURE : MAX_PRESSURE;
+    const cap = role === 'spike' || role === 'super' ? SPIKE_MAX_PRESSURE : MAX_PRESSURE;
     if (miss > 0) { if (pressure < cap) pressure = Math.min(cap, pressure + (miss > .12 ? .2 : .1)); else scale *= 1.08; }
     else if (pressure > 0) pressure = Math.max(0, pressure - (miss < -.12 ? .2 : .1));
     else scale *= .92;

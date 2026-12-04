@@ -381,5 +381,7 @@ const catalog: readonly string[] = [
   "시한폭탄 해체",
   "시한폭탄이 터져 주변이 돌이 됐어요",
   "점토 마당",
+  "놓을 곳이 없나요? {0} 탭",
+  "남은 블록이 한 칸이 돼요. 이번엔 무료",
 ];
 export default catalog;

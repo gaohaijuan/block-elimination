@@ -6,12 +6,14 @@ import { completeLevel, consumeInventory, doubleReward, grantInventory, purchase
 import type { EconomyState, InventoryKind } from '../src/services/economy.ts';
 
 const first = LEVELS[0];
-const initial = () => sanitizeEconomy(undefined);
+/** A player with three of each ordinary tool (what new installs had before 1.5.3): the tests below count from it. */
+const initial = () => { const e = sanitizeEconomy(undefined); e.inventory = { ...e.inventory, hint: 3, rotate: 3, refresh: 3 }; return e; };
 
-test('new economy starts with zero coins and three of each ordinary tool only', () => {
-  assert.deepEqual(initial(), { version: 1, coins: 0, inventory: { hint: 3, rotate: 3, refresh: 3, bomb: 0, bulldozer: 0 },
+test('new economy starts with zero coins and no tools (baseline 61)', () => {
+  // 1.5.3 (studio baseline 61): no tools at the start; levels 3, 6 and 10 give the first Swap, Rotate and Hint.
+  assert.deepEqual(sanitizeEconomy(undefined), { version: 1, coins: 0, inventory: { hint: 0, rotate: 0, refresh: 0, bomb: 0, bulldozer: 0 },
     levels: {}, claimedRuns: [], doubledRuns: [], pendingDoubles: [], purchases: { tokens: [], noAds: false, superPack: false } });
-  for (const value of [undefined, null, '', '{', [], 5, { version: 2, coins: 900 }]) assert.deepEqual(sanitizeEconomy(value), initial());
+  for (const value of [undefined, null, '', '{', [], 5, { version: 2, coins: 900 }]) assert.deepEqual(sanitizeEconomy(value), sanitizeEconomy(undefined));
 });
 
 test('every authored witness can earn three stars and exact score thresholds select one/two/three', () => {

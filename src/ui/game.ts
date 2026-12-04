@@ -6,7 +6,7 @@ import { changedLevels, pickVersion, resolveVersion, sanitizeTuner, setPreset, T
 import { drawTuner, drawTunerGrid, type TunerTheme, type TunerVerdict } from '../tuner/panel';
 import type { LevelDefinition, LevelGoalKind } from '../core/level-types';
 import type { RewardedGateway, RewardPlacement, RewardResult } from '../services/rewarded';
-import { clearLosses, easeFor, getNextLevelIndex, isLevelUnlocked, isProtectedLevel, lossesOn, markGifted, markLessonSeen, markLevelComplete, recordLoss, sanitizeCampaign, type CampaignProgress } from '../services/campaign';
+import { clearLosses, easeFor, getNextLevelIndex, isLevelUnlocked, isProtectedLevel, lossesOn, markGifted, markLessonSeen, markLevelComplete, markSwapTaught, markUnlocked, recordLoss, sanitizeCampaign, SWAP_LESSON_LEVEL, TOOL_UNLOCKS, type CampaignProgress } from '../services/campaign';
 import { completeLevel, rateLevelStars, consumeInventory, doubleReward, grantInventory, purchaseInventory, sanitizeEconomy, TOOL_PRICES, type CompletionReward, type EconomyState, type InventoryKind } from '../services/economy';
 import type { AgeBand } from '../services/ad-eligibility';
 import { levelName, type AnalyticsGateway, type AnalyticsParams } from '../services/analytics';
@@ -325,7 +325,7 @@ export class GameApp {
   private bestScore = 0;
   private pop: { text: string; at: number; detail?: string; combo?: number } = { text: '', at: 0 };
   private toast = { text: '', at: 0 };
-  private overlay: 'levels' | 'lesson' | 'leaderboard' | 'settings' | 'acquire' | 'checkin' | 'stamina' | 'shop' | 'tasks' | 'homeSettings' | 'language' | 'tuner' | 'adDiag' | 'yard' | null = null;
+  private overlay: 'levels' | 'lesson' | 'swapLesson' | 'leaderboard' | 'settings' | 'acquire' | 'checkin' | 'stamina' | 'shop' | 'tasks' | 'homeSettings' | 'language' | 'tuner' | 'adDiag' | 'yard' | null = null;
   /** Decorate-the-yard (docs/YARD.md): a test-build preview over pretend data in 1.1.3. */
   private yardPage = new YardPage();
   /** The home page's picture of the yard (its own copy, so drawing home never touches the open page). */
@@ -335,6 +335,9 @@ export class GameApp {
   private yardHintFrom = 0;
   /** Baseline 62: when a candidate no longer fits, a hand taps the locked +1 slot for SLOT_HINT_MS (once a run). */
   private slotHintFrom = 0;
+  /** Baseline 61: the Swap the lesson hands over is free (it does not take the stocked one). */
+  private freeSwap = false;
+  private swapLessonAt = 0;
   slotHintGeo: { tip: { x: number; y: number }; slot: { x: number; y: number; w: number; h: number } } | null = null;
   private yardHintShows = 0;
   /** Where the yard hint's fingertip and hand were drawn last (the smoke checks the tip is on the icon). */
@@ -519,7 +522,7 @@ export class GameApp {
       if (this.paused || this.disposed) return;
       this.draw();
       const now = Date.now();
-      if ((this.state.level?.timers?.some(timer => timer.left <= 1) && !this.overlay) || (this.rotationMode && !this.overlay && this.state.status === 'playing') || (this.overlay === 'leaderboard' && this.rankingResult?.presentation === 'open-data') || (this.guideVisible() && now - this.guideAt! < GUIDE_ANIMATION_MS) || this.particles.length || now - this.flashAt < 320 || now - this.pop.at < 1000 || now - this.toast.at < 2300 || now - this.scoreAt < 420 || now - this.goalPulseAt < 700 || now - this.earnedStarAt < 850 || now - this.acquiredAt < 700 || now - this.rejected.at < 280 || (this.clearFx && now - this.clearFx.at < 1400) || (this.destructionFx && now - this.destructionFx.at < 1200) || (this.blastFx && now - this.blastFx.at < 700 + this.blastFx.centers.length * BLAST_STAGGER) || (this.placeFx && now - this.placeFx.at < FEEL.landMs) || (this.gainFx && now - this.gainFx.at < 780) || (this.returnFx && now - this.returnFx.at < 230) || (this.state.status !== 'playing' && now - this.resultAt < (this.state.status === 'won' ? WIN.endMs : 1300)) || (this.winFx && now - this.winFx.at < WIN.endMs) || this.floats.length || now - this.shake.at < FEEL.shakeMs || Math.round(this.displayScore) !== this.state.score || (this.drag?.moved && now - this.drag.liftAt < FEEL.liftMs + 30) || (this.overlay === 'levels' && this.mapFling) || (this.overlay === 'yard' && this.yardPage.animating(now)) || (this.screen === 'home' && !this.overlay && this.yardHintFrom > 0 && now - this.yardHintFrom < YARD_HINT_MS + 400) || (this.slotHintFrom > 0 && now - this.slotHintFrom < SLOT_HINT_MS + 400)) this.invalidate();
+      if ((this.state.level?.timers?.some(timer => timer.left <= 1) && !this.overlay) || (this.rotationMode && !this.overlay && this.state.status === 'playing') || (this.overlay === 'leaderboard' && this.rankingResult?.presentation === 'open-data') || (this.guideVisible() && now - this.guideAt! < GUIDE_ANIMATION_MS) || this.particles.length || now - this.flashAt < 320 || now - this.pop.at < 1000 || now - this.toast.at < 2300 || now - this.scoreAt < 420 || now - this.goalPulseAt < 700 || now - this.earnedStarAt < 850 || now - this.acquiredAt < 700 || now - this.rejected.at < 280 || (this.clearFx && now - this.clearFx.at < 1400) || (this.destructionFx && now - this.destructionFx.at < 1200) || (this.blastFx && now - this.blastFx.at < 700 + this.blastFx.centers.length * BLAST_STAGGER) || (this.placeFx && now - this.placeFx.at < FEEL.landMs) || (this.gainFx && now - this.gainFx.at < 780) || (this.returnFx && now - this.returnFx.at < 230) || (this.state.status !== 'playing' && now - this.resultAt < (this.state.status === 'won' ? WIN.endMs : 1300)) || (this.winFx && now - this.winFx.at < WIN.endMs) || this.floats.length || now - this.shake.at < FEEL.shakeMs || Math.round(this.displayScore) !== this.state.score || (this.drag?.moved && now - this.drag.liftAt < FEEL.liftMs + 30) || (this.overlay === 'levels' && this.mapFling) || (this.overlay === 'yard' && this.yardPage.animating(now)) || (this.screen === 'home' && !this.overlay && this.yardHintFrom > 0 && now - this.yardHintFrom < YARD_HINT_MS + 400) || (this.slotHintFrom > 0 && now - this.slotHintFrom < SLOT_HINT_MS + 400) || this.overlay === 'swapLesson') this.invalidate();
       else {
         // The stamina dialog's countdown shows whole seconds: one frame at the next second, not every frame (Codex
         // review #18: 66 draws a second on a still dialog).
@@ -556,6 +559,7 @@ export class GameApp {
     else if (o === 'acquire') { void this.acquireAction(2); return true; }
     else if (o === 'settings') { this.leaveAction(0); return true; }
     else if (o === 'lesson') { this.dismissLesson(); return true; }
+    else if (o === 'swapLesson') { this.endSwapLesson(false); return true; }
     else if (this.screen === 'home') return false;
     else if (this.state.status === 'playing') { this.openSettings(); return true; }
     else return true; // A result screen keeps its own buttons.
@@ -885,6 +889,8 @@ export class GameApp {
     }
     if (this.overlay === 'leaderboard') { this.pendingButton = [...this.rankingTabs(), ...this.rankingButtons()].findIndex(r => within(p, r)); return; }
     if (this.overlay === 'lesson') { this.pendingButton = within(p, this.lessonButton()) ? 0 : -1; return; }
+    // The Swap lesson leaves only the Swap button live (baseline 61).
+    if (this.overlay === 'swapLesson') { this.pendingButton = within(p, this.swapButton()) ? 0 : -1; return; }
     if (this.overlay === 'levels') {
       if (within(p, this.rankButton())) { this.pendingButton = 50; return; }
       const cards = this.levelButtons(), menu = this.levelMenuButtons().findIndex(r => within(p, r));
@@ -991,6 +997,10 @@ export class GameApp {
     if (this.overlay === 'lesson') {
       if (this.pendingButton === 0 && within(p, this.lessonButton())) this.dismissLesson();
       this.pendingButton = -1; return;
+    }
+    if (this.overlay === 'swapLesson') {
+      const hit = this.pendingButton === 0 && within(p, this.swapButton());
+      this.pendingButton = -1; if (hit) this.endSwapLesson(true); return;
     }
     if (this.overlay === 'levels') {
       const drag = this.mapDrag; this.mapDrag = null;
@@ -1304,16 +1314,59 @@ export class GameApp {
     this.acquiredKind = 'refresh'; this.acquiredAt = Date.now();
     this.notify(tx('{0} +1，点击道具即可使用', tx(TOOL_NAMES.refresh)));
   }
+  /** Baseline 61: a new install has no tools; the first time a tool's level is played (TOOL_UNLOCKS) one is given. */
+  private unlockGift() {
+    const level = this.levelDefinition, unlock = level && TOOL_UNLOCKS.find(u => u.level === level.number);
+    if (!level || !unlock || this.state.tutorial || this.campaignProgress.completed.includes(level.id) || this.campaignProgress.unlocked?.includes(unlock.kind)) return;
+    if (!this.saveEconomy(grantInventory(this.economy, unlock.kind))) return;
+    this.saveCampaign(markUnlocked(this.campaignProgress, unlock.kind));
+    this.acquiredKind = unlock.kind; this.acquiredAt = Date.now();
+    this.notify(tx('{0} +1，点击道具即可使用', tx(TOOL_NAMES[unlock.kind])));
+  }
+  private swapButton(): Rect { return this.dock[DOCK_KINDS.indexOf('refresh')] ?? { x: -1000, y: -1000, w: 0, h: 0 }; }
+  /** The first time a candidate does not fit (from level 3 on), the screen dims and only Swap stays live; that Swap is
+   * free. Never twice (campaign save `swapTaught`). */
+  private swapLessonDue(blocked: boolean) {
+    const level = this.levelDefinition;
+    return blocked && !!level && level.number >= SWAP_LESSON_LEVEL && !this.campaignProgress.swapTaught && !this.overlay && !this.state.tutorial &&
+      this.state.status === 'playing' && !this.rewardBusy && !this.drag && !this.rotationMode && !this.pendingDestruction && !!refreshPieces(this.state);
+  }
+  private endSwapLesson(take: boolean) {
+    if (this.overlay !== 'swapLesson') return;
+    this.overlay = null; this.saveCampaign(markSwapTaught(this.campaignProgress));
+    if (take) { this.freeSwap = true; this.openPower('refresh'); this.freeSwap = false; }
+    this.invalidate();
+  }
+  private drawSwapLesson(now: number) {
+    const c = this.ctx, r = this.swapButton(), cx = r.x + r.w / 2, cy = r.y + 32;
+    // Dim everything but a round window over the Swap button.
+    c.save(); c.fillStyle = 'rgba(30,18,10,.62)'; c.beginPath(); c.rect(0, 0, 390, this.logicalH); c.arc(cx, cy + 4, 44, 0, Math.PI * 2, true); c.fill('evenodd');
+    c.strokeStyle = '#ffe49a'; c.lineWidth = 3; c.globalAlpha = .7 + .3 * Math.sin(now / 220); c.beginPath(); c.arc(cx, cy + 4, 44, 0, Math.PI * 2); c.stroke(); c.restore();
+    const line1 = tx('放不下了？点「{0}」', tx(TOOL_NAMES.refresh)), line2 = tx('剩下的块变成单格，这次免费');
+    const w = Math.min(350, Math.max(this.noteWidth(line1, 19), this.noteWidth(line2, 15)) + 40), n = { x: 195 - w / 2, y: r.y - 112, w, h: 76 };
+    this.panel(n, '#fff4df', 20, '#d9b59b');
+    this.text(line1, 195, n.y + 27, 19, C.ink, 'center', 800, n.w - 24);
+    this.text(line2, 195, n.y + 54, 15, C.ink, 'center', 800, n.w - 24);
+    // A hand from the lower right, finger up and to the left, tapping the icon (user 2026-11-30: never pointing down).
+    const age = now - this.swapLessonAt, phase = (age % 1100) / 1100, push = Math.sin(Math.min(1, phase / .6) * Math.PI) * 8;
+    const dir = -40 * Math.PI / 180, dx = Math.sin(dir), dy = -Math.cos(dir), reach = 18 - push;
+    const tip = { x: cx - dx * reach, y: cy - 2 - dy * reach }, len = Math.hypot(HAND_TIP.x, HAND_TIP.y);
+    const hx = tip.x - dx * len, hy = tip.y - dy * len, turn = dir - Math.atan2(HAND_TIP.x, -HAND_TIP.y);
+    this.swapLessonGeo = { tip, button: { x: r.x, y: r.y, w: r.w, h: r.h } };
+    c.save(); c.translate(hx, hy); c.rotate(turn); this.icon('tutorial_hand', 0, 0, 34, 44); c.restore();
+  }
+  swapLessonGeo: { tip: { x: number; y: number }; button: { x: number; y: number; w: number; h: number } } | null = null;
   private reset(nextState = this.state.level ? this.freshLevel(this.state.level.id) : createGame('endless', false)) {
     this.stopLevelClock(); this.levelClockStarted = false; this.pendingDestruction = null;
     this.rotationGuideAt = 0;
     this.sessionVersion++; this.powerUses = { refresh: 0, rotate: 0, revive: 0 }; this.powerGrants = { refresh: 3, rotate: 3 }; this.rewardBusy = false; this.powerMessage = ''; this.rotationMode = false; this.rotationOriginals = null;
-    this.levelRunId = `${this.runPrefix}-${this.sessionVersion}`; this.settlement = null; this.doubledBonus = 0; this.taskRunNoted = false; this.slotHintFrom = 0; this.slotHintGeo = null;
+    this.levelRunId = `${this.runPrefix}-${this.sessionVersion}`; this.settlement = null; this.doubledBonus = 0; this.taskRunNoted = false; this.slotHintFrom = 0; this.slotHintGeo = null; this.freeSwap = false;
     this.state = nextState; this.layoutSlots(); this.selected = -1; this.ghost = null; this.hint = null; this.drag = null; this.overlay = null; this.acquireKind = null; this.acquireMessage = ''; this.particles = []; this.floats = []; this.winFx = null; this.shake = { at: 0, power: 0 }; this.newBestShown = false; this.bestAtRun = this.bestScore; this.displayScore = nextState.score; this.lastStatus = nextState.status; this.flash = []; this.clearFx = null; this.blastFx = null; this.destructionFx = null; this.placeFx = null; this.gainFx = null; this.returnFx = null; this.rejected.at = 0; this.flashAt = 0; this.pop.at = 0; this.toast.at = 0; this.resultAt = 0; this.keyboardCell = { x: 0, y: 0 }; this.pendingButton = -1; this.pendingBoard = false; this.postponeGuide();
     this.resize(this.width, this.height, this.ratio, this.resizeMetrics.safeTop, this.resizeMetrics.safeBottom, this.resizeMetrics.headerCenterY);
     if (this.needsLesson()) this.overlay = 'lesson';
     this.announce(this.levelDefinition ? `${this.levelSummary()} · ${this.difficultyLabel()}` : tx('已从空棋盘重新开始无限挑战。'));
     this.retryGift();
+    this.unlockGift();
     this.saveRun(); this.invalidate();
   }
   keyDown(key: string): boolean {
@@ -1330,6 +1383,10 @@ export class GameApp {
     if (this.overlay === 'leaderboard') { if (key === 'Escape') this.closeRanking(); return true; }
     if (this.overlay === 'lesson') {
       if (key === 'Escape' || key === 'Enter' || key === ' ') this.dismissLesson();
+      return true;
+    }
+    if (this.overlay === 'swapLesson') {
+      if (key === 'Enter' || key === ' ') this.endSwapLesson(true); else if (key === 'Escape') this.endSwapLesson(false);
       return true;
     }
     if (key === 'Escape') { this.overlay = null; this.stopRotation(); this.pointerCancel(); this.invalidate(); return true; }
@@ -1385,6 +1442,7 @@ export class GameApp {
     });
   }
   private needsVideo(kind: PowerPlacement) {
+    if (kind === 'refresh' && this.freeSwap) return false;
     return kind === 'revive' || kind === 'doubleCoins' || this.economy.inventory[kind] <= 0;
   }
   private powerEffect(kind: 'refresh' | 'revive' | DestructivePower): { state: GameState; cleared: Cell[]; area?: Cell[] } | null {
@@ -1480,7 +1538,8 @@ export class GameApp {
       this.resultAt = at + 2000; this.pop.at = 0; this.powerMessage = '';
       this.invalidate(); return;
     }
-    if (kind === 'refresh') {
+    if (kind === 'refresh' && this.freeSwap) { this.freeSwap = false; this.noteTask('booster'); }
+    else if (kind === 'refresh') {
       const next = consumeInventory(this.economy, 'refresh'); if (!next) return; this.saveEconomy(next); this.noteTask('booster');
     }
     this.state = effect!.state; this.powerUses[kind]++; this.rotationMode = false; this.rotationOriginals = null;
@@ -2064,6 +2123,7 @@ export class GameApp {
     else if (this.overlay === 'acquire') this.drawAcquire();
     else if (this.overlay === 'levels') this.drawLevelMenu();
     else if (this.overlay === 'lesson') this.drawLesson();
+    else if (this.overlay === 'swapLesson') this.drawSwapLesson(now);
     else if (this.overlay === 'leaderboard') this.drawRanking();
     else if (this.overlay === 'checkin') this.drawCheckin(now);
     else if (this.overlay === 'stamina') this.drawStamina(now);
@@ -2437,6 +2497,10 @@ export class GameApp {
     if ((this.slots.length === 4) !== (this.state.mode === 'level' && !this.state.tutorial)) this.layoutSlots();
     const labelY = this.board.y + this.board.h + 14;
     const hasBlocked = this.state.pieces.some((_, i) => this.blocked(i));
+    if (this.swapLessonDue(hasBlocked)) {
+      this.overlay = 'swapLesson'; this.swapLessonAt = now; this.pointerCancel();
+      this.announce(`${tx('放不下了？点「{0}」', tx(TOOL_NAMES.refresh))} ${tx('剩下的块变成单格，这次免费')}`);
+    }
     const label = this.state.tutorial ? tx('选出能填满空位的一块') : this.rotationMode ? tx('点选试转 · 拖入放置') : hasBlocked ? tx('灰块暂不可放') : '';
     if (label) this.text(label, 195, labelY, 11, this.state.tutorial || this.rotationMode ? C.good : C.muted, 'center', 800);
     this.slots.forEach((originalSlot, i) => {
@@ -2469,7 +2533,7 @@ export class GameApp {
   /** Baseline 62: the extra slot is the ad offer at the moment the player wants it, so when a candidate stops fitting
    * a hand from below taps the locked slot (once a run, SLOT_HINT_MS, then it fades). */
   private drawSlotHint(slot: Rect, stuck: boolean, now: number) {
-    if (!this.extraLocked() || this.noAds || !this.adsOn || this.state.status !== 'playing' || this.state.tutorial || this.overlay || this.rewardBusy) { if (this.slotHintFrom && now - this.slotHintFrom >= SLOT_HINT_MS + 400) this.slotHintGeo = null; return; }
+    if (this.overlay === 'swapLesson' || !this.extraLocked() || this.noAds || !this.adsOn || this.state.status !== 'playing' || this.state.tutorial || this.overlay || this.rewardBusy) { if (this.slotHintFrom && now - this.slotHintFrom >= SLOT_HINT_MS + 400) this.slotHintGeo = null; return; }
     if (!this.slotHintFrom && stuck) this.slotHintFrom = now;
     const age = this.slotHintFrom ? now - this.slotHintFrom : Infinity;
     if (age >= SLOT_HINT_MS + 400) { this.slotHintGeo = null; return; }

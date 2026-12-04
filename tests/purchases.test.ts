@@ -34,7 +34,7 @@ test('the $49.99 and $99.99 packs are off sale, but an order already paid for on
 test('Super Pack grants coins and tools and marks itself; No Ads only flips the flag', () => {
   const pack = grantPurchase(sanitizeEconomy(null), bought('super_pack'))!;
   assert.equal(pack.coins, 3000);
-  assert.deepEqual(pack.inventory, { hint: 8, rotate: 8, refresh: 8, bomb: 3, bulldozer: 3 });
+  assert.deepEqual(pack.inventory, { hint: 5, rotate: 5, refresh: 5, bomb: 3, bulldozer: 3 }, 'a new install starts with no tools (1.5.3)');
   assert.equal(pack.purchases.superPack, true);
   assert.equal(grantPurchase(pack, bought('super_pack')), null, 'a replayed callback of the same order pays nothing');
   assert.equal(grantPurchase(sanitizeEconomy(null), bought('super_pack', 'order-B'))?.coins, 3000, 'the limit is per save: a new save may buy it again with a new order');
